@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title id="seo-title">Dropshipping Store Setup Pricing: Packages from $149 | Nexatech</title>
-<meta id="seo-desc" name="description" content="Dropshipping store setup pricing: Starter $149, Pro $299, Elite $599. Products, suppliers, payments and design included. Compare what each package covers.">
+<title id="seo-title">Dropshipping Store Setup Pricing: Packages from {{starterPrice}} | Nexatech</title>
+<meta id="seo-desc" name="description" content="Dropshipping store setup pricing: Starter {{starterPrice}}, Pro {{proPrice}}, Elite {{elitePrice}}. Products, suppliers, payments and design included. Compare what each package covers.">
 <meta property="og:title" content="Dropshipping Store Setup Pricing | Nexatech">
-<meta property="og:description" content="Starter $149, Pro $299, Elite $599. Compare done-for-you dropshipping store packages and what is included.">
+<meta property="og:description" content="Starter {{starterPrice}}, Pro {{proPrice}}, Elite {{elitePrice}}. Compare done-for-you dropshipping store packages and what is included.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://dropshippingstore.dpdns.org/pricing">
 <meta property="og:image" content="https://dropshippingstore.dpdns.org/og-image.png">
@@ -26,15 +26,15 @@
 {
   "@context": "https://schema.org",
   "@graph": [
-    { "@type": "WebPage", "@id": "https://dropshippingstore.dpdns.org/pricing#webpage", "url": "https://dropshippingstore.dpdns.org/pricing", "name": "Dropshipping Store Setup Pricing", "description": "Starter $149, Pro $299, Elite $599. Compare done-for-you dropshipping store packages.", "isPartOf": { "@id": "https://dropshippingstore.dpdns.org/#website" }, "inLanguage": "en" },
+    { "@type": "WebPage", "@id": "https://dropshippingstore.dpdns.org/pricing#webpage", "url": "https://dropshippingstore.dpdns.org/pricing", "name": "Dropshipping Store Setup Pricing", "description": "Starter {{starterPrice}}, Pro {{proPrice}}, Elite {{elitePrice}}. Compare done-for-you dropshipping store packages.", "isPartOf": { "@id": "https://dropshippingstore.dpdns.org/#website" }, "inLanguage": "en" },
     { "@type": "BreadcrumbList", "itemListElement": [ { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://dropshippingstore.dpdns.org/" }, { "@type": "ListItem", "position": 2, "name": "Pricing", "item": "https://dropshippingstore.dpdns.org/pricing" } ] },
     { "@type": "OfferCatalog", "name": "Dropshipping store setup packages", "itemListElement": [
-      { "@type": "Offer", "name": "Starter Store Build", "price": "149", "priceCurrency": "USD", "url": "https://dropshippingstore.dpdns.org/checkout?kind=plan&item=starter", "description": "1 niche store, 5 researched products, supplier setup, payment integration, 14-day support." },
-      { "@type": "Offer", "name": "Pro Store Build", "price": "299", "priceCurrency": "USD", "url": "https://dropshippingstore.dpdns.org/checkout?kind=plan&item=pro", "description": "10 products, ad angles, custom branding, cart automation, 30-day priority support." },
-      { "@type": "Offer", "name": "Elite Store Build", "price": "599", "priceCurrency": "USD", "url": "https://dropshippingstore.dpdns.org/checkout?kind=plan&item=elite", "description": "20 products, 3 ad creatives, growth call, 60-day support." }
+      { "@type": "Offer", "name": "Starter Store Build", "price": "{{starterPriceNum}}", "priceCurrency": "USD", "url": "https://dropshippingstore.dpdns.org/checkout?kind=plan&item=starter", "description": "1 niche store, {{starterProducts}} researched products, supplier setup, payment integration, {{starterSupportDays}}-day support." },
+      { "@type": "Offer", "name": "Pro Store Build", "price": "{{proPriceNum}}", "priceCurrency": "USD", "url": "https://dropshippingstore.dpdns.org/checkout?kind=plan&item=pro", "description": "{{proProducts}} products, ad angles, custom branding, cart automation, {{proSupportDays}}-day priority support." },
+      { "@type": "Offer", "name": "Elite Store Build", "price": "{{elitePriceNum}}", "priceCurrency": "USD", "url": "https://dropshippingstore.dpdns.org/checkout?kind=plan&item=elite", "description": "{{eliteProducts}} products, 3 ad creatives, growth call, {{eliteSupportDays}}-day support." }
     ] },
     { "@type": "FAQPage", "mainEntity": [
-      { "@type": "Question", "name": "What is included in the Starter package?", "acceptedAnswer": { "@type": "Answer", "text": "Starter includes one niche store on a premium theme, 5 researched products, supplier and fulfillment setup, payment integration and 14 days of support." } },
+      { "@type": "Question", "name": "What is included in the Starter package?", "acceptedAnswer": { "@type": "Answer", "text": "Starter includes one niche store on a premium theme, {{starterProducts}} researched products, supplier and fulfillment setup, payment integration and {{starterSupportDays}} days of support." } },
       { "@type": "Question", "name": "Can I upgrade from Starter to Pro later?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. You can upgrade before or after handover. We quote the difference based on the work already completed." } },
       { "@type": "Question", "name": "Are domain and platform fees included?", "acceptedAnswer": { "@type": "Answer", "text": "No. The package price covers the build. Your domain, platform subscription, paid apps and ad spend are separate and explained before you buy." } },
       { "@type": "Question", "name": "Do you guarantee sales?", "acceptedAnswer": { "@type": "Answer", "text": "No. We build the store and give you a launch plan, but results depend on your offer, traffic and follow-through." } },
@@ -75,12 +75,12 @@
     <div class="pricing perspective-grid" id="pricing-grid" style="margin-top:18px"></div>
     <noscript>
       <div class="co-card" style="margin-top:18px">
-        <h2>Starter - $149</h2>
-        <p>1 niche store on a premium theme, 5 researched products, supplier and fulfillment setup, payment integration and 14 days of support.</p>
-        <h2>Pro - $299</h2>
-        <p>Everything in Starter plus 10 products and ad angles, custom branding, abandoned-cart automation and 30 days of priority support.</p>
-        <h2>Elite - $599</h2>
-        <p>Everything in Pro plus 20 products, 3 custom ad creatives, a 60-minute growth call and 60 days of support.</p>
+        <h2>Starter - {{starterPrice}}</h2>
+        <p>1 niche store on a premium theme, {{starterProducts}} researched products, supplier and fulfillment setup, payment integration and {{starterSupportDays}} days of support.</p>
+        <h2>Pro - {{proPrice}}</h2>
+        <p>Everything in Starter plus {{proProducts}} products and ad angles, custom branding, abandoned-cart automation and {{proSupportDays}} days of priority support.</p>
+        <h2>Elite - {{elitePrice}}</h2>
+        <p>Everything in Pro plus {{eliteProducts}} products, 3 custom ad creatives, a 60-minute growth call and {{eliteSupportDays}} days of support.</p>
       </div>
     </noscript>
     <div class="co-trust" style="justify-content:center;margin-top:16px">
@@ -92,12 +92,12 @@
     <section id="pricing-explained" style="margin-top:44px;max-width:860px">
       <h2 class="h2 gradient-text">Dropshipping Store Setup Packages Explained</h2>
       <p class="sub">Every package is a done-for-you build. The difference is how many products you get, how much branding and creative work is included, and how long we support you after handover.</p>
-      <h3>Starter - $149</h3>
-      <p>Starter is for a first store with a focused product range. We set up one niche store on a premium theme, research 5 products, connect your supplier and fulfillment flow, integrate payments and give you 14 days of support. It is the leanest way to get a working store without building it yourself.</p>
-      <h3>Pro - $299</h3>
-      <p>Pro adds more products and more brand work. You get 10 researched products with ad angles, custom branding and logo support, abandoned-cart automation and 30 days of priority support. Choose Pro if you want a store that looks like a real brand from day one.</p>
-      <h3>Elite - $599</h3>
-      <p>Elite is for founders who want a broader catalog and more launch assets. It includes 20 products, 3 custom ad creatives, a 60-minute growth call and 60 days of support. It is the best fit if you plan to test paid traffic quickly after handover.</p>
+      <h3>Starter - {{starterPrice}}</h3>
+      <p>Starter is for a first store with a focused product range. We set up one niche store on a premium theme, research {{starterProducts}} products, connect your supplier and fulfillment flow, integrate payments and give you {{starterSupportDays}} days of support. It is the leanest way to get a working store without building it yourself.</p>
+      <h3>Pro - {{proPrice}}</h3>
+      <p>Pro adds more products and more brand work. You get {{proProducts}} researched products with ad angles, custom branding and logo support, abandoned-cart automation and {{proSupportDays}} days of priority support. Choose Pro if you want a store that looks like a real brand from day one.</p>
+      <h3>Elite - {{elitePrice}}</h3>
+      <p>Elite is for founders who want a broader catalog and more launch assets. It includes {{eliteProducts}} products, 3 custom ad creatives, a 60-minute growth call and {{eliteSupportDays}} days of support. It is the best fit if you plan to test paid traffic quickly after handover.</p>
       <h3>What is included in every package</h3>
       <ul>
         <li>Niche and product research before the build starts.</li>
@@ -133,7 +133,7 @@
     <div class="faq">
       <div class="faq-item open">
         <button class="faq-q" aria-expanded="true"><span>What is included in the Starter package?</span><span class="chev">?</span></button>
-        <div class="faq-a"><div style="color:var(--text-muted);font-size:14px">One niche store on a premium theme, 5 researched products, supplier and fulfillment setup, payment integration and 14 days of support.</div></div>
+        <div class="faq-a"><div style="color:var(--text-muted);font-size:14px">One niche store on a premium theme, {{starterProducts}} researched products, supplier and fulfillment setup, payment integration and {{starterSupportDays}} days of support.</div></div>
       </div>
       <div class="faq-item">
         <button class="faq-q" aria-expanded="false"><span>Can I upgrade from Starter to Pro later?</span><span class="chev">?</span></button>

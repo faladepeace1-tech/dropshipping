@@ -65,9 +65,9 @@ function renderPricing(){
   if(loading) loading.classList.add('hidden');
   if(!grid) return;
   const tiers = [
-    { key: 'starter', name: T('pricing_starter_name', 'Starter'), price: T('pricing_starter_price', '$149'), features: parseJSON(CONTENT.pricing_starter_features, ["1 Niche Store (Premium Theme)", "5 Winning Products Researched", "Supplier & Fulfillment Setup", "Payment Gateway Integration", "Basic Support (14 days)"]), popular: false },
-    { key: 'pro', name: T('pricing_pro_name', 'Pro'), price: T('pricing_pro_price', '$299'), features: parseJSON(CONTENT.pricing_pro_features, ["Everything in Starter", "10 Winning Products + Ad Angles", "Custom Branding & Logo", "Abandoned Cart Automation", "Priority Support (30 days)"]), popular: true },
-    { key: 'elite', name: T('pricing_elite_name', 'Elite'), price: T('pricing_elite_price', '$599'), features: parseJSON(CONTENT.pricing_elite_features, ["Everything in Pro", "20 Winning Products + Creatives", "3 Custom Ad Creatives", "1-on-1 Growth Call (60 min)", "Extended Support (60 days)"]), popular: false },
+    { key: 'starter', name: T('pricing_starter_name', 'Starter'), price: T('pricing_starter_price', '$149'), features: parseJSON(CONTENT.pricing_starter_features, ["1 Niche Store (Premium Theme)", "10 Winning Products Researched", "Supplier & Fulfillment Setup", "Payment Gateway Integration", "Basic Support (14 days)"]), popular: false },
+    { key: 'pro', name: T('pricing_pro_name', 'Pro'), price: T('pricing_pro_price', '$375'), features: parseJSON(CONTENT.pricing_pro_features, ["Everything in Starter", "70 Winning Products + Ad Angles", "Custom Branding & Logo", "Abandoned Cart Automation", "Priority Support (30 days)"]), popular: true },
+    { key: 'elite', name: T('pricing_elite_name', 'Elite'), price: T('pricing_elite_price', '$570'), features: parseJSON(CONTENT.pricing_elite_features, ["Everything in Pro", "250 Winning Products + Creatives", "3 Custom Ad Creatives", "1-on-1 Growth Call (60 min)", "Extended Support (60 days)"]), popular: false },
   ];
   grid.innerHTML = '';
   tiers.forEach(t => {

@@ -304,7 +304,7 @@ const CONTENT_SCHEMA = {
     {key:'order_options_subtitle', label:'Subtitle', type:'textarea'},
     {key:'order_store_title', label:'Store Card Title'},
     {key:'order_store_text', label:'Store Card Text', type:'textarea'},
-    {key:'order_store_price', label:'Store Card Price'},
+    {key:'order_store_price', label:'Store Card Price - use {price} for the live Starter price'},
     {key:'order_store_cta', label:'Store Card Button'},
     {key:'order_theme_title', label:'Theme Card Title'},
     {key:'order_theme_text', label:'Theme Card Text', type:'textarea'},

@@ -77,9 +77,9 @@
         "@type": "OfferCatalog",
         "name": "Dropshipping store setup packages",
         "itemListElement": [
-          { "@type": "Offer", "name": "Starter Store Build", "price": "149", "priceCurrency": "USD", "url": "https://dropshippingstore.dpdns.org/pricing" },
-          { "@type": "Offer", "name": "Pro Store Build", "price": "299", "priceCurrency": "USD", "url": "https://dropshippingstore.dpdns.org/pricing" },
-          { "@type": "Offer", "name": "Elite Store Build", "price": "599", "priceCurrency": "USD", "url": "https://dropshippingstore.dpdns.org/pricing" }
+          { "@type": "Offer", "name": "Starter Store Build", "price": "{{starterPriceNum}}", "priceCurrency": "USD", "url": "https://dropshippingstore.dpdns.org/pricing" },
+          { "@type": "Offer", "name": "Pro Store Build", "price": "{{proPriceNum}}", "priceCurrency": "USD", "url": "https://dropshippingstore.dpdns.org/pricing" },
+          { "@type": "Offer", "name": "Elite Store Build", "price": "{{elitePriceNum}}", "priceCurrency": "USD", "url": "https://dropshippingstore.dpdns.org/pricing" }
         ]
       }
     },
@@ -110,7 +110,7 @@
         {
           "@type": "Question",
           "name": "What’s the refund/support policy?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Due to done-for-you labor, deposits are non-refundable, but we revise until handover criteria are met. Support window depends on tier (14/30/60 days)." }
+          "acceptedAnswer": { "@type": "Answer", "text": "Due to done-for-you labor, deposits are non-refundable, but we revise until handover criteria are met. Support window depends on tier ({{starterSupportDays}}/{{proSupportDays}}/{{eliteSupportDays}} days)." }
         },
         {
           "@type": "Question",
@@ -437,7 +437,7 @@
         <div class="order-choice-kicker">Done-For-You</div>
         <h3 id="order-store-title">Done-For-You Store</h3>
         <p id="order-store-text">We build the store, research products, connect suppliers and payments, then hand over full ownership.</p>
-        <div class="order-choice-price" id="order-store-price">From $149</div>
+        <div class="order-choice-price" id="order-store-price">From {{starterPrice}}</div>
         <ul class="order-choice-list">
           <li>Starter, Pro and Elite packages</li>
           <li>7 to 14 day build and handover</li>
@@ -539,7 +539,7 @@
       </div>
       <div class="faq-item">
         <button class="faq-q" aria-expanded="false"><span>What’s the refund and support policy?</span><span class="chev">+</span></button>
-        <div class="faq-a"><div>Due to done-for-you labor, deposits are non-refundable, but we revise until handover criteria are met. Support window depends on tier (14/30/60 days).</div></div>
+        <div class="faq-a"><div>Due to done-for-you labor, deposits are non-refundable, but we revise until handover criteria are met. Support window depends on tier ({{starterSupportDays}}/{{proSupportDays}}/{{eliteSupportDays}} days).</div></div>
       </div>
       <div class="faq-item">
         <button class="faq-q" aria-expanded="false"><span>Do you run ads for me?</span><span class="chev">+</span></button>

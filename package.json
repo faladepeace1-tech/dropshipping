@@ -7,12 +7,22 @@
   "scripts": {
     "start": "node --experimental-sqlite server.js",
     "dev": "node --experimental-sqlite --watch server.js",
-    "init-db": "node --experimental-sqlite db.js"
+    "init-db": "node --experimental-sqlite db.js",
+    "electron:dev": "NODE_ENV=development electron electron-main.cjs",
+    "electron:build": "electron-builder --win --x64",
+    "electron:build:dir": "electron-builder --win --x64 --dir",
+    "cap:build": "npm run build:web && npx cap sync android",
+    "cap:build:apk": "npm run build:web && npx cap sync android && cd android && ./gradlew assembleRelease",
+    "cap:open": "npx cap open android",
+    "build:web": "echo 'Web assets served from public/ - no build step needed'"
   },
   "engines": {
     "node": ">=22.5.0"
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
     "@toast-ui/editor": "^3.2.2",
     "bcryptjs": "^2.4.3",
     "compression": "^1.8.2",
@@ -31,8 +41,64 @@
     "three": "^0.170.0",
     "web-push": "^3.6.7"
   },
-  "overrides": {
-    "qs": "^6.16.0",
-    "uuid": "^11.1.1"
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.nexatech.inbox",
+    "productName": "Nexatech Inbox",
+    "copyright": "Copyright © 2026 Nexatech",
+    "directories": {
+      "output": "dist-electron",
+      "buildResources": "build-resources"
+    },
+    "files": [
+      "electron-main.cjs",
+      "electron-preload.cjs",
+      "public/**/*",
+      "server.js",
+      "db.js",
+      "package.json",
+      "node_modules/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "data.sqlite",
+        "to": "data.sqlite"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "public/icons/icon-512.png",
+      "artifactName": "Nexatech-Inbox-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Nexatech Inbox",
+      "uninstallDisplayName": "Nexatech Inbox",
+      "license": "build-resources/license.txt"
+    },
+    "portable": {
+      "artifactName": "Nexatech-Inbox-Portable-${version}.${ext}"
+    },
+    "asar": false,
+    "npmRebuild": false
   }
 }

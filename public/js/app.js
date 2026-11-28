@@ -552,7 +552,10 @@ function applyMicroCopy(){
   setText('order-options-subtitle', T('order_options_subtitle','Order a done-for-you store or buy a ready-made theme and launch on your own.'));
   setText('order-store-title', T('order_store_title','Done-For-You Store'));
   setText('order-store-text', T('order_store_text','We build the store, research products, connect suppliers and payments, then hand over full ownership.'));
-  setText('order-store-price', T('order_store_price','From $149'));
+  const starterPrice = T('pricing_starter_price','$149');
+  const storePriceRaw = T('order_store_price','From {price}');
+  const storePriceTpl = /\{price\}/i.test(storePriceRaw) ? storePriceRaw : (/^From\s+\$?\s*[\d.,]+$/i.test(storePriceRaw.trim()) ? 'From {price}' : storePriceRaw);
+  setText('order-store-price', storePriceTpl.replace(/\{price\}/gi, starterPrice));
   setText('order-store-cta', T('order_store_cta','View Pricing & Order'));
   setText('order-theme-title', T('order_theme_title','Ready-Made Themes'));
   setText('order-theme-text', T('order_theme_text','Buy a conversion-focused theme for fashion, beauty or gadgets and download it instantly.'));
@@ -1069,9 +1072,9 @@ function fillFxSelectors(){
 function renderPricing(){
   const grid=$('#pricing-grid'); if(!grid) return;
   const tiers=[
-    {key:'starter', name:CONTENT.pricing_starter_name||'Starter', price:CONTENT.pricing_starter_price||'$149', features:parseJSON(CONTENT.pricing_starter_features, ["1 Niche Store (Premium Theme)","5 Winning Products Researched","Supplier & Fulfillment Setup","Payment Gateway Integration","Basic Support (14 days)"]), wa:CONTENT.pricing_starter_whatsapp||'', popular:false},
-    {key:'pro', name:CONTENT.pricing_pro_name||'Pro', price:CONTENT.pricing_pro_price||'$299', features:parseJSON(CONTENT.pricing_pro_features, ["Everything in Starter","10 Winning Products + Ad Angles","Custom Branding & Logo","Abandoned Cart Automation","Priority Support (30 days)"]), wa:CONTENT.pricing_pro_whatsapp||'', popular:true},
-    {key:'elite', name:CONTENT.pricing_elite_name||'Elite', price:CONTENT.pricing_elite_price||'$599', features:parseJSON(CONTENT.pricing_elite_features, ["Everything in Pro","20 Winning Products + Creatives","3 Custom Ad Creatives","1-on-1 Growth Call (60 min)","Extended Support (60 days)"]), wa:CONTENT.pricing_elite_whatsapp||'', popular:false},
+    {key:'starter', name:CONTENT.pricing_starter_name||'Starter', price:CONTENT.pricing_starter_price||'$149', features:parseJSON(CONTENT.pricing_starter_features, ["1 Niche Store (Premium Theme)","10 Winning Products Researched","Supplier & Fulfillment Setup","Payment Gateway Integration","Basic Support (14 days)"]), wa:CONTENT.pricing_starter_whatsapp||'', popular:false},
+    {key:'pro', name:CONTENT.pricing_pro_name||'Pro', price:CONTENT.pricing_pro_price||'$375', features:parseJSON(CONTENT.pricing_pro_features, ["Everything in Starter","70 Winning Products + Ad Angles","Custom Branding & Logo","Abandoned Cart Automation","Priority Support (30 days)"]), wa:CONTENT.pricing_pro_whatsapp||'', popular:true},
+    {key:'elite', name:CONTENT.pricing_elite_name||'Elite', price:CONTENT.pricing_elite_price||'$570', features:parseJSON(CONTENT.pricing_elite_features, ["Everything in Pro","250 Winning Products + Creatives","3 Custom Ad Creatives","1-on-1 Growth Call (60 min)","Extended Support (60 days)"]), wa:CONTENT.pricing_elite_whatsapp||'', popular:false},
   ];
   grid.innerHTML='';
   // Price tally: checkout links carry the live price, so plan buttons always

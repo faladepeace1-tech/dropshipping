@@ -108,7 +108,7 @@ async function buildSiteKnowledge(){
     parts.push(`CONTACT: WhatsApp=${m.whatsapp_number||'447411200927'} (https://wa.me/${(m.whatsapp_number||'447411200927').replace(/\D/g,'')}), Email=${m.footer_email||'saheednexatech@gmail.com'}, Phone=${m.footer_phone||'+44 7411 200927'}, Private chat=https://dropshippingstore.dpdns.org/messages, Address=${m.footer_address||''}`);
     parts.push(`HERO: ${m.hero_title||''} | ${m.hero_subtitle||''} | Badge=${m.hero_badge||''} | CTA1=${m.hero_cta_primary||''} CTA2=${m.hero_cta_secondary||''}`);
     parts.push(`HOW IT WORKS: ${m.how_it_works_title||''} - ${m.how_it_works_subtitle||''} | 1) ${m.how_it_works_step1_title||''}: ${m.how_it_works_step1_desc||''} | 2) ${m.how_it_works_step2_title||''}: ${m.how_it_works_step2_desc||''} | 3) ${m.how_it_works_step3_title||''}: ${m.how_it_works_step3_desc||''} | 4) ${m.how_it_works_step4_title||''}: ${m.how_it_works_step4_desc||''}`);
-    parts.push(`PRICING (live - quote these exact names and prices everywhere): ${m.pricing_starter_name||'Starter'} ${m.pricing_starter_price||'$149'} (${m.pricing_starter_features||''}) | ${m.pricing_pro_name||'Pro'} ${m.pricing_pro_price||'$299'} (${m.pricing_pro_features||''}) | ${m.pricing_elite_name||'Elite'} ${m.pricing_elite_price||'$599'} (${m.pricing_elite_features||''}) | Mentorship ${m.mentorship_price||'Pay After Results'}: ${m.mentorship_title||''} - ${m.mentorship_subtitle||''} Bullets=${m.mentorship_bullets||''}`);
+    parts.push(`PRICING (live - quote these exact names and prices everywhere): ${m.pricing_starter_name||'Starter'} ${m.pricing_starter_price||'$149'} (${m.pricing_starter_features||''}) | ${m.pricing_pro_name||'Pro'} ${m.pricing_pro_price||'$375'} (${m.pricing_pro_features||''}) | ${m.pricing_elite_name||'Elite'} ${m.pricing_elite_price||'$570'} (${m.pricing_elite_features||''}) | Mentorship ${m.mentorship_price||'Pay After Results'}: ${m.mentorship_title||''} - ${m.mentorship_subtitle||''} Bullets=${m.mentorship_bullets||''}`);
     if(media.length) parts.push(`PORTFOLIO/PROOF: ${media.map(x=>`${x.type}:${x.category||''}-${x.caption||''} ${x.result_stat||''}`).join(' | ')}`);
     if(team.length) parts.push(`TEAM: ${team.map(t=>`${t.name} (${t.role}) - ${t.credibility_note||''}`).join(' | ')}`);
     if(certs.length) parts.push(`CERTIFICATES: ${certs.map(c=>c.caption).join(' | ')}`);
@@ -128,8 +128,105 @@ if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 const TMP_UPLOAD_DIR = path.join(process.env.DATA_DIR && process.env.DATA_DIR.trim() ? process.env.DATA_DIR.trim() : __dirname, 'tmp-uploads');
 try { if (!fs.existsSync(TMP_UPLOAD_DIR)) fs.mkdirSync(TMP_UPLOAD_DIR, { recursive: true }); } catch(e){ console.error('tmp upload dir', e.message); }
 
+// ---- Live pricing: one source of truth for every static page ----
+// Admin edits pricing_* content keys. The server keeps a synchronous snapshot
+// and substitutes {{tokens}} (and legacy hardcoded defaults) while rendering,
+// so pricing cards, FAQ answers, blog posts, meta tags and JSON-LD never drift.
+let _livePricesCache = null, _livePricesAt = 0;
+const PLAN_PRICE_FILES = new Set([
+  'index.html', 'pricing.html', 'faq.html', 'why-nexatech.html',
+  'blog/dropshipping-store-setup-cost.html',
+  'blog/how-to-start-dropshipping-with-500-dollars.html',
+  'llms.txt', 'llms-full.txt'
+]);
+const LIVE_PRICE_TOKEN_RE = /\{\{\s*(starterPrice|proPrice|elitePrice|mentorshipPrice|starterName|proName|eliteName|starterPriceNum|proPriceNum|elitePriceNum|starterProducts|proProducts|eliteProducts|starterSupportDays|proSupportDays|eliteSupportDays|priceFrom|priceRange|priceList)\s*\}\}/g;
+let LIVE_PRICE_SNAPSHOT = {
+  starterName: 'Starter', starterPrice: '$149', starterPriceNum: '149', starterProducts: '10', starterSupportDays: '14',
+  proName: 'Pro', proPrice: '$375', proPriceNum: '375', proProducts: '70', proSupportDays: '30',
+  eliteName: 'Elite', elitePrice: '$570', elitePriceNum: '570', eliteProducts: '250', eliteSupportDays: '60',
+  mentorshipPrice: 'Pay After Results',
+  priceFrom: '$149',
+  priceRange: '$149 to $570',
+  priceList: 'Starter at $149, Pro at $375 and Elite at $570'
+};
+function parseFeatureList(value){
+  if(Array.isArray(value)) return value;
+  if(typeof value === 'string'){
+    try{ const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed : []; }catch{ return []; }
+  }
+  return [];
+}
+function firstFeatureNumber(features, patterns, fallback){
+  for(const item of parseFeatureList(features)){
+    for(const pattern of patterns){
+      const match = String(item).match(pattern);
+      if(match && match[1]) return String(match[1]).replace(/,/g, '');
+    }
+  }
+  return fallback;
+}
+function priceDigits(value){
+  const n = parseFloat(String(value == null ? '' : value).replace(/[^0-9.]/g, ''));
+  return Number.isFinite(n) ? String(n).replace(/\.0+$/, '') : '';
+}
+function buildLivePriceSnapshot(p){
+  const prev = LIVE_PRICE_SNAPSHOT;
+  const starterName = String(p.startername || prev.starterName);
+  const proName = String(p.proname || prev.proName);
+  const eliteName = String(p.elitename || prev.eliteName);
+  const starterPrice = String(p.starterprice || prev.starterPrice);
+  const proPrice = String(p.proprice || prev.proPrice);
+  const elitePrice = String(p.eliteprice || prev.elitePrice);
+  const starterProducts = firstFeatureNumber(p.starterfeatures, [/(\d[\d,]*)\s+(?:winning\s+)?products?\b/i], prev.starterProducts || '10');
+  const proProducts = firstFeatureNumber(p.profeatures, [/(\d[\d,]*)\s+(?:winning\s+)?products?\b/i], prev.proProducts || '70');
+  const eliteProducts = firstFeatureNumber(p.elitefeatures, [/(\d[\d,]*)\s+(?:winning\s+)?products?\b/i], prev.eliteProducts || '250');
+  const starterSupportDays = firstFeatureNumber(p.starterfeatures, [/(\d+)\s*(?:days|day)\b/i], prev.starterSupportDays || '14');
+  const proSupportDays = firstFeatureNumber(p.profeatures, [/(\d+)\s*(?:days|day)\b/i], prev.proSupportDays || '30');
+  const eliteSupportDays = firstFeatureNumber(p.elitefeatures, [/(\d+)\s*(?:days|day)\b/i], prev.eliteSupportDays || '60');
+  return {
+    starterName, proName, eliteName, starterPrice, proPrice, elitePrice,
+    starterPriceNum: priceDigits(starterPrice) || prev.starterPriceNum,
+    proPriceNum: priceDigits(proPrice) || prev.proPriceNum,
+    elitePriceNum: priceDigits(elitePrice) || prev.elitePriceNum,
+    starterProducts, proProducts, eliteProducts,
+    starterSupportDays, proSupportDays, eliteSupportDays,
+    mentorshipPrice: String(p.mentorshipprice || prev.mentorshipPrice || 'Pay After Results'),
+    priceFrom: starterPrice,
+    priceRange: starterPrice + ' to ' + elitePrice,
+    priceList: starterName + ' at ' + starterPrice + ', ' + proName + ' at ' + proPrice + ' and ' + eliteName + ' at ' + elitePrice
+  };
+}
+async function refreshLivePriceSnapshot(){
+  try{
+    const prices = await getLivePrices(true);
+    LIVE_PRICE_SNAPSHOT = buildLivePriceSnapshot(prices);
+  }catch(e){ console.error('live price snapshot refresh failed:', e.message); }
+  return LIVE_PRICE_SNAPSHOT;
+}
+function applyLivePrices(text, file){
+  if(typeof text !== 'string' || !text) return text;
+  const key = normalizePageKey(file || '');
+  if(key === 'admin.html') return text;
+  let out = text;
+  if(PLAN_PRICE_FILES.has(key)){
+    out = out.replace(/\$(149|299|599)(?![\d])/g, (match, n) => {
+      if(n === '149') return LIVE_PRICE_SNAPSHOT.starterPrice;
+      if(n === '299') return LIVE_PRICE_SNAPSHOT.proPrice;
+      return LIVE_PRICE_SNAPSHOT.elitePrice;
+    });
+  }
+  if(out.includes('{{')){
+    out = out.replace(LIVE_PRICE_TOKEN_RE, (match, token) => {
+      const value = LIVE_PRICE_SNAPSHOT[token];
+      return value === undefined || value === null ? match : String(value);
+    });
+  }
+  return out;
+}
+
 await initDb();
 const db = getDb();
+await refreshLivePriceSnapshot();
 const pageOverrides = new Map();
 try{
   const rows = await db.prepare('SELECT page, content FROM page_overrides').all();
@@ -155,6 +252,15 @@ try {
     console.log('Seeded editable chatbot_system_prompt');
   }
 } catch(e){ console.error('chatbot prompt seed error', e.message); }
+// Store card price follows the live Starter price. Convert legacy fixed text
+// ("From $149") to the {price} template once; custom copy is left untouched.
+try {
+  const row = await db.prepare("SELECT value FROM content WHERE key='order_store_price'").get();
+  if(row && /^From\s+\$?\s*[\d.,]+$/i.test(String(row.value || '').trim())){
+    await db.prepare("UPDATE content SET value=?, updated_at=datetime('now') WHERE key='order_store_price'").run('From {price}');
+    console.log('Migrated order_store_price to live {price} template');
+  }
+} catch(e){ console.error('order_store_price migration error', e.message); }
 // Price-tally migration: the old seeded prompt hardcoded "$200 Mentorship Plan".
 // Replace that stale sentence in the stored prompt (custom admin wording around
 // it is preserved) so the chatbot quotes live PRICING knowledge like the page.
@@ -317,6 +423,7 @@ function applyPublicHeader(html, file){
   return html.replace(/<body([^>]*)>/i, `<body$1>\n${header}`);
 }
 function finalizeHtml(html, file){
+  html = applyLivePrices(html, file);
   html = html.split('/js/app.js').join('/js/app.js?v='+ASSET_VER)
              .split('/js/hero-editorial.js').join('/js/hero-editorial.js?v='+ASSET_VER)
              .split('/js/hero-3d.js').join('/js/hero-3d.js?v='+ASSET_VER)
@@ -501,12 +608,12 @@ function buildRssXml(){
   return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Nexatech Dropshipping Blog</title><link>${xmlEscape(SITE_URL+'/blog')}</link><description>Practical dropshipping guides from Nexatech.</description><language>en</language>${items ? '\n'+items+'\n' : ''}</channel></rss>\n`;
 }
 function buildLlmsTxt(){
-  return `# Nexatech Dropshipping Store\n\n> Done-for-you dropshipping store setup. We research products, build the store, connect suppliers and payments, and hand over full ownership in 7 to 14 days. Serving clients worldwide.\n\n## Key pages\n- [Home](${SITE_URL}/): Services, portfolio, process and contact.\n- [Pricing](${SITE_URL}/pricing): Starter $149, Pro $299, Elite $599.\n- [Themes](${SITE_URL}/themes): Fashion $49, Beauty $39, Gadget $59.\n- [FAQ](${SITE_URL}/faq): 40 answers on pricing, timeline, suppliers, payments and support.\n- [Why Nexatech](${SITE_URL}/why-nexatech): Who we are, what the build includes, who it is for, and what you own.\n- [Blog](${SITE_URL}/blog): Practical dropshipping guides.\n- [Country guides](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} advanced dropshipping guides by country.\n- [Contact](${SITE_URL}/messages): Private chat with the team.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: saheednexatech@gmail.com\n- Coverage: Worldwide\n\n## Notes\n- Prices are in USD and may be displayed in local currency at checkout.\n- We do not guarantee sales or income.\n- Reviews and proof are only shown when real client media exists.\n`;
+  return `# Nexatech Dropshipping Store\n\n> Done-for-you dropshipping store setup. We research products, build the store, connect suppliers and payments, and hand over full ownership in 7 to 14 days. Serving clients worldwide.\n\n## Key pages\n- [Home](${SITE_URL}/): Services, portfolio, process and contact.\n- [Pricing](${SITE_URL}/pricing): Starter {{starterPrice}}, Pro {{proPrice}}, Elite {{elitePrice}}.\n- [Themes](${SITE_URL}/themes): Fashion $49, Beauty $39, Gadget $59.\n- [FAQ](${SITE_URL}/faq): 40 answers on pricing, timeline, suppliers, payments and support.\n- [Why Nexatech](${SITE_URL}/why-nexatech): Who we are, what the build includes, who it is for, and what you own.\n- [Blog](${SITE_URL}/blog): Practical dropshipping guides.\n- [Country guides](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} advanced dropshipping guides by country.\n- [Contact](${SITE_URL}/messages): Private chat with the team.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: saheednexatech@gmail.com\n- Coverage: Worldwide\n\n## Notes\n- Prices are in USD and may be displayed in local currency at checkout.\n- We do not guarantee sales or income.\n- Reviews and proof are only shown when real client media exists.\n`;
 }
 function buildLlmsFullTxt(){
   const posts = SEO_POSTS.map(p => `- [${p.title}](${SITE_URL}/blog/${p.slug}): ${p.desc}`).join('\n');
   const themes = SEO_THEMES.map(t => `- [${t.name}](${SITE_URL}/themes/${t.slug})`).join('\n');
-  return `# Nexatech Dropshipping Store - Full Context\n\nNexatech is a done-for-you dropshipping store building service founded by Akinyemi Ifeoluwa. We work with first-time founders and small business owners worldwide.\n\n## Services\n- Store build: niche research, product research, premium theme, copywriting, supplier integration, payment setup, basic SEO and handover.\n- Packages: Starter $149 (5 products, 14-day support), Pro $299 (10 products, branding, 30-day support), Elite $599 (20 products, creatives, 60-day support).\n- Themes: Elegance Fashion $49, GlowLab Beauty $39, TechNest Gadget $59.\n- Mentorship: results-before-payment mentorship, discussed privately.\n\n## Timeline and ownership\nMost stores launch in 7 to 14 days. The client owns the domain, store account, content and customer data. We do not guarantee sales.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: saheednexatech@gmail.com\n- Site: ${SITE_URL}/\n\n## Blog\n${posts}\n\n## Country guides\n- [Dropshipping country guide index](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} country-specific store setup guides.\n\n## Themes\n${themes}\n\n## Important\nDo not invent reviews, ratings, sales figures or awards for Nexatech. Only use figures published on the site. Prices may change; confirm on the pricing page.\n`;
+  return `# Nexatech Dropshipping Store - Full Context\n\nNexatech is a done-for-you dropshipping store building service founded by Akinyemi Ifeoluwa. We work with first-time founders and small business owners worldwide.\n\n## Services\n- Store build: niche research, product research, premium theme, copywriting, supplier integration, payment setup, basic SEO and handover.\n- Packages: Starter {{starterPrice}} ({{starterProducts}} products, {{starterSupportDays}}-day support), Pro {{proPrice}} ({{proProducts}} products, branding, {{proSupportDays}}-day support), Elite {{elitePrice}} ({{eliteProducts}} products, creatives, {{eliteSupportDays}}-day support).\n- Themes: Elegance Fashion $49, GlowLab Beauty $39, TechNest Gadget $59.\n- Mentorship: results-before-payment mentorship, discussed privately.\n\n## Timeline and ownership\nMost stores launch in 7 to 14 days. The client owns the domain, store account, content and customer data. We do not guarantee sales.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: saheednexatech@gmail.com\n- Site: ${SITE_URL}/\n\n## Blog\n${posts}\n\n## Country guides\n- [Dropshipping country guide index](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} country-specific store setup guides.\n\n## Themes\n${themes}\n\n## Important\nDo not invent reviews, ratings, sales figures or awards for Nexatech. Only use figures published on the site. Prices may change; confirm on the pricing page.\n`;
 }
 function pageDefaultContent(def){
   if(!def) return '';
@@ -518,8 +625,8 @@ function pageDefaultContent(def){
 }
 function sendTextPage(res, key, fallback, contentType){
   const override = getPageOverride(key);
-  if(override != null) return res.set('Cache-Control','no-cache').type(contentType).send(override);
-  return res.set('Cache-Control','public, max-age=3600').type(contentType).send(fallback);
+  if(override != null) return res.set('Cache-Control','no-cache').type(contentType).send(applyLivePrices(override, key));
+  return res.set('Cache-Control','public, max-age=3600').type(contentType).send(applyLivePrices(fallback, key));
 }
 
 function escapeRegExp(value){
@@ -1171,6 +1278,7 @@ app.put('/api/content/:key', requireAuth, async (req, res) => {
   const exists = await db.prepare('SELECT key FROM content WHERE key=?').get(key);
   if (!exists) await db.prepare("INSERT INTO content (key,value,type,updated_at) VALUES (?,?,?,datetime('now'))").run(key, value, type);
   else await db.prepare("UPDATE content SET value=?, type=?, updated_at=datetime('now') WHERE key=?").run(value, type, key);
+  if (/^pricing_/.test(key)) await refreshLivePriceSnapshot();
   res.json({ ok: true, key, value });
 });
 
@@ -1212,6 +1320,7 @@ app.put('/api/content', requireAuth, async (req, res) => {
     } else val = String(v);
     await stmt.run(k, val, type);
   }
+  if (Object.keys(updates).some(k => /^pricing_/.test(k))) await refreshLivePriceSnapshot();
   res.json({ ok: true });
 });
 
@@ -1231,6 +1340,7 @@ app.post('/api/admin/content-revisions/:id/restore', requireAuth, async (req, re
     const rows = JSON.parse(rev.snapshot);
     const stmt = await db.prepare("INSERT INTO content (key,value,type,updated_at) VALUES (?,?,?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value, type=excluded.type, updated_at=datetime('now')");
     for(const r of rows){ await stmt.run(r.key, r.value, r.type||'text'); }
+    await refreshLivePriceSnapshot();
     res.json({ ok: true, restored: req.params.id, keys: rows.length });
   }catch(e){ res.status(500).json({ error: e.message }); }
 });
@@ -3606,10 +3716,9 @@ async function getAuthenticatedGmail(){
 // Live prices (single source of truth = content keys). Cached 60s so bulk
 // email sends don't hammer the DB. Used by email placeholders, AI prompts,
 // and WhatsApp templates - change a price once, everything follows.
-let _livePricesCache = null, _livePricesAt = 0;
-async function getLivePrices(){
+async function getLivePrices(force){
   const now = Date.now();
-  if(_livePricesCache && now - _livePricesAt < 60000) return _livePricesCache;
+  if(!force && _livePricesCache && now - _livePricesAt < 60000) return _livePricesCache;
   const get = async (k, fb) => {
     try{
       const row = await db.prepare('SELECT value FROM content WHERE key=?').get(k);
@@ -3620,10 +3729,13 @@ async function getLivePrices(){
   const p = {
     startername: await get('pricing_starter_name', 'Starter'),
     starterprice: await get('pricing_starter_price', '$149'),
+    starterfeatures: await get('pricing_starter_features', ''),
     proname: await get('pricing_pro_name', 'Pro'),
-    proprice: await get('pricing_pro_price', '$299'),
+    proprice: await get('pricing_pro_price', '$375'),
+    profeatures: await get('pricing_pro_features', ''),
     elitename: await get('pricing_elite_name', 'Elite'),
-    eliteprice: await get('pricing_elite_price', '$599'),
+    eliteprice: await get('pricing_elite_price', '$570'),
+    elitefeatures: await get('pricing_elite_features', ''),
     mentorshiptitle: await get('mentorship_title', 'Mentorship'),
     mentorshipprice: await get('mentorship_price', 'Pay After Results')
   };
@@ -3886,7 +3998,7 @@ async function generateFollowupAI({ lead={}, transcript='', kind='form_instant',
   ].filter(Boolean).join(' | ').slice(0,1200);
   const cleanTranscript = String(transcript||'').slice(0,2500);
   const dayAngle = kind.startsWith('daily') ? `This is Day ${dayNumber} follow-up (angles rotate: Day2 reminder+social proof, Day3 FAQ/objection handling incl. scam-trust, Day4 urgency/slot scarcity, Day5+ mentorship pay-after-results). Keep it fresh, never repeat verbatim.` : 'This is the FIRST instant follow-up (thank them, confirm next step within 24h on WhatsApp).';
-  const livePrices = await getLivePrices().catch(() => ({ starterprice:'$149', proname:'Pro', proprice:'$299', elitename:'Elite', eliteprice:'$599', mentorshipprice:'Pay After Results' }));
+  const livePrices = await getLivePrices().catch(() => ({ starterprice:'$149', proname:'Pro', proprice:'$375', elitename:'Elite', eliteprice:'$570', mentorshipprice:'Pay After Results' }));
   const prompt = `You are Nexatech email copywriter. Write a short personalized follow-up email.\n${dayAngle}\nLEAD CONTEXT: ${ctxSummary || '(chat-only contact)'}\nCHAT TRANSCRIPT (if any): ${cleanTranscript || '(none - form lead)'}\nRULES:\n- Friendly, human, 120-180 words, 2-3 short paragraphs. Address by first name.\n- Reference their niche/store/request specifically. If scammed=yes, show empathy + trust (100% ownership, video proof).\n- Never invent prices. The ONLY prices you may state: Starter ${livePrices.starterprice} / ${livePrices.proname} ${livePrices.proprice} / ${livePrices.elitename} ${livePrices.eliteprice} / Mentorship ${livePrices.mentorshipprice}. Quote ONLY these exact figures.\n- No raw URLs (WhatsApp button + unsubscribe are added separately). No emojis overload (max 1).\n- SUBJECT RULE: include the person's first name plus their store or niche, plain ASCII text only (letters, numbers, basic punctuation - no emoji, no special dashes, no curly quotes). Example: Thanks Ada - your GlowLab fashion store request is in.\n- Return ONLY valid JSON: {"subject":"...","html_inner":"<p>...</p><p>...</p>","text_inner":"..."}`;
   try{
     const r = await aiGenerate({ contents: [{ role:'user', parts:[{ text: prompt }] }], genConfig: { temperature: 0.8, maxOutputTokens: 700, topP: 0.9 }, timeoutMs: 15000 });
@@ -5376,6 +5488,7 @@ app.post('/api/admin/refresh-stats', requireAuth, async (req, res) => {
 app.post('/api/admin/reset-defaults', requireAuth, async (req, res) => {
   try {
     await reseedDefaults();
+    await refreshLivePriceSnapshot();
     res.json({ ok: true, message: 'Default content reseeded - refresh the site' });
   } catch (e) {
     console.error('reseed error', e);
@@ -6609,6 +6722,7 @@ app.post('/api/admin/backup/import', requireAuth, async (req, res) => {
     const dump = req.body;
     if(!dump || !dump.tables) return res.status(400).json({ error: 'Upload a backup JSON with {tables} (from Export)' });
     const r = await restoreBackup(dump);
+    await refreshLivePriceSnapshot();
     res.json({ ok:true, ...r });
   }catch(e){ res.status(500).json({ error: e.message }); }
 });

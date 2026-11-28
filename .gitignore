@@ -11,3 +11,11 @@ server*.log
 .DS_Store
 # public/uploads/* disabled - uploads are now tracked so Render deploys media (per owner request)
 !public/uploads/.gitkeep
+# Native app build outputs
+dist-electron/
+dist/
+android/local.properties
+android/app/build/
+android/.gradle/
+android/build/
+*.bak
