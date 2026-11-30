@@ -3,7 +3,7 @@
   "appName": "Nexatech Inbox",
   "webDir": "public",
   "server": {
-    "url": "https://dropshippingstore.dpdns.org/inbox",
+    "url": "https://dropshipping-qef3.onrender.com/inbox",
     "cleartext": false
   },
   "android": {
@@ -14,7 +14,7 @@
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 2000,
-      "backgroundColor": "#ffffff",
+      "backgroundColor": "#102A4C",
       "showSpinner": false
     },
     "PushNotifications": {

@@ -101,12 +101,19 @@
       <button type="button" class="dm-icon-btn dm-push-btn dm-hidden" id="dm-push-btn" title="Enable message notifications" aria-label="Enable message notifications" aria-pressed="false">
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
       </button>
+      <button type="button" class="dm-icon-btn dm-theme-btn" id="dm-theme-btn" title="Toggle dark mode">Dark</button>
+      <button type="button" class="dm-icon-btn" id="dm-reload-btn" title="Reload chat">Reload</button>
       <button type="button" class="dm-icon-btn" id="dm-call-btn" title="Start a voice call">Call</button>
       <button type="button" class="dm-icon-btn" id="dm-video-btn" title="Start a video call">Video</button>
       <a class="dm-icon-btn" href="/" title="Back to website">Site</a>
       <button type="button" class="dm-icon-btn" id="dm-logout">Log out</button>
     </div>
   </header>
+
+  <div class="dm-push-banner dm-hidden" id="dm-push-banner" role="status">
+    <span id="dm-push-banner-text">Turn on notifications to hear back from Nexatech instantly.</span>
+    <button type="button" class="dm-btn dm-btn-primary" id="dm-push-banner-btn">Enable</button>
+  </div>
 
   <main class="dm-thread" id="dm-thread" aria-live="polite">
     <div class="dm-empty" id="dm-empty">
@@ -116,15 +123,47 @@
     </div>
   </main>
 
+  <section class="dm-orders-view dm-hidden" id="dm-orders-view" aria-label="Your orders">
+    <div class="dm-orders-head">
+      <div><b>Your orders</b><small id="dm-orders-sub">Payments, downloads and custom offers</small></div>
+      <button type="button" class="dm-btn dm-btn-ghost" id="dm-orders-refresh">Refresh</button>
+    </div>
+    <div class="dm-order-filters" id="dm-order-filters" role="tablist" aria-label="Filter orders">
+      <button type="button" class="active" data-status="" role="tab" aria-selected="true">All</button>
+      <button type="button" data-status="pending" role="tab" aria-selected="false">To pay</button>
+      <button type="button" data-status="paid" role="tab" aria-selected="false">Paid</button>
+      <button type="button" data-status="cancelled" role="tab" aria-selected="false">Cancelled</button>
+    </div>
+    <div class="dm-orders-list" id="dm-orders-list">
+      <div class="dm-orders-empty">Loading your orders…</div>
+    </div>
+  </section>
+
+  <button type="button" class="dm-scroll-btn dm-hidden" id="dm-scroll-bottom" title="Scroll to newest message" aria-label="Scroll to newest message">↓</button>
+
   <div class="dm-composer">
+    <div class="dm-quick-replies" id="dm-quick-replies" role="listbox" aria-label="Suggested messages">
+      <button type="button" role="option" tabindex="0">Where is my order?</button>
+      <button type="button" role="option" tabindex="-1">I need help with payment</button>
+      <button type="button" role="option" tabindex="-1">I want a custom offer</button>
+    </div>
     <form id="dm-form">
       <textarea id="dm-input" rows="1" maxlength="2000" placeholder="Type a message..." aria-label="Message" autocomplete="off"></textarea>
       <button type="submit" class="dm-send" id="dm-send" aria-label="Send message" title="Send">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
       </button>
     </form>
-    <div class="dm-composer-hint">Enter to send · Shift + Enter for a new line</div>
+    <div class="dm-composer-hint">Enter to send · Shift + Enter for a new line · ↑↓ to pick a suggestion</div>
   </div>
+
+  <nav class="dm-tabbar" id="dm-tabbar" aria-label="Messages sections">
+    <button type="button" class="active" data-dm-tab="chat" aria-current="page">
+      <svg class="dm-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l2-5.2a8.4 8.4 0 1 1 16-4.3Z"/></svg><span>Chat</span>
+    </button>
+    <button type="button" data-dm-tab="orders">
+      <svg class="dm-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l4 4v16H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg><span>Orders</span><i class="dm-tab-badge dm-hidden" id="dm-orders-badge"></i>
+    </button>
+  </nav>
 </div>
 
 <div class="dm-toast" id="dm-toast" role="status"></div>

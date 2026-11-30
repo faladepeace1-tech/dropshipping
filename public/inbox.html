@@ -69,11 +69,16 @@
         <small id="inbox-count">Loading conversations…</small>
       </span>
       <span class="inbox-side-actions">
+        <button type="button" class="dm-icon-btn dm-theme-btn" id="inbox-theme-btn" title="Toggle dark mode">Dark</button>
         <button type="button" class="dm-icon-btn" id="inbox-lock" title="Lock inbox">Lock</button>
       </span>
     </div>
     <div class="inbox-search">
       <input id="inbox-search" type="search" placeholder="Search name, email or WhatsApp" autocomplete="off" aria-label="Search conversations">
+    </div>
+    <div class="dm-push-banner dm-hidden" id="inbox-push-banner" role="status">
+      <span id="inbox-push-banner-text">Enable alerts so new client messages reach you instantly.</span>
+      <button type="button" class="dm-btn dm-btn-primary" id="inbox-push-banner-btn">Enable</button>
     </div>
     <div class="inbox-list" id="inbox-list" role="list">
       <div class="inbox-empty-list">Loading conversations…</div>
@@ -96,6 +101,7 @@
         <button type="button" class="dm-icon-btn dm-push-btn dm-hidden" id="inbox-push-btn" title="Enable message notifications" aria-label="Enable message notifications" aria-pressed="false">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
         </button>
+        <button type="button" class="dm-icon-btn" id="inbox-reload-btn" title="Reload this conversation">Reload</button>
         <button type="button" class="dm-icon-btn" id="inbox-offer-btn" title="Send a custom offer">Offer</button>
         <button type="button" class="dm-icon-btn" id="inbox-call-btn" title="Start a voice call">Call</button>
         <button type="button" class="dm-icon-btn" id="inbox-video-btn" title="Start a video call">Video</button>
@@ -114,16 +120,68 @@
 
     <div class="dm-thread dm-hidden" id="inbox-thread" aria-live="polite"></div>
 
+    <button type="button" class="dm-scroll-btn dm-hidden" id="inbox-scroll-bottom" title="Scroll to newest message" aria-label="Scroll to newest message">↓</button>
+
     <div class="dm-composer dm-hidden" id="inbox-composer">
+      <div class="dm-quick-replies" id="inbox-quick-replies" role="listbox" aria-label="Suggested replies">
+        <button type="button" role="option" tabindex="0">Thanks for reaching out - I'll check this now.</button>
+        <button type="button" role="option" tabindex="-1">Your custom offer is ready in this chat.</button>
+        <button type="button" role="option" tabindex="-1">Please share your project requirements.</button>
+      </div>
       <form id="inbox-form">
         <textarea id="inbox-input" rows="1" maxlength="2000" placeholder="Reply as Nexatech..." aria-label="Reply" autocomplete="off"></textarea>
         <button type="submit" class="dm-send" id="inbox-send" aria-label="Send reply" title="Send">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
         </button>
       </form>
-      <div class="dm-composer-hint">Enter to send · Shift + Enter for a new line</div>
+      <div class="dm-composer-hint">Enter to send · Shift + Enter for a new line · ↑↓ to pick a suggestion</div>
     </div>
+
+    <section class="inbox-orders dm-hidden" id="inbox-orders" aria-label="Orders">
+      <header class="inbox-orders-head">
+        <div class="inbox-orders-title">
+          <b id="inbox-orders-title">Custom orders</b>
+          <small id="inbox-orders-sub">DM offers and custom checkouts</small>
+        </div>
+        <div class="inbox-orders-tools">
+          <input id="inbox-orders-search" type="search" placeholder="Search orders" autocomplete="off" aria-label="Search orders">
+          <select id="inbox-orders-status" aria-label="Filter order status">
+            <option value="">All statuses</option>
+            <option value="pending">Pending</option>
+            <option value="paid">Paid</option>
+            <option value="failed">Failed</option>
+            <option value="expired">Expired</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          <button type="button" class="dm-btn dm-btn-ghost" id="inbox-orders-export">Export</button>
+          <button type="button" class="dm-btn dm-btn-primary" id="inbox-orders-refresh">Refresh</button>
+        </div>
+      </header>
+      <div class="inbox-orders-stats" id="inbox-orders-stats"></div>
+      <div class="inbox-orders-bulk dm-hidden" id="inbox-orders-bulk">
+        <label><input type="checkbox" id="inbox-orders-all"> Select all</label>
+        <span id="inbox-orders-selected">0 selected</span>
+        <button type="button" class="dm-btn dm-btn-ghost" data-bulk="paid">Mark paid</button>
+        <button type="button" class="dm-btn dm-btn-danger" data-bulk="delete">Delete</button>
+      </div>
+      <div class="inbox-orders-list" id="inbox-orders-list">
+        <div class="inbox-empty-list">Loading orders…</div>
+      </div>
+    </section>
+
   </main>
+
+  <nav class="inbox-tabbar" id="inbox-tabbar" aria-label="Inbox sections">
+    <button type="button" class="active" data-inbox-tab="chats" aria-current="page">
+      <svg class="dm-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l2-5.2a8.4 8.4 0 1 1 16-4.3Z"/></svg><span>Chats</span>
+    </button>
+    <button type="button" data-inbox-tab="orders">
+      <svg class="dm-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l4 4v16H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg><span>Orders</span><i class="dm-tab-badge dm-hidden" id="inbox-orders-badge"></i>
+    </button>
+    <button type="button" data-inbox-tab="all">
+      <svg class="dm-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>All Orders</span>
+    </button>
+  </nav>
 </div>
 
 <!-- ============ OFFER BUILDER ============ -->

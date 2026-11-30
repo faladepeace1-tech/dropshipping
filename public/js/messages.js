@@ -1,5 +1,7 @@
 import { setupDmPush, clearDmPush } from './push.js';
 import { createCallController } from './call.js';
+import { setupTheme } from './theme.js';
+import { setupQuickReplies } from './quick-replies.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -24,8 +26,18 @@ const state = {
   stream: null,
   pollTimer: null,
   readTimer: null,
-  sending: false
+  sending: false,
+  tab: 'chat',
+  orders: [],
+  orderFilter: '',
+  ordersLoaded: false,
+  ordersLoading: false
 };
+
+try {
+  const tab = sessionStorage.getItem('dm_tab');
+  if (tab === 'orders' || tab === 'chat') state.tab = tab;
+} catch {}
 
 const els = {
   auth: $('#dm-auth'),
@@ -42,7 +54,21 @@ const els = {
   logout: $('#dm-logout'),
   connection: $('#dm-connection'),
   connectionText: $('#dm-connection-text'),
-  toast: $('#dm-toast')
+  toast: $('#dm-toast'),
+  tabbar: $('#dm-tabbar'),
+  ordersView: $('#dm-orders-view'),
+  ordersList: $('#dm-orders-list'),
+  ordersSub: $('#dm-orders-sub'),
+  ordersRefresh: $('#dm-orders-refresh'),
+  ordersFilters: $('#dm-order-filters'),
+  ordersBadge: $('#dm-orders-badge'),
+  scrollBtn: $('#dm-scroll-bottom'),
+  reloadBtn: $('#dm-reload-btn'),
+  themeBtn: $('#dm-theme-btn'),
+  quickReplies: $('#dm-quick-replies'),
+  pushBanner: $('#dm-push-banner'),
+  pushBannerText: $('#dm-push-banner-text'),
+  pushBannerBtn: $('#dm-push-banner-btn')
 };
 
 function toast(text) {
@@ -194,8 +220,16 @@ async function enterChat(data) {
   state.lastDay = '';
   showChat(data.user);
   await startChat();
+  setTab(state.tab, false);
   calls.startWatching?.();
-  setupDmPush({ role:'user', button:$('#dm-push-btn'), toast });
+  setupDmPush({
+    role: 'user',
+    button: $('#dm-push-btn'),
+    banner: els.pushBanner,
+    bannerText: els.pushBannerText,
+    bannerBtn: els.pushBannerBtn,
+    toast
+  });
 }
 
 async function submitEmail() {
@@ -247,6 +281,194 @@ function timeLabel(date) {
 
 function money(cents) {
   return '$' + (Number(cents || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function orderStatusText(status) {
+  if (status === 'pending') return 'To pay';
+  if (status === 'paid') return 'Paid';
+  if (status === 'failed') return 'Failed';
+  if (status === 'expired') return 'Expired';
+  if (status === 'cancelled') return 'Cancelled';
+  return status || 'Pending';
+}
+
+function orderKindText(order) {
+  if (order.kind === 'dm') return 'Custom order';
+  if (order.kind === 'theme') return 'Theme';
+  return String(order.kind || 'Order');
+}
+
+function orderDate(value) {
+  const date = toDate(value);
+  if (!date.getTime()) return '';
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function orderCard(order) {
+  const card = document.createElement('article');
+  card.className = 'dm-order-card';
+  card.dataset.orderId = String(order.id);
+
+  const top = document.createElement('div');
+  top.className = 'dm-order-card-top';
+  const copy = document.createElement('div');
+  const name = document.createElement('b');
+  name.textContent = order.item_name || order.offer_description || orderKindText(order);
+  const ref = document.createElement('small');
+  ref.textContent = order.order_ref || '';
+  copy.append(name, ref);
+  const badge = document.createElement('span');
+  badge.className = 'dm-order-status ' + (order.status || 'pending');
+  badge.textContent = orderStatusText(order.status);
+  top.append(copy, badge);
+
+  const meta = document.createElement('div');
+  meta.className = 'dm-order-card-meta';
+  [orderKindText(order), orderDate(order.created_at), order.paid_at ? 'Paid ' + orderDate(order.paid_at) : '']
+    .filter(Boolean)
+    .forEach((text) => {
+      const item = document.createElement('span');
+      item.textContent = text;
+      meta.appendChild(item);
+    });
+
+  const amount = document.createElement('div');
+  amount.className = 'dm-order-card-amount';
+  amount.textContent = order.amount_text || money(order.amount_cents);
+
+  const actions = document.createElement('div');
+  actions.className = 'dm-order-card-actions';
+
+  if (order.status === 'pending') {
+    const pay = document.createElement('button');
+    pay.type = 'button';
+    pay.className = 'dm-btn dm-btn-primary';
+    pay.textContent = 'Pay now';
+    pay.addEventListener('click', () => {
+      const target = order.payment_url || order.checkout_url;
+      if (target) openPayment(target);
+    });
+    actions.appendChild(pay);
+  }
+
+  if (order.status === 'paid' && order.download_url) {
+    const download = document.createElement('a');
+    download.className = 'dm-btn dm-btn-ghost';
+    download.href = order.download_url;
+    download.textContent = 'Download';
+    download.setAttribute('download', '');
+    actions.appendChild(download);
+  }
+
+  const chat = document.createElement('button');
+  chat.type = 'button';
+  chat.className = 'dm-btn dm-btn-ghost';
+  chat.textContent = 'Open chat';
+  chat.addEventListener('click', () => {
+    setTab('chat');
+    if (order.offer_id) focusMessage(order.offer_id, true);
+  });
+  actions.appendChild(chat);
+
+  card.append(top, meta, amount, actions);
+  return card;
+}
+
+function renderOrders() {
+  if (!els.ordersList) return;
+  els.ordersList.replaceChildren();
+  const rows = state.orders;
+  if (!rows.length) {
+    const empty = document.createElement('div');
+    empty.className = 'dm-orders-empty';
+    empty.textContent = state.orderFilter
+      ? 'No orders match this filter.'
+      : 'No orders yet. Custom offers and checkout links will appear here.';
+    els.ordersList.appendChild(empty);
+  } else {
+    rows.forEach((order) => els.ordersList.appendChild(orderCard(order)));
+  }
+  const pending = rows.filter((order) => order.status === 'pending').length;
+  if (els.ordersBadge) {
+    els.ordersBadge.classList.toggle('dm-hidden', pending < 1);
+    els.ordersBadge.textContent = pending > 9 ? '9+' : String(pending);
+  }
+  if (els.ordersSub) {
+    els.ordersSub.textContent = rows.length
+      ? `${rows.length} order${rows.length === 1 ? '' : 's'}${pending ? ` · ${pending} awaiting payment` : ''}`
+      : 'Payments, downloads and custom offers';
+  }
+}
+
+async function loadOrders(silent) {
+  if (!state.me || state.ordersLoading) return;
+  state.ordersLoading = true;
+  if (els.ordersRefresh) els.ordersRefresh.disabled = true;
+  try {
+    const query = state.orderFilter ? '&status=' + encodeURIComponent(state.orderFilter) : '';
+    const data = await api('/api/dm/orders?limit=100' + query);
+    state.orders = Array.isArray(data.orders) ? data.orders : [];
+    state.ordersLoaded = true;
+    renderOrders();
+  } catch (e) {
+    if (e.status === 401) showAuth('Your session expired - please log in again.');
+    else if (!silent) toast(e.message);
+  } finally {
+    state.ordersLoading = false;
+    if (els.ordersRefresh) els.ordersRefresh.disabled = false;
+  }
+}
+
+function setTab(tab, persist = true) {
+  const next = tab === 'orders' ? 'orders' : 'chat';
+  state.tab = next;
+  if (persist) {
+    try { sessionStorage.setItem('dm_tab', next); } catch {}
+  }
+  $$('[data-dm-tab]', els.tabbar || document).forEach((button) => {
+    const on = button.dataset.dmTab === next;
+    button.classList.toggle('active', on);
+    button.setAttribute('aria-current', on ? 'page' : 'false');
+  });
+  setHidden(els.thread, next !== 'chat');
+  setHidden(els.form?.closest('.dm-composer'), next !== 'chat');
+  setHidden(els.ordersView, next !== 'orders');
+  if (next === 'chat') {
+    updateScrollButton();
+    scrollBottom(true);
+  } else {
+    setHidden(els.scrollBtn, true);
+    loadOrders(state.ordersLoaded);
+    requestAnimationFrame(() => { if (els.ordersList) els.ordersList.scrollTop = 0; });
+  }
+}
+
+function focusMessage(offerId, flash) {
+  const target = els.thread?.querySelector('[data-offer-id="' + String(offerId).replace(/"/g, '') + '"]');
+  if (!target) return;
+  target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  if (flash) {
+    target.classList.add('dm-flash');
+    setTimeout(() => target.classList.remove('dm-flash'), 1600);
+  }
+}
+
+function setupTabKeyboard(container) {
+  if (!container) return;
+  const buttons = $$('button', container);
+  buttons.forEach((button, index) => {
+    button.addEventListener('keydown', (event) => {
+      let next = null;
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % buttons.length;
+      else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index - 1 + buttons.length) % buttons.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = buttons.length - 1;
+      if (next === null) return;
+      event.preventDefault();
+      buttons[next].focus();
+      buttons[next].click();
+    });
+  });
 }
 
 function offerStatus(offer) {
@@ -464,8 +686,17 @@ function nearBottom() {
 function scrollBottom(force) {
   if (!els.thread) return;
   if (force || nearBottom()) {
-    requestAnimationFrame(() => { els.thread.scrollTop = els.thread.scrollHeight; });
+    requestAnimationFrame(() => {
+      els.thread.scrollTop = els.thread.scrollHeight;
+      updateScrollButton();
+    });
   }
+}
+
+function updateScrollButton() {
+  if (!els.scrollBtn) return;
+  const show = state.tab === 'chat' && !!state.me && !nearBottom();
+  els.scrollBtn.classList.toggle('dm-hidden', !show);
 }
 
 function messageElement(msg) {
@@ -540,6 +771,7 @@ function addMessage(msg, forceScroll) {
   els.thread.appendChild(messageElement(msg));
 
   if (forceScroll || shouldStick || msg.sender === 'user') scrollBottom(true);
+  else requestAnimationFrame(updateScrollButton);
   if (msg.sender === 'owner' && document.visibilityState === 'visible') markRead();
 }
 
@@ -578,6 +810,29 @@ async function loadMessages() {
   state.conversation = data.conversation || null;
   renderAll(Array.isArray(data.messages) ? data.messages : []);
   applyOfferUpdates(data.offers);
+}
+
+async function reloadCurrent() {
+  if (!state.me) return;
+  const button = els.reloadBtn;
+  if (button) button.disabled = true;
+  try {
+    if (state.tab === 'orders') {
+      state.ordersLoaded = false;
+      await loadOrders(false);
+      toast('Orders reloaded.');
+    } else {
+      await loadMessages();
+      scrollBottom(true);
+      markRead();
+      toast('Chat reloaded.');
+    }
+  } catch (e) {
+    if (e.status === 401) showAuth('Your session expired - please log in again.');
+    else toast(e.message);
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 
 async function poll() {
@@ -621,7 +876,16 @@ function connectStream() {
     es.addEventListener('message', (event) => {
       try {
         const data = JSON.parse(event.data);
-        if (data && data.message) addMessage(data.message);
+        if (data && data.message) {
+          addMessage(data.message);
+          if (data.message.sender === 'owner') {
+            window.electronAPI?.notify?.({
+              title: 'New message from Nexatech',
+              body: data.message.body || 'You have a new message.',
+              url: '/messages'
+            });
+          }
+        }
         setOnline(true);
       } catch {}
     });
@@ -711,6 +975,13 @@ function scheduleViewportSync() {
 }
 
 function bind() {
+  setupTheme(els.themeBtn);
+  setupQuickReplies(els.quickReplies, els.input);
+  setupTabKeyboard(els.tabbar);
+  $$('[data-dm-tab]', els.tabbar || document).forEach((button) => {
+    button.addEventListener('click', () => setTab(button.dataset.dmTab));
+  });
+
   els.emailForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     submitEmail();
@@ -719,12 +990,45 @@ function bind() {
   $('#dm-call-btn')?.addEventListener('click', () => startCall('voice'));
   $('#dm-video-btn')?.addEventListener('click', () => startCall('video'));
 
+  els.ordersRefresh?.addEventListener('click', async () => {
+    state.ordersLoaded = false;
+    await loadOrders(false);
+  });
+
+  $$('button', els.ordersFilters || document).forEach((button) => {
+    button.addEventListener('click', () => {
+      state.orderFilter = button.dataset.status || '';
+      $$('button', els.ordersFilters).forEach((item) => {
+        const on = item === button;
+        item.classList.toggle('active', on);
+        item.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      state.ordersLoaded = false;
+      loadOrders(false);
+    });
+  });
+
+  els.scrollBtn?.addEventListener('click', () => scrollBottom(true));
+  els.thread?.addEventListener('scroll', updateScrollButton, { passive: true });
+  els.reloadBtn?.addEventListener('click', reloadCurrent);
+
+  window.addEventListener('dm:native-push', () => {
+    if (!state.me) return;
+    poll();
+    if (state.tab === 'orders') loadOrders(true);
+  });
+
+  window.addEventListener('dm:native-push-open', () => {
+    if (state.me) poll();
+  });
+
   els.form?.addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
   els.input?.addEventListener('focus', () => {
     syncViewport();
     setTimeout(() => els.input?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), 120);
     setTimeout(syncViewport, 320);
   });
+  els.input?.addEventListener('input', autoGrow);
   els.input?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
@@ -735,8 +1039,9 @@ function bind() {
   els.logout?.addEventListener('click', async () => {
     els.logout.disabled = true;
     try { await api('/api/dm/logout', { method: 'POST', body: '{}' }); } catch {}
-    await clearDmPush();
+    await clearDmPush('user');
     clearToken();
+    try { sessionStorage.removeItem('dm_tab'); } catch {}
     try { localStorage.removeItem('dm_user_email'); } catch {}
     calls.stopWatching?.();
     closePayment();

@@ -1,0 +1,16 @@
+{
+  "appId": "com.nexatech.messages",
+  "productName": "Nexatech Messages",
+  "copyright": "Copyright © 2026 Nexatech",
+  "directories": { "output": "dist-electron", "buildResources": "build-resources" },
+  "files": ["electron-main.cjs", "electron-preload.cjs", "electron-tray.cjs", "public/**/*", "package.json"],
+  "win": {
+    "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }],
+    "icon": "public/icons/icon-512.png",
+    "artifactName": "Nexatech-Messages-Setup-${version}.${ext}"
+  },
+  "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "Nexatech Messages" },
+  "portable": { "artifactName": "Nexatech-Messages-Portable-${version}.${ext}" },
+  "asar": false,
+  "npmRebuild": false
+}

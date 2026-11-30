@@ -456,6 +456,7 @@ export async function initDb() {
         kind TEXT DEFAULT 'text',
         body TEXT DEFAULT '',
         meta TEXT DEFAULT '{}',
+        client_id TEXT DEFAULT '',
         read_at TIMESTAMP,
         created_at TIMESTAMP DEFAULT NOW()
       );
@@ -505,6 +506,17 @@ export async function initDb() {
         created_at TIMESTAMP DEFAULT NOW(),
         last_seen TIMESTAMP
       );
+      CREATE TABLE IF NOT EXISTS dm_device_tokens (
+        id SERIAL PRIMARY KEY,
+        token TEXT NOT NULL UNIQUE,
+        role TEXT DEFAULT 'user',
+        user_id INTEGER,
+        platform TEXT DEFAULT 'android',
+        user_agent TEXT DEFAULT '',
+        created_at TIMESTAMP DEFAULT NOW(),
+        last_seen TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_dm_device_tokens_role ON dm_device_tokens(role, user_id);
     `);
   } else {
     db.exec(`
@@ -785,6 +797,7 @@ export async function initDb() {
       kind TEXT DEFAULT 'text',
       body TEXT DEFAULT '',
       meta TEXT DEFAULT '{}',
+      client_id TEXT DEFAULT '',
       read_at TEXT,
       created_at TEXT DEFAULT (datetime('now'))
     );
@@ -834,10 +847,22 @@ export async function initDb() {
       created_at TEXT DEFAULT (datetime('now')),
       last_seen TEXT
     );
+    CREATE TABLE IF NOT EXISTS dm_device_tokens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      token TEXT NOT NULL UNIQUE,
+      role TEXT DEFAULT 'user',
+      user_id INTEGER,
+      platform TEXT DEFAULT 'android',
+      user_agent TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now')),
+      last_seen TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_dm_device_tokens_role ON dm_device_tokens(role, user_id);
   `);
   }
   try{ await db.prepare("ALTER TABLE dm_push_subscriptions ADD COLUMN role TEXT DEFAULT 'user'").run(); }catch{}
   try{ await db.prepare('ALTER TABLE dm_push_subscriptions ADD COLUMN user_id INTEGER').run(); }catch{}
+  try{ await db.prepare("ALTER TABLE dm_messages ADD COLUMN client_id TEXT DEFAULT ''").run(); }catch{}
   try{ await db.prepare("ALTER TABLE themes ADD COLUMN demo_url TEXT DEFAULT ''").run(); }catch{}
   try{ await db.prepare("ALTER TABLE team ADD COLUMN tiktok_url TEXT DEFAULT ''").run(); }catch{}
   try{ await db.prepare("ALTER TABLE team ADD COLUMN instagram_url TEXT DEFAULT ''").run(); }catch{}
@@ -1619,7 +1644,7 @@ export async function initDb() {
       try{
         await db.prepare("UPDATE media SET caption = REPLACE(REPLACE(caption, ', Lagos', ''), ', Abuja', '') WHERE type='testimonials' AND (caption LIKE '%, Lagos%' OR caption LIKE '%, Abuja%')").run();
       }catch{}
-      await seoUpdate('og_image', null, 'https://dropshippingstore.dpdns.org/og-image.png');
+      await seoUpdate('og_image', null, 'https://dropshipping-qef3.onrender.com/og-image.png');
       await seoUpdate('hero_title', 'Your Profitable Dropshipping Store Built, Launched & Ready to Sell', '<span class="hero-line"><span>Products that sell,</span></span><span class="hero-line"><span><em>delivered without the inventory.</em></span></span>');
       await seoUpdate('portfolio_eyebrow', 'Portfolio', 'Dropshipping Store Portfolio');
       await seoUpdate('portfolio_title', 'Store Portfolio', 'Dropshipping Store Portfolio: Stores We Built');

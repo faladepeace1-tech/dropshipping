@@ -1,16 +1,25 @@
 const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron');
 const path = require('path');
+const { installTray, showNotification } = require('./electron-tray.cjs');
 
 const isDev = process.env.NODE_ENV === 'development';
-
-// Production site - the inbox app lives at /inbox on the hosted site
-const PRODUCTION_URL = process.env.INBOX_URL || 'https://dropshippingstore.dpdns.org/inbox';
+const PRODUCTION_URL = process.env.INBOX_URL || 'https://dropshipping-qef3.onrender.com/inbox';
 const DEV_URL = 'http://localhost:3000/inbox';
 
 let mainWindow;
+let currentUrl = isDev ? DEV_URL : PRODUCTION_URL;
+let iconPath = '';
+
+function showWindow() {
+  if (!mainWindow) return createWindow();
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
 
 function createWindow() {
   const appPath = app.getAppPath();
+  iconPath = path.join(appPath, 'public', 'icons', 'icon-512.png');
 
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -18,7 +27,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     title: 'Nexatech Inbox',
-    icon: path.join(appPath, 'public', 'icons', 'icon-512.png'),
+    icon: iconPath,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -29,14 +38,12 @@ function createWindow() {
     show: false
   });
 
-  const startUrl = isDev ? DEV_URL : PRODUCTION_URL;
-  mainWindow.loadURL(startUrl);
+  currentUrl = isDev ? DEV_URL : PRODUCTION_URL;
+  mainWindow.loadURL(currentUrl);
 
   mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
-    if (isDev) {
-      mainWindow.webContents.openDevTools({ mode: 'detach' });
-    }
+    if (!process.argv.includes('--hidden')) mainWindow.show();
+    if (isDev) mainWindow.webContents.openDevTools({ mode: 'detach' });
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -44,11 +51,17 @@ function createWindow() {
     return { action: 'deny' };
   });
 
+  mainWindow.on('close', (event) => {
+    if (app.isQuitting) return;
+    event.preventDefault();
+    mainWindow.hide();
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
 
-  const menu = Menu.buildFromTemplate([
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'File', submenu: [{ role: 'quit' }] },
     {
       label: 'Edit',
@@ -77,21 +90,49 @@ function createWindow() {
       ]
     },
     { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'close' }] }
-  ]);
-  Menu.setApplicationMenu(menu);
+  ]));
 }
 
 app.whenReady().then(() => {
-  createWindow();
+  const hasLock = app.requestSingleInstanceLock();
+  if (!hasLock) {
+    app.quit();
+    return;
+  }
 
+  app.on('second-instance', showWindow);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    else showWindow();
+  });
+  app.on('before-quit', () => { app.isQuitting = true; });
+
+  createWindow();
+
+  installTray(app, {
+    title: 'Nexatech Inbox',
+    appUrl: () => currentUrl,
+    getWindow: () => mainWindow,
+    iconPath
   });
 });
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+app.on('window-all-closed', () => {});
 
 ipcMain.handle('get-app-version', () => app.getVersion());
 ipcMain.handle('get-platform', () => process.platform);
+ipcMain.handle('native-notify', (_event, payload = {}) => {
+  showNotification(app, currentUrl, () => mainWindow, iconPath, payload);
+  mainWindow?.webContents.send('new-message', payload);
+  return true;
+});
+ipcMain.handle('set-start-on-login', (_event, value) => {
+  app.setLoginItemSettings({ openAtLogin: !!value, args: value ? ['--hidden'] : [] });
+  return app.getLoginItemSettings().openAtLogin;
+});
+ipcMain.handle('get-start-on-login', () => app.getLoginItemSettings().openAtLogin);
+ipcMain.handle('check-notifications', () => {
+  mainWindow?.webContents.reload();
+  mainWindow?.webContents.send('check-notifications', {});
+  return true;
+});

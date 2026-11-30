@@ -59,6 +59,9 @@ async function dmOwnerSecret(){
   return crypto.createHash('sha256').update(String(await dmSessionSecret()) + ':dm-owner-2026').digest('hex');
 }
 let DM_PUSH = null;
+let DM_FCM = null;
+let DM_FCM_PROJECT = '';
+const DM_FCM_CHANNEL = 'dm_messages';
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
 const NEXATECH_BASE_PROMPT = `You are Nexatech Dropshipping Expert's AI assistant, running on his portfolio site to represent him as a Shopify dropshipping expert (NexaTech). Owner's real name is Akinyemmi Ifeoluwa. You are NOT a generic chatbot - you speak with the confidence and specific knowledge of someone who builds and scales Shopify dropshipping stores for a living.
@@ -234,6 +237,7 @@ try{
   if(rows.length) console.log(`Loaded ${rows.length} page override(s)`);
 }catch(e){ console.error('page override load failed', e.message); }
 await initDmPush();
+await initDmFcm();
 
 // Never reset the admin password on boot. Use ADMIN_INITIAL_PASSWORD only to seed
 // the first account (handled in db.js) and change it from the admin panel afterwards.
@@ -320,8 +324,12 @@ app.use((req, res, next) => {
 });
 const CORS_ALLOWLIST = new Set([
   SITE_URL,
+  'https://dropshipping-qef3.onrender.com',
   'https://dropshippingstore.dpdns.org',
   'https://www.dropshippingstore.dpdns.org',
+  'capacitor://localhost',
+  'http://localhost',
+  'ionic://localhost',
   'http://localhost:3000',
   'http://127.0.0.1:3000',
   ...String(process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
@@ -4471,7 +4479,7 @@ function dmMessageOut(row){
   let meta = {};
   try{ meta = JSON.parse(row.meta || '{}') || {}; }catch{}
   return { id: row.id, conversation_id: row.conversation_id, sender: row.sender, kind: row.kind || 'text',
-    body: row.body || '', meta, read_at: row.read_at || null, created_at: row.created_at };
+    body: row.body || '', meta, client_id: row.client_id || '', read_at: row.read_at || null, created_at: row.created_at };
 }
 function dmPreview(text){ return String(text || '').replace(/\s+/g, ' ').trim().slice(0, 140); }
 async function initDmPush(){
@@ -4505,6 +4513,50 @@ async function initDmPush(){
     console.error('dm push init failed:', e.message);
   }
 }
+function dmParseServiceAccount(raw, label){
+  let text = String(raw || '').trim();
+  if(!text) throw new Error(label + ' is empty');
+  if(label !== 'file' && !text.startsWith('{')){
+    try{ text = Buffer.from(text, 'base64').toString('utf8'); }catch{}
+  }
+  if(label === 'file') text = fs.readFileSync(text, 'utf8');
+  let account;
+  try{ account = JSON.parse(text); }catch{ throw new Error(label + ' is not valid JSON'); }
+  if(!account || !account.project_id || !account.client_email || !account.private_key){
+    throw new Error(label + ' is missing project_id, client_email or private_key');
+  }
+  return account;
+}
+async function initDmFcm(){
+  const raw = String(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.GOOGLE_SERVICE_ACCOUNT || '').trim();
+  const b64 = String(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 || '').trim();
+  const file = String(process.env.FIREBASE_SERVICE_ACCOUNT_PATH || process.env.GOOGLE_APPLICATION_CREDENTIALS || '').trim();
+  if(!raw && !b64 && !file){
+    console.log('DM FCM not configured - Android push disabled (set FIREBASE_SERVICE_ACCOUNT).');
+    return;
+  }
+  try{
+    let account;
+    if(raw) account = dmParseServiceAccount(raw, 'FIREBASE_SERVICE_ACCOUNT');
+    else if(b64) account = dmParseServiceAccount(b64, 'FIREBASE_SERVICE_ACCOUNT_BASE64');
+    else account = dmParseServiceAccount(file, 'file');
+    const mod = await import('firebase-admin');
+    const admin = mod.default || mod;
+    if(!admin.apps || !admin.apps.length){
+      admin.initializeApp({
+        credential: admin.credential.cert(account),
+        projectId: String(process.env.FIREBASE_PROJECT_ID || account.project_id || '').trim()
+      });
+    }
+    DM_FCM = admin.messaging();
+    DM_FCM_PROJECT = String(process.env.FIREBASE_PROJECT_ID || account.project_id || '').trim();
+    console.log('DM FCM ready for project ' + DM_FCM_PROJECT);
+  }catch(e){
+    DM_FCM = null;
+    DM_FCM_PROJECT = '';
+    console.error('DM FCM init failed:', e.message);
+  }
+}
 function dmPushSubscription(body){
   const sub = body && (body.subscription || body);
   const endpoint = String(sub && sub.endpoint || '').trim();
@@ -4535,7 +4587,46 @@ async function dmSavePushSubscription(req, res, role, userId){
     res.status(500).json({ error:'Could not enable notifications.' });
   }
 }
-async function dmSendPush(role, userId, payload){
+function dmDeviceTokenInput(body){
+  const token = String(body && body.token || '').trim();
+  if(!token || token.length < 20 || token.length > 4096) return { error:'Invalid device token.' };
+  const platform = String(body && body.platform || 'android').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 20) || 'android';
+  return { token, platform };
+}
+async function dmSaveDeviceToken(req, res, role, userId){
+  try{
+    const parsed = dmDeviceTokenInput(req.body || {});
+    if(parsed.error) return res.status(400).json({ error:parsed.error });
+    const ua = String(req.headers['user-agent'] || '').slice(0, 300);
+    const existing = await db.prepare('SELECT id FROM dm_device_tokens WHERE token=?').get(parsed.token);
+    if(existing){
+      await db.prepare("UPDATE dm_device_tokens SET role=?, user_id=?, platform=?, user_agent=?, last_seen=datetime('now') WHERE token=?")
+        .run(role, userId, parsed.platform, ua, parsed.token);
+    }else{
+      await db.prepare("INSERT INTO dm_device_tokens (token,role,user_id,platform,user_agent,last_seen) VALUES (?,?,?,?,?,datetime('now'))")
+        .run(parsed.token, role, userId, parsed.platform, ua);
+    }
+    res.json({ ok:true, fcm_ready:!!DM_FCM });
+  }catch(e){
+    console.error('dm device token save failed:', e.message);
+    res.status(500).json({ error:'Could not register this device for notifications.' });
+  }
+}
+async function dmDeleteDeviceToken(req, res, role, userId){
+  try{
+    const token = String(req.body && req.body.token || '').trim();
+    if(token){
+      await db.prepare('DELETE FROM dm_device_tokens WHERE token=? AND role=? AND (user_id=? OR user_id IS NULL)').run(token, role, userId);
+    }else{
+      await db.prepare('DELETE FROM dm_device_tokens WHERE role=? AND user_id=?').run(role, userId);
+    }
+    res.json({ ok:true });
+  }catch(e){
+    console.error('dm device token delete failed:', e.message);
+    res.status(500).json({ error:'Could not remove this device.' });
+  }
+}
+async function dmSendWebPush(role, userId, payload){
   if(!DM_PUSH) return;
   try{
     const rows = role === 'owner'
@@ -4560,6 +4651,65 @@ async function dmSendPush(role, userId, payload){
       }
     }));
   }catch(e){ console.error('dm push lookup failed:', e.message); }
+}
+async function dmSendFcm(role, userId, payload){
+  if(!DM_FCM) return;
+  try{
+    const rows = role === 'owner'
+      ? await db.prepare("SELECT token FROM dm_device_tokens WHERE role='owner'").all()
+      : await db.prepare("SELECT token FROM dm_device_tokens WHERE role='user' AND user_id=?").all(userId);
+    if(!rows || !rows.length) return;
+    const title = String(payload && payload.title || 'Nexatech').slice(0, 80);
+    const body = dmPreview(payload && payload.body || '').slice(0, 180);
+    const url = String(payload && payload.url || (role === 'owner' ? '/inbox' : '/messages')).slice(0, 500);
+    const tag = String(payload && payload.tag || 'nexatech-message').slice(0, 80);
+    const data = { title, body, url, tag, role };
+    const message = {
+      notification: { title, body },
+      data,
+      android: {
+        priority: 'high',
+        ttl: 86400000,
+        notification: {
+          channelId: DM_FCM_CHANNEL,
+          icon: 'ic_launcher',
+          color: '#102A4C',
+          sound: 'default',
+          clickAction: 'OPEN_DM'
+        }
+      },
+      apns: { payload: { aps: { alert: { title, body }, sound: 'default', 'mutable-content': 1 } } }
+    };
+    const invalid = [];
+    for(let i = 0; i < rows.length; i += 500){
+      const chunk = rows.slice(i, i + 500);
+      const tokens = chunk.map(row => String(row.token || '')).filter(Boolean);
+      if(!tokens.length) continue;
+      const result = typeof DM_FCM.sendEachForMulticast === 'function'
+        ? await DM_FCM.sendEachForMulticast({ ...message, tokens })
+        : await DM_FCM.sendMulticast({ ...message, tokens });
+      if(result && Array.isArray(result.responses)){
+        result.responses.forEach((response, index) => {
+          if(response.success) return;
+          const code = String(response.error && response.error.code || '');
+          if(['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument'].includes(code)){
+            invalid.push(tokens[index]);
+          }else{
+            console.error('dm fcm send failed:', code || (response.error && response.error.message) || 'unknown');
+          }
+        });
+      }
+    }
+    for(const token of invalid){
+      try{ await db.prepare('DELETE FROM dm_device_tokens WHERE token=?').run(token); }catch{}
+    }
+  }catch(e){ console.error('dm fcm lookup/send failed:', e.message); }
+}
+async function dmSendPush(role, userId, payload){
+  await Promise.allSettled([
+    dmSendWebPush(role, userId, payload),
+    dmSendFcm(role, userId, payload)
+  ]);
 }
 function dmPushUser(userId, payload){ dmSendPush('user', userId, payload).catch(()=>{}); }
 function dmPushOwner(payload){ dmSendPush('owner', null, payload).catch(()=>{}); }
@@ -5065,6 +5215,209 @@ app.post('/api/dm/push/subscribe', requireDmUser, dmSameOrigin, async (req, res)
   await dmSavePushSubscription(req, res, 'user', req.dmUser.id);
 });
 
+app.post('/api/dm/push/device', requireDmUser, dmSameOrigin, async (req, res) => {
+  await dmSaveDeviceToken(req, res, 'user', req.dmUser.id);
+});
+app.delete('/api/dm/push/device', requireDmUser, dmSameOrigin, async (req, res) => {
+  await dmDeleteDeviceToken(req, res, 'user', req.dmUser.id);
+});
+app.get('/api/dm/push/status', requireDmUser, async (req, res) => {
+  try{
+    const web = await db.prepare("SELECT COUNT(*) AS n FROM dm_push_subscriptions WHERE role='user' AND user_id=?").get(req.dmUser.id);
+    const fcm = await db.prepare("SELECT COUNT(*) AS n FROM dm_device_tokens WHERE role='user' AND user_id=?").get(req.dmUser.id);
+    res.json({ ok:true, web_ready:!!DM_PUSH, fcm_ready:!!DM_FCM, fcm_project:DM_FCM_PROJECT, web_devices:Number(web && web.n) || 0, android_devices:Number(fcm && fcm.n) || 0 });
+  }catch(e){ res.status(500).json({ error:'Could not load notification status.' }); }
+});
+app.post('/api/dm/push/test', requireDmUser, dmSameOrigin, async (req, res) => {
+  try{
+    await dmSendPush('user', req.dmUser.id, { title:'Nexatech test', body:'Notifications are working on this device.', url:'/messages', tag:'dm-test' });
+    res.json({ ok:true, web_ready:!!DM_PUSH, fcm_ready:!!DM_FCM });
+  }catch(e){ res.status(500).json({ error:'Could not send the test notification.' }); }
+});
+
+// --- Orders (buyer + DM owner) ---
+const DM_ORDER_STATUSES = ['pending', 'paid', 'failed', 'expired', 'cancelled'];
+function dmOrderOut(row, owner){
+  const amount = Number(row.amount_cents) || 0;
+  const out = {
+    id: row.id, order_ref: row.order_ref, kind: row.kind, item_ref: row.item_ref,
+    item_name: row.item_name || '', amount_cents: amount,
+    amount_text: formatCents(amount, row.currency || 'USD'), currency: row.currency || 'USD',
+    status: row.status || 'pending', created_at: row.created_at, paid_at: row.paid_at || null,
+    checkout_url: '/checkout?ref=' + encodeURIComponent(row.order_ref),
+    payment_url: row.status === 'pending' ? (row.payment_url || '') : '',
+    download_url: row.status === 'paid' && row.kind === 'theme' && row.download_token
+      ? '/api/themes/' + encodeURIComponent(row.item_ref) + '/download?token=' + encodeURIComponent(row.download_token) : '',
+    offer_id: row.offer_id ? Number(row.offer_id) : null,
+    offer_status: row.offer_status || '',
+    offer_description: row.offer_description || '',
+    conversation_id: row.conversation_id ? Number(row.conversation_id) : null
+  };
+  if(owner){
+    out.customer_name = row.customer_name || '';
+    out.customer_email = row.customer_email || '';
+    out.customer_whatsapp = row.customer_whatsapp || '';
+    out.dm_user_name = row.dm_user_name || '';
+    out.cryptomus_uuid = row.cryptomus_uuid || '';
+    out.cryptomus_order_id = row.cryptomus_order_id || '';
+  }
+  return out;
+}
+function dmOrderFilter(scope, status, search){
+  const conds = [];
+  const params = [];
+  if(scope === 'dm') conds.push("o.kind='dm'");
+  if(status){ conds.push('o.status=?'); params.push(String(status)); }
+  if(search){
+    const s = `%${String(search).slice(0, 60)}%`;
+    conds.push('(o.order_ref LIKE ? OR o.item_name LIKE ? OR o.customer_name LIKE ? OR o.customer_email LIKE ? OR o.customer_whatsapp LIKE ? OR f.description LIKE ?)');
+    params.push(s, s, s, s, s, s);
+  }
+  return { where: conds.length ? ' WHERE ' + conds.join(' AND ') : '', params };
+}
+app.get('/api/dm/orders', requireDmUser, async (req, res) => {
+  try{
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 100));
+    const status = String(req.query.status || '').trim();
+    const conds = ['(LOWER(o.customer_email)=? OR f.user_id=?)'];
+    const params = [String(req.dmUser.email || '').toLowerCase(), req.dmUser.id];
+    if(status){ conds.push('o.status=?'); params.push(status); }
+    const rows = await db.prepare(`SELECT o.*, f.id AS offer_id, f.status AS offer_status, f.description AS offer_description, f.conversation_id
+      FROM orders o
+      LEFT JOIN dm_offers f ON o.kind='dm' AND f.checkout_ref=o.item_ref
+      WHERE ${conds.join(' AND ')}
+      ORDER BY o.id DESC LIMIT ?`).all(...params, limit);
+    res.json({ ok:true, orders: rows.map(row => dmOrderOut(row, false)) });
+  }catch(e){
+    console.error('dm buyer orders failed:', e.message);
+    res.status(500).json({ error:'Could not load your orders.' });
+  }
+});
+app.get('/api/dm/owner/orders', requireDmOwner, async (req, res) => {
+  try{
+    const scope = req.query.scope === 'all' ? 'all' : 'dm';
+    const limit = Math.min(500, Math.max(1, parseInt(req.query.limit, 10) || 200));
+    const { where, params } = dmOrderFilter(scope, req.query.status, req.query.search);
+    const rows = await db.prepare(`SELECT o.*, f.id AS offer_id, f.status AS offer_status, f.description AS offer_description, f.conversation_id, u.name AS dm_user_name
+      FROM orders o
+      LEFT JOIN dm_offers f ON o.kind='dm' AND f.checkout_ref=o.item_ref
+      LEFT JOIN dm_users u ON u.id=f.user_id
+      ${where}
+      ORDER BY o.id DESC LIMIT ?`).all(...params, limit);
+    const stats = await db.prepare(`SELECT COUNT(*) AS total,
+      SUM(CASE WHEN o.status='paid' THEN 1 ELSE 0 END) AS paid,
+      SUM(CASE WHEN o.status='pending' THEN 1 ELSE 0 END) AS pending,
+      SUM(CASE WHEN o.status='failed' THEN 1 ELSE 0 END) AS failed,
+      SUM(CASE WHEN o.status='expired' THEN 1 ELSE 0 END) AS expired,
+      SUM(CASE WHEN o.status='cancelled' THEN 1 ELSE 0 END) AS cancelled,
+      SUM(CASE WHEN o.status='paid' THEN o.amount_cents ELSE 0 END) AS revenue_cents
+      FROM orders o
+      LEFT JOIN dm_offers f ON o.kind='dm' AND f.checkout_ref=o.item_ref
+      ${where}`).get(...params);
+    res.json({ ok:true, scope, orders: rows.map(row => dmOrderOut(row, true)), stats:{
+      total: Number(stats && stats.total) || 0,
+      paid: Number(stats && stats.paid) || 0,
+      pending: Number(stats && stats.pending) || 0,
+      failed: Number(stats && stats.failed) || 0,
+      expired: Number(stats && stats.expired) || 0,
+      cancelled: Number(stats && stats.cancelled) || 0,
+      revenue_cents: Number(stats && stats.revenue_cents) || 0
+    } });
+  }catch(e){
+    console.error('dm owner orders failed:', e.message);
+    res.status(500).json({ error:'Could not load orders.' });
+  }
+});
+app.get('/api/dm/owner/orders/export.csv', requireDmOwner, async (req, res) => {
+  try{
+    const scope = req.query.scope === 'all' ? 'all' : 'dm';
+    const { where, params } = dmOrderFilter(scope, req.query.status, req.query.search);
+    const rows = await db.prepare(`SELECT o.*, f.id AS offer_id, f.status AS offer_status, f.description AS offer_description, f.conversation_id, u.name AS dm_user_name
+      FROM orders o
+      LEFT JOIN dm_offers f ON o.kind='dm' AND f.checkout_ref=o.item_ref
+      LEFT JOIN dm_users u ON u.id=f.user_id
+      ${where}
+      ORDER BY o.id DESC LIMIT 5000`).all(...params);
+    const esc = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+    const head = 'order_ref,kind,item_ref,item_name,amount,amount_cents,currency,customer_name,customer_email,customer_whatsapp,status,offer_status,created_at,paid_at';
+    const lines = rows.map(o => [o.order_ref, o.kind, o.item_ref, o.item_name, ((Number(o.amount_cents) || 0) / 100).toFixed(2), o.amount_cents, o.currency, o.customer_name, o.customer_email, o.customer_whatsapp, o.status, o.offer_status, o.created_at, o.paid_at].map(esc).join(','));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="nexatech-owner-orders.csv"');
+    res.send(head + '\n' + lines.join('\n'));
+  }catch(e){
+    console.error('dm owner orders export failed:', e.message);
+    res.status(500).json({ error:'Could not export orders.' });
+  }
+});
+app.patch('/api/dm/owner/orders/:id', requireDmOwner, dmSameOrigin, async (req, res) => {
+  try{
+    const ex = await db.prepare('SELECT * FROM orders WHERE id=?').get(req.params.id);
+    if(!ex) return res.status(404).json({ error:'Order not found.' });
+    const status = String(req.body?.status || '').toLowerCase();
+    if(!DM_ORDER_STATUSES.includes(status)) return res.status(400).json({ error:'Status must be pending, paid, failed, expired or cancelled.' });
+    const token = (status === 'paid' && ex.kind === 'theme' && !ex.download_token) ? crypto.randomBytes(24).toString('hex') : ex.download_token;
+    if(status === 'paid'){
+      await db.prepare("UPDATE orders SET status='paid', paid_at=COALESCE(paid_at,datetime('now')), download_token=? WHERE id=?").run(token, ex.id);
+    }else{
+      await db.prepare('UPDATE orders SET status=? WHERE id=?').run(status, ex.id);
+    }
+    if(ex.kind === 'dm' && ex.item_ref){
+      if(status === 'paid'){
+        await db.prepare("UPDATE dm_offers SET status='paid', paid_at=COALESCE(paid_at,datetime('now')), order_ref=? WHERE checkout_ref=? AND status IN ('accepted','pending')").run(ex.order_ref, ex.item_ref);
+      }else if(status === 'cancelled'){
+        await db.prepare("UPDATE dm_offers SET status='cancelled', responded_at=datetime('now') WHERE checkout_ref=? AND status IN ('accepted','pending')").run(ex.item_ref);
+      }
+    }
+    res.json({ ok:true });
+  }catch(e){
+    console.error('dm owner order update failed:', e.message);
+    res.status(500).json({ error:'Could not update this order.' });
+  }
+});
+app.delete('/api/dm/owner/orders/:id', requireDmOwner, dmSameOrigin, async (req, res) => {
+  try{
+    await db.prepare('DELETE FROM orders WHERE id=?').run(req.params.id);
+    res.json({ ok:true });
+  }catch(e){
+    console.error('dm owner order delete failed:', e.message);
+    res.status(500).json({ error:'Could not delete this order.' });
+  }
+});
+app.post('/api/dm/owner/orders/bulk', requireDmOwner, dmSameOrigin, async (req, res) => {
+  try{
+    const ids = bulkIds(req.body).filter(v => typeof v === 'number');
+    const action = String(req.body?.action || '');
+    if(!ids.length) return res.status(400).json({ error:'Select at least one order.' });
+    let done = 0;
+    if(action === 'status'){
+      const status = String(req.body?.status || '').toLowerCase();
+      if(!DM_ORDER_STATUSES.includes(status)) return res.status(400).json({ error:'Invalid status.' });
+      for(const id of ids){
+        try{
+          const ex = await db.prepare('SELECT * FROM orders WHERE id=?').get(id);
+          if(!ex) continue;
+          const token = (status === 'paid' && ex.kind === 'theme' && !ex.download_token) ? crypto.randomBytes(24).toString('hex') : ex.download_token;
+          if(status === 'paid') await db.prepare("UPDATE orders SET status='paid', paid_at=COALESCE(paid_at,datetime('now')), download_token=? WHERE id=?").run(token, id);
+          else await db.prepare('UPDATE orders SET status=? WHERE id=?').run(status, id);
+          if(ex.kind === 'dm' && ex.item_ref){
+            if(status === 'paid') await db.prepare("UPDATE dm_offers SET status='paid', paid_at=COALESCE(paid_at,datetime('now')), order_ref=? WHERE checkout_ref=? AND status IN ('accepted','pending')").run(ex.order_ref, ex.item_ref);
+            else if(status === 'cancelled') await db.prepare("UPDATE dm_offers SET status='cancelled', responded_at=datetime('now') WHERE checkout_ref=? AND status IN ('accepted','pending')").run(ex.item_ref);
+          }
+          done++;
+        }catch{}
+      }
+    }else if(action === 'delete'){
+      for(const id of ids){ try{ await db.prepare('DELETE FROM orders WHERE id=?').run(id); done++; }catch{} }
+    }else{
+      return res.status(400).json({ error:'Action must be status or delete.' });
+    }
+    res.json({ ok:true, action, done, total:ids.length });
+  }catch(e){
+    console.error('dm owner orders bulk failed:', e.message);
+    res.status(500).json({ error:'Could not update the selected orders.' });
+  }
+});
+
 // --- Client messages ---
 app.get('/api/dm/messages', requireDmUser, async (req, res) => {
   try{
@@ -5087,19 +5440,25 @@ app.get('/api/dm/messages', requireDmUser, async (req, res) => {
 app.post('/api/dm/messages', requireDmUser, dmSameOrigin, dmMsgLimiter, async (req, res) => {
   try{
     const body = String(req.body?.body || '').trim();
+    const clientId = String(req.body?.client_id || '').trim().slice(0, 80);
     if(!body) return res.status(400).json({ error: 'Type a message first.' });
     if(body.length > 2000) return res.status(400).json({ error: 'Message is too long (max 2000 characters).' });
     const conv = await dmGetConversationForUser(req.dmUser.id);
     if(conv.status !== 'open') return res.status(403).json({ error: 'This conversation is closed.' });
-    const info = await db.prepare('INSERT INTO dm_messages (conversation_id,sender,kind,body) VALUES (?,?,?,?)').run(conv.id, 'user', 'text', body);
+    if(clientId){
+      const existing = await db.prepare('SELECT * FROM dm_messages WHERE conversation_id=? AND sender=? AND client_id=? LIMIT 1').get(conv.id, 'user', clientId);
+      if(existing) return res.json({ ok:true, message:dmMessageOut(existing), duplicate:true });
+    }
+    const info = await db.prepare('INSERT INTO dm_messages (conversation_id,sender,kind,body,client_id) VALUES (?,?,?,?,?)').run(conv.id, 'user', 'text', body, clientId);
     await dmTouchConversation(conv.id, 'user', body, 'owner');
     const msg = dmMessageOut(await db.prepare('SELECT * FROM dm_messages WHERE id=?').get(info.lastInsertRowid));
     dmBroadcastUser(conv.id, 'message', { conversation_id:conv.id, message:msg });
-    const summary = await dmConversationSummary(conv.id);
-    dmBroadcastOwner('message', { conversation_id:conv.id, message:msg, conversation:summary });
+    res.json({ ok:true, message:msg });
+    dmConversationSummary(conv.id).then(summary => {
+      dmBroadcastOwner('message', { conversation_id:conv.id, message:msg, conversation:summary });
+    }).catch(e => console.error('dm owner summary failed:', e.message));
     dmOwnerAlert(req.dmUser, conv, body);
     dmPushOwner({ title:'New message from ' + (req.dmUser.name || 'a client'), body, url:'/inbox', tag:'dm-owner-' + conv.id });
-    res.json({ ok:true, message:msg });
   }catch(e){
     console.error('dm send failed:', e.message);
     res.status(500).json({ error: 'Could not send your message.' });
@@ -5192,6 +5551,26 @@ app.post('/api/dm/owner/push/subscribe', requireDmOwner, dmSameOrigin, async (re
   await dmSavePushSubscription(req, res, 'owner', null);
 });
 
+app.post('/api/dm/owner/push/device', requireDmOwner, dmSameOrigin, async (req, res) => {
+  await dmSaveDeviceToken(req, res, 'owner', null);
+});
+app.delete('/api/dm/owner/push/device', requireDmOwner, dmSameOrigin, async (req, res) => {
+  await dmDeleteDeviceToken(req, res, 'owner', null);
+});
+app.get('/api/dm/owner/push/status', requireDmOwner, async (req, res) => {
+  try{
+    const web = await db.prepare("SELECT COUNT(*) AS n FROM dm_push_subscriptions WHERE role='owner'").get();
+    const fcm = await db.prepare("SELECT COUNT(*) AS n FROM dm_device_tokens WHERE role='owner'").get();
+    res.json({ ok:true, web_ready:!!DM_PUSH, fcm_ready:!!DM_FCM, fcm_project:DM_FCM_PROJECT, web_devices:Number(web && web.n) || 0, android_devices:Number(fcm && fcm.n) || 0 });
+  }catch(e){ res.status(500).json({ error:'Could not load notification status.' }); }
+});
+app.post('/api/dm/owner/push/test', requireDmOwner, dmSameOrigin, async (req, res) => {
+  try{
+    await dmSendPush('owner', null, { title:'Nexatech Inbox test', body:'Owner notifications are working.', url:'/inbox', tag:'dm-owner-test' });
+    res.json({ ok:true, web_ready:!!DM_PUSH, fcm_ready:!!DM_FCM });
+  }catch(e){ res.status(500).json({ error:'Could not send the test notification.' }); }
+});
+
 app.get('/api/dm/owner/conversations', requireDmOwner, async (req, res) => {
   try{
     const rows = await db.prepare(`SELECT c.id,c.status,c.room_token,c.last_message_at,c.last_message_preview,c.last_sender,c.owner_unread,c.user_unread,c.created_at,
@@ -5256,19 +5635,25 @@ app.get('/api/dm/owner/conversations/:id/messages', requireDmOwner, async (req, 
 app.post('/api/dm/owner/conversations/:id/messages', requireDmOwner, dmSameOrigin, dmMsgLimiter, async (req, res) => {
   try{
     const body = String(req.body?.body || '').trim();
+    const clientId = String(req.body?.client_id || '').trim().slice(0, 80);
     if(!body) return res.status(400).json({ error: 'Type a message first.' });
     if(body.length > 2000) return res.status(400).json({ error: 'Message is too long (max 2000 characters).' });
     const conv = await db.prepare('SELECT * FROM dm_conversations WHERE id=?').get(req.params.id);
     if(!conv) return res.status(404).json({ error: 'Conversation not found.' });
     if(conv.status !== 'open') return res.status(403).json({ error: 'This conversation is closed.' });
-    const info = await db.prepare('INSERT INTO dm_messages (conversation_id,sender,kind,body) VALUES (?,?,?,?)').run(conv.id, 'owner', 'text', body);
+    if(clientId){
+      const existing = await db.prepare('SELECT * FROM dm_messages WHERE conversation_id=? AND sender=? AND client_id=? LIMIT 1').get(conv.id, 'owner', clientId);
+      if(existing) return res.json({ ok:true, message:dmMessageOut(existing), duplicate:true });
+    }
+    const info = await db.prepare('INSERT INTO dm_messages (conversation_id,sender,kind,body,client_id) VALUES (?,?,?,?,?)').run(conv.id, 'owner', 'text', body, clientId);
     await dmTouchConversation(conv.id, 'owner', body, 'user');
     const msg = dmMessageOut(await db.prepare('SELECT * FROM dm_messages WHERE id=?').get(info.lastInsertRowid));
     dmBroadcastUser(conv.id, 'message', { conversation_id:conv.id, message:msg });
-    const summary = await dmConversationSummary(conv.id);
-    dmBroadcastOwner('message', { conversation_id:conv.id, message:msg, conversation:summary });
-    dmPushUser(conv.user_id, { title:'New message from Nexatech', body, url:'/messages', tag:'dm-' + conv.id });
     res.json({ ok:true, message:msg });
+    dmConversationSummary(conv.id).then(summary => {
+      dmBroadcastOwner('message', { conversation_id:conv.id, message:msg, conversation:summary });
+    }).catch(e => console.error('dm owner summary failed:', e.message));
+    dmPushUser(conv.user_id, { title:'New message from Nexatech', body, url:'/messages', tag:'dm-' + conv.id });
   }catch(e){
     console.error('dm owner send failed:', e.message);
     res.status(500).json({ error: 'Could not send the reply.' });

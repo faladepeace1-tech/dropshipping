@@ -1,5 +1,7 @@
-import { setupDmPush } from './push.js';
+import { setupDmPush, clearDmPush } from './push.js';
 import { createCallController } from './call.js';
+import { setupTheme } from './theme.js';
+import { setupQuickReplies } from './quick-replies.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -27,8 +29,25 @@ const state = {
   pollTimer: null,
   readTimer: null,
   sending: false,
-  side: 'owner'
+  side: 'owner',
+  tab: 'chats',
+  orders: [],
+  orderScope: 'dm',
+  orderStatus: '',
+  orderSearch: '',
+  ordersLoading: false,
+  ordersLoaded: false,
+  ordersScope: 'dm',
+  selectedOrders: new Set()
 };
+
+try {
+  const tab = sessionStorage.getItem('inbox_tab');
+  if (tab === 'chats' || tab === 'orders' || tab === 'all') {
+    state.tab = tab;
+    state.orderScope = tab === 'all' ? 'all' : 'dm';
+  }
+} catch {}
 
 const els = {
   auth: $('#inbox-auth'),
@@ -58,7 +77,28 @@ const els = {
   deleteBtn: $('#inbox-delete'),
   connection: $('#inbox-connection'),
   connectionText: $('#inbox-connection-text'),
-  toast: $('#inbox-toast')
+  toast: $('#inbox-toast'),
+  tabbar: $('#inbox-tabbar'),
+  orders: $('#inbox-orders'),
+  ordersTitle: $('#inbox-orders-title'),
+  ordersSub: $('#inbox-orders-sub'),
+  ordersSearch: $('#inbox-orders-search'),
+  ordersStatus: $('#inbox-orders-status'),
+  ordersExport: $('#inbox-orders-export'),
+  ordersRefresh: $('#inbox-orders-refresh'),
+  ordersStats: $('#inbox-orders-stats'),
+  ordersBulk: $('#inbox-orders-bulk'),
+  ordersAll: $('#inbox-orders-all'),
+  ordersSelected: $('#inbox-orders-selected'),
+  ordersList: $('#inbox-orders-list'),
+  ordersBadge: $('#inbox-orders-badge'),
+  scrollBtn: $('#inbox-scroll-bottom'),
+  reloadBtn: $('#inbox-reload-btn'),
+  themeBtn: $('#inbox-theme-btn'),
+  quickReplies: $('#inbox-quick-replies'),
+  pushBanner: $('#inbox-push-banner'),
+  pushBannerText: $('#inbox-push-banner-text'),
+  pushBannerBtn: $('#inbox-push-banner-btn')
 };
 
 function toast(text) {
@@ -179,6 +219,371 @@ function timeLabel(date) {
 
 function money(cents) {
   return '$' + (Number(cents || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function orderStatusText(status) {
+  if (status === 'pending') return 'Pending';
+  if (status === 'paid') return 'Paid';
+  if (status === 'failed') return 'Failed';
+  if (status === 'expired') return 'Expired';
+  if (status === 'cancelled') return 'Cancelled';
+  return status || 'Pending';
+}
+
+function orderKindText(order) {
+  if (order.kind === 'dm') return 'Custom order';
+  if (order.kind === 'theme') return 'Theme';
+  return String(order.kind || 'Order');
+}
+
+function orderDate(value) {
+  const date = toDate(value);
+  if (!date.getTime()) return '';
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function conversationForOrder(order) {
+  if (order.conversation_id) return Number(order.conversation_id);
+  const email = String(order.customer_email || '').toLowerCase();
+  const name = String(order.dm_user_name || order.customer_name || '').toLowerCase();
+  const match = state.conversations.find((conv) => {
+    const user = conv.user || conv;
+    if (email && String(user.email || '').toLowerCase() === email) return true;
+    return name && String(user.name || '').toLowerCase() === name;
+  });
+  return match ? Number(match.id) : 0;
+}
+
+function selectedOrderIds() {
+  return [...state.selectedOrders].map(Number).filter(Number.isFinite);
+}
+
+function updateBulkBar() {
+  if (!els.ordersBulk) return;
+  const selected = state.selectedOrders.size;
+  els.ordersBulk.classList.toggle('dm-hidden', selected < 1);
+  if (els.ordersSelected) els.ordersSelected.textContent = selected + ' selected';
+  if (els.ordersAll) {
+    els.ordersAll.checked = state.orders.length > 0 && state.orders.every((order) => state.selectedOrders.has(Number(order.id)));
+    els.ordersAll.indeterminate = selected > 0 && !els.ordersAll.checked;
+  }
+}
+
+function renderOrderStats(stats) {
+  if (!els.ordersStats) return;
+  const data = stats || {};
+  const items = [
+    ['Orders', String(Number(data.total) || 0)],
+    ['Revenue', money(data.revenue_cents)],
+    ['Paid', String(Number(data.paid) || 0)],
+    ['Pending', String(Number(data.pending) || 0)]
+  ];
+  els.ordersStats.replaceChildren();
+  items.forEach(([label, value]) => {
+    const card = document.createElement('div');
+    card.className = 'inbox-stat';
+    const small = document.createElement('small');
+    small.textContent = label;
+    const b = document.createElement('b');
+    b.textContent = value;
+    card.append(small, b);
+    els.ordersStats.appendChild(card);
+  });
+}
+
+async function patchOrder(order, status) {
+  try {
+    await api('/api/dm/owner/orders/' + encodeURIComponent(order.id), {
+      method: 'PATCH',
+      body: JSON.stringify({ status })
+    });
+    order.status = status;
+    toast('Order marked ' + orderStatusText(status).toLowerCase() + '.');
+    state.ordersLoaded = false;
+    await loadOrders(true);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function deleteOrder(order) {
+  if (!confirm('Delete order ' + (order.order_ref || order.id) + '? This cannot be undone.')) return;
+  try {
+    await api('/api/dm/owner/orders/' + encodeURIComponent(order.id), { method: 'DELETE' });
+    state.selectedOrders.delete(Number(order.id));
+    toast('Order deleted.');
+    state.ordersLoaded = false;
+    await loadOrders(true);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+function openOrderChat(order) {
+  const convId = conversationForOrder(order);
+  if (!convId) {
+    toast('No client conversation is linked to this order yet.');
+    return;
+  }
+  setInboxTab('chats');
+  openConversation(convId);
+  if (order.offer_id) {
+    setTimeout(() => {
+      const row = els.thread?.querySelector('[data-offer-id="' + String(order.offer_id).replace(/"/g, '') + '"]');
+      if (row) {
+        row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        row.classList.add('dm-flash');
+        setTimeout(() => row.classList.remove('dm-flash'), 1600);
+      }
+    }, 450);
+  }
+}
+
+function inboxOrderCard(order) {
+  const card = document.createElement('article');
+  const id = Number(order.id);
+  card.className = 'inbox-order-card' + (state.selectedOrders.has(id) ? ' selected' : '');
+  card.dataset.orderId = String(order.id);
+
+  const top = document.createElement('div');
+  top.className = 'inbox-order-top';
+
+  const check = document.createElement('input');
+  check.type = 'checkbox';
+  check.className = 'inbox-order-check';
+  check.checked = state.selectedOrders.has(id);
+  check.setAttribute('aria-label', 'Select order ' + (order.order_ref || order.id));
+  check.addEventListener('change', () => {
+    if (check.checked) state.selectedOrders.add(id);
+    else state.selectedOrders.delete(id);
+    card.classList.toggle('selected', check.checked);
+    updateBulkBar();
+  });
+
+  const main = document.createElement('div');
+  main.className = 'inbox-order-main';
+  const name = document.createElement('b');
+  name.textContent = order.item_name || order.offer_description || orderKindText(order);
+  const ref = document.createElement('small');
+  ref.textContent = [order.order_ref, orderDate(order.created_at), order.customer_name || order.dm_user_name || order.customer_email]
+    .filter(Boolean)
+    .join(' · ');
+  main.append(name, ref);
+
+  const side = document.createElement('div');
+  side.className = 'inbox-order-side';
+  const amount = document.createElement('b');
+  amount.textContent = order.amount_text || money(order.amount_cents);
+  const badge = document.createElement('span');
+  badge.className = 'dm-order-status ' + (order.status || 'pending');
+  badge.textContent = orderStatusText(order.status);
+  side.append(amount, badge);
+
+  top.append(check, main, side);
+
+  const row = document.createElement('div');
+  row.className = 'inbox-order-row';
+  [orderKindText(order), order.paid_at ? 'Paid ' + orderDate(order.paid_at) : '', order.customer_whatsapp || '']
+    .filter(Boolean)
+    .forEach((text) => {
+      const tag = document.createElement('span');
+      tag.className = 'inbox-order-tag';
+      tag.textContent = text;
+      row.appendChild(tag);
+    });
+
+  const actions = document.createElement('div');
+  actions.className = 'inbox-order-actions';
+
+  const status = document.createElement('select');
+  status.setAttribute('aria-label', 'Order status');
+  ['pending', 'paid', 'failed', 'expired', 'cancelled'].forEach((value) => {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = orderStatusText(value);
+    status.appendChild(option);
+  });
+  status.value = order.status || 'pending';
+  status.addEventListener('change', () => patchOrder(order, status.value));
+
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'dm-btn dm-btn-ghost';
+  open.textContent = 'Open chat';
+  open.addEventListener('click', () => openOrderChat(order));
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'dm-btn dm-btn-ghost dm-btn-danger';
+  remove.textContent = 'Delete';
+  remove.addEventListener('click', () => deleteOrder(order));
+
+  actions.append(status, open, remove);
+  card.append(top, row, actions);
+  return card;
+}
+
+function renderOrders() {
+  if (!els.ordersList) return;
+  els.ordersList.replaceChildren();
+  if (!state.orders.length) {
+    const empty = document.createElement('div');
+    empty.className = 'inbox-empty-list';
+    empty.textContent = state.ordersLoading ? 'Loading orders…' : 'No orders match this view.';
+    els.ordersList.appendChild(empty);
+  } else {
+    state.orders.forEach((order) => els.ordersList.appendChild(inboxOrderCard(order)));
+  }
+  updateBulkBar();
+}
+
+async function loadOrders(silent) {
+  if (state.ordersLoading) return;
+  state.ordersLoading = true;
+  if (els.ordersRefresh) els.ordersRefresh.disabled = true;
+  renderOrders();
+  try {
+    const params = new URLSearchParams({ scope: state.orderScope, limit: '200' });
+    if (state.orderStatus) params.set('status', state.orderStatus);
+    if (state.orderSearch) params.set('search', state.orderSearch);
+    const data = await api('/api/dm/owner/orders?' + params.toString());
+    state.orders = Array.isArray(data.orders) ? data.orders : [];
+    state.ordersLoaded = true;
+    const visible = new Set(state.orders.map((order) => Number(order.id)));
+    state.selectedOrders = new Set([...state.selectedOrders].filter((id) => visible.has(id)));
+    renderOrderStats(data.stats);
+    renderOrders();
+    if (els.ordersBadge) {
+      const pending = Number(data.stats && data.stats.pending) || 0;
+      els.ordersBadge.classList.toggle('dm-hidden', pending < 1);
+      els.ordersBadge.textContent = pending > 9 ? '9+' : String(pending);
+    }
+  } catch (e) {
+    if (e.status === 401) showLock('Your inbox session expired - unlock again.');
+    else if (!silent) toast(e.message);
+  } finally {
+    state.ordersLoading = false;
+    if (els.ordersRefresh) els.ordersRefresh.disabled = false;
+  }
+}
+
+async function downloadOrdersExport() {
+  const button = els.ordersExport;
+  if (button) button.disabled = true;
+  try {
+    const params = new URLSearchParams({ scope: state.orderScope });
+    if (state.orderStatus) params.set('status', state.orderStatus);
+    if (state.orderSearch) params.set('search', state.orderSearch);
+    const res = await fetch('/api/dm/owner/orders/export.csv?' + params.toString(), {
+      credentials: 'same-origin',
+      headers: savedToken() ? { Authorization: 'Bearer ' + savedToken() } : {}
+    });
+    if (!res.ok) throw new Error('Could not export orders.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'nexatech-owner-orders.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function bulkOrders(action) {
+  const ids = selectedOrderIds();
+  if (!ids.length) return;
+  if (action === 'delete' && !confirm('Delete ' + ids.length + ' selected order(s)? This cannot be undone.')) return;
+  try {
+    await api('/api/dm/owner/orders/bulk', {
+      method: 'POST',
+      body: JSON.stringify(action === 'paid'
+        ? { ids, action: 'status', status: 'paid' }
+        : { ids, action: 'delete' })
+    });
+    state.selectedOrders.clear();
+    toast(action === 'delete' ? 'Orders deleted.' : 'Orders marked paid.');
+    state.ordersLoaded = false;
+    await loadOrders(true);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+function setInboxTab(tab, persist = true) {
+  const next = tab === 'orders' || tab === 'all' ? tab : 'chats';
+  const scope = next === 'all' ? 'all' : 'dm';
+  const scopeChanged = state.ordersScope !== scope;
+  state.tab = next;
+  state.orderScope = scope;
+  if (scopeChanged) {
+    state.orders = [];
+    state.ordersLoaded = false;
+    state.selectedOrders.clear();
+  }
+  state.ordersScope = scope;
+  if (persist) {
+    try { sessionStorage.setItem('inbox_tab', next); } catch {}
+  }
+  $$('[data-inbox-tab]', els.tabbar || document).forEach((button) => {
+    const on = button.dataset.inboxTab === next;
+    button.classList.toggle('active', on);
+    button.setAttribute('aria-current', on ? 'page' : 'false');
+  });
+
+  const ordersOpen = next !== 'chats';
+  els.shell?.classList.toggle('orders-open', ordersOpen);
+  setHidden(els.orders, !ordersOpen);
+  if (ordersOpen) {
+    setHidden(els.threadHead, true);
+    setHidden(els.mainEmpty, true);
+    setHidden(els.thread, true);
+    setHidden(els.composer, true);
+    setHidden(els.scrollBtn, true);
+    if (els.ordersTitle) els.ordersTitle.textContent = next === 'all' ? 'All orders' : 'Custom orders';
+    if (els.ordersSub) {
+      els.ordersSub.textContent = next === 'all'
+        ? 'Every store order, including themes and DM checkouts'
+        : 'DM offers and custom checkouts';
+    }
+    renderOrderStats(null);
+    loadOrders(!!state.ordersLoaded);
+    requestAnimationFrame(() => { if (els.ordersList) els.ordersList.scrollTop = 0; });
+  } else {
+    if (state.activeId) {
+      showThreadPanels();
+      updateScrollButton();
+    } else {
+      setHidden(els.threadHead, true);
+      setHidden(els.thread, true);
+      setHidden(els.composer, true);
+      setHidden(els.mainEmpty, false);
+      els.shell?.classList.remove('thread-open');
+    }
+  }
+}
+
+function setupTabKeyboard(container) {
+  if (!container) return;
+  const buttons = $$('button', container);
+  buttons.forEach((button, index) => {
+    button.addEventListener('keydown', (event) => {
+      let next = null;
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % buttons.length;
+      else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index - 1 + buttons.length) % buttons.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = buttons.length - 1;
+      if (next === null) return;
+      event.preventDefault();
+      buttons[next].focus();
+      buttons[next].click();
+    });
+  });
 }
 
 function offerStatus(offer) {
@@ -506,8 +911,17 @@ function nearBottom() {
 function scrollBottom(force) {
   if (!els.thread) return;
   if (force || nearBottom()) {
-    requestAnimationFrame(() => { els.thread.scrollTop = els.thread.scrollHeight; });
+    requestAnimationFrame(() => {
+      els.thread.scrollTop = els.thread.scrollHeight;
+      updateScrollButton();
+    });
   }
+}
+
+function updateScrollButton() {
+  if (!els.scrollBtn) return;
+  const show = state.tab === 'chats' && !!state.activeId && !nearBottom();
+  els.scrollBtn.classList.toggle('dm-hidden', !show);
 }
 
 function messageElement(msg) {
@@ -581,6 +995,7 @@ function addMessage(msg, forceScroll) {
   }
   els.thread.appendChild(messageElement(msg));
   if (forceScroll || shouldStick || msg.sender === state.side) scrollBottom(true);
+  else requestAnimationFrame(updateScrollButton);
   if (msg.sender === 'user' && state.activeId) markOwnerRead(state.activeId);
 }
 
@@ -831,6 +1246,27 @@ async function refreshActive(silent) {
   }
 }
 
+async function reloadCurrent() {
+  if (state.tab !== 'chats') {
+    state.ordersLoaded = false;
+    await loadOrders(false);
+    toast('Orders reloaded.');
+    return;
+  }
+  const button = els.reloadBtn;
+  if (button) button.disabled = true;
+  try {
+    await refreshConversations(true);
+    if (state.activeId) await refreshActive(false);
+    scrollBottom(true);
+    toast('Inbox reloaded.');
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 function markOwnerRead(convId) {
   clearTimeout(state.readTimer);
   state.readTimer = setTimeout(async () => {
@@ -906,11 +1342,19 @@ function connectStream() {
         }
         if (convId === Number(state.activeId)) {
           if (data.message) addMessage(data.message);
-          if (data.message && data.message.sender === 'user') markOwnerRead(convId);
-        } else if (data.message && data.message.sender === 'user') {
-          const name = (conversationById(convId) || {}).name || 'a client';
-          toast('New message from ' + name);
-        }
+        if (data.message && data.message.sender === 'user') markOwnerRead(convId);
+      } else if (data.message && data.message.sender === 'user') {
+        const name = (conversationById(convId) || {}).name || 'a client';
+        toast('New message from ' + name);
+      }
+      if (data.message && data.message.sender === 'user') {
+        const name = (conversationById(convId) || {}).name || 'a client';
+        window.electronAPI?.notify?.({
+          title: 'New message from ' + name,
+          body: data.message.body || 'You have a new client message.',
+          url: '/inbox'
+        });
+      }
         renderList();
         setOnline(true);
       } catch {}
@@ -982,7 +1426,66 @@ function scheduleViewportSync() {
   requestAnimationFrame(syncViewport);
 }
 
+function initPush() {
+  return setupDmPush({
+    role: 'owner',
+    button: $('#inbox-push-btn'),
+    banner: els.pushBanner,
+    bannerText: els.pushBannerText,
+    bannerBtn: els.pushBannerBtn,
+    toast
+  });
+}
+
 function bind() {
+  setupTheme(els.themeBtn);
+  setupQuickReplies(els.quickReplies, els.input);
+  setupTabKeyboard(els.tabbar);
+  $$('[data-inbox-tab]', els.tabbar || document).forEach((button) => {
+    button.addEventListener('click', () => setInboxTab(button.dataset.inboxTab));
+  });
+
+  let orderSearchTimer = null;
+  els.ordersSearch?.addEventListener('input', () => {
+    clearTimeout(orderSearchTimer);
+    orderSearchTimer = setTimeout(() => {
+      state.orderSearch = els.ordersSearch.value.trim();
+      state.ordersLoaded = false;
+      loadOrders(true);
+    }, 250);
+  });
+  els.ordersStatus?.addEventListener('change', () => {
+    state.orderStatus = els.ordersStatus.value;
+    state.ordersLoaded = false;
+    loadOrders(false);
+  });
+  els.ordersRefresh?.addEventListener('click', () => {
+    state.ordersLoaded = false;
+    loadOrders(false);
+  });
+  els.ordersExport?.addEventListener('click', downloadOrdersExport);
+  els.ordersAll?.addEventListener('change', () => {
+    if (els.ordersAll.checked) state.orders.forEach((order) => state.selectedOrders.add(Number(order.id)));
+    else state.selectedOrders.clear();
+    renderOrders();
+  });
+  $$('[data-bulk]', els.ordersBulk || document).forEach((button) => {
+    button.addEventListener('click', () => bulkOrders(button.dataset.bulk));
+  });
+  els.scrollBtn?.addEventListener('click', () => scrollBottom(true));
+  els.thread?.addEventListener('scroll', updateScrollButton, { passive: true });
+  els.reloadBtn?.addEventListener('click', reloadCurrent);
+
+  window.addEventListener('dm:native-push', () => {
+    refreshConversations(true);
+    if (state.activeId) refreshActive(true);
+    if (state.tab !== 'chats') loadOrders(true);
+  });
+  window.addEventListener('dm:native-push-open', () => {
+    refreshConversations(true);
+    if (state.activeId) refreshActive(true);
+  });
+
   $$('.dm-eye').forEach((btn) => {
     btn.addEventListener('click', () => {
       const input = document.getElementById(btn.dataset.eye);
@@ -1008,6 +1511,8 @@ function bind() {
       showInbox();
       const ok = await refreshConversations();
       if (!ok) return;
+      setInboxTab(state.tab, false);
+      initPush();
       connectStream();
       startPolling();
       calls.startWatching?.();
@@ -1023,7 +1528,9 @@ function bind() {
   els.lock?.addEventListener('click', async () => {
     els.lock.disabled = true;
     try { await api('/api/dm/owner/logout', { method: 'POST', body: '{}' }); } catch {}
+    try { await clearDmPush('owner'); } catch {}
     clearToken();
+    try { sessionStorage.removeItem('inbox_tab'); } catch {}
     calls.stopWatching?.();
     location.replace('/inbox');
   });
@@ -1054,6 +1561,7 @@ function bind() {
     setTimeout(() => els.input?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), 120);
     setTimeout(syncViewport, 320);
   });
+  els.input?.addEventListener('input', autoGrow);
   els.input?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
@@ -1082,8 +1590,9 @@ async function boot() {
     const me = await api('/api/dm/owner/me');
     if (me && me.token) saveToken(me.token);
     showInbox();
-    setupDmPush({ role:'owner', button:$('#inbox-push-btn'), toast });
+    initPush();
     await refreshConversations();
+    setInboxTab(state.tab, false);
     connectStream();
     startPolling();
     calls.startWatching?.();

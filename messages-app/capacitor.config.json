@@ -1,0 +1,19 @@
+{
+  "appId": "com.nexatech.messages",
+  "appName": "Nexatech Messages",
+  "webDir": "public",
+  "server": {
+    "url": "https://dropshipping-qef3.onrender.com/messages",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 2000, "backgroundColor": "#102A4C", "showSpinner": false },
+    "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] },
+    "LocalNotifications": { "smallIcon": "ic_stat_icon_config_sample", "iconColor": "#488AFF" }
+  }
+}
