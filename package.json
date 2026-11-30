@@ -8,7 +8,7 @@
     "start": "node --experimental-sqlite server.js",
     "dev": "node --experimental-sqlite --watch server.js",
     "init-db": "node --experimental-sqlite db.js",
-    "electron:dev": "NODE_ENV=development electron electron-main.cjs",
+    "electron:dev": "electron electron-main.cjs --dev",
     "electron:build": "electron-builder --win --x64",
     "electron:build:dir": "electron-builder --win --x64 --dir",
     "cap:build": "npm run build:web && npx cap sync android",
@@ -51,6 +51,9 @@
     "appId": "com.nexatech.inbox",
     "productName": "Nexatech Inbox",
     "copyright": "Copyright © 2026 Nexatech",
+    "extraMetadata": {
+      "main": "electron-main.cjs"
+    },
     "directories": {
       "output": "dist-electron",
       "buildResources": "build-resources"
@@ -60,16 +63,8 @@
       "electron-preload.cjs",
       "electron-tray.cjs",
       "public/**/*",
-      "server.js",
-      "db.js",
       "package.json",
-      "node_modules/**/*"
-    ],
-    "extraResources": [
-      {
-        "from": "data.sqlite",
-        "to": "data.sqlite"
-      }
+      "!node_modules/**/*"
     ],
     "win": {
       "target": [

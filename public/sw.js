@@ -1,4 +1,4 @@
-const CACHE = 'nexatech-dm-v3';
+const CACHE = 'nexatech-dm-v4';
 const ASSETS = [
   '/manifest.webmanifest',
   '/inbox.webmanifest',

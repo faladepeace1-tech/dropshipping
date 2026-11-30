@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>Nexatech Inbox</title>
+<script>try{if(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())document.documentElement.classList.add('native-app')}catch(e){}</script>
 <meta name="description" content="Nexatech Inbox - private owner inbox for replying to client messages.">
 <meta name="theme-color" content="#FFFFFF">
 <meta name="robots" content="noindex,nofollow">
@@ -129,7 +130,7 @@
         <button type="button" role="option" tabindex="-1">Please share your project requirements.</button>
       </div>
       <form id="inbox-form">
-        <textarea id="inbox-input" rows="1" maxlength="2000" placeholder="Reply as Nexatech..." aria-label="Reply" autocomplete="off"></textarea>
+        <textarea id="inbox-input" name="message" rows="1" maxlength="2000" placeholder="Reply as Nexatech..." aria-label="Reply" autocomplete="on" autocorrect="on" autocapitalize="sentences" spellcheck="true" inputmode="text" enterkeyhint="send"></textarea>
         <button type="submit" class="dm-send" id="inbox-send" aria-label="Send reply" title="Send">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
         </button>

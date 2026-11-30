@@ -2,7 +2,8 @@ const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
 const path = require('path');
 const { installTray, showNotification } = require('./electron-tray.cjs');
 
-const isDev = process.env.NODE_ENV === 'development';
+const isDev = process.env.NODE_ENV === 'development' || process.argv.includes('--dev');
+const startHidden = process.argv.includes('--hidden');
 const PRODUCTION_URL = process.env.MESSAGES_URL || 'https://dropshipping-qef3.onrender.com/messages';
 const DEV_URL = 'http://localhost:3000/messages';
 
@@ -37,11 +38,25 @@ function createWindow() {
     },
     show: false
   });
-  mainWindow.loadURL(currentUrl);
+  const reveal = () => {
+    if (startHidden || !mainWindow || mainWindow.isDestroyed()) return;
+    if (!mainWindow.isVisible()) mainWindow.show();
+  };
+
+  mainWindow.loadURL(currentUrl).catch((error) => {
+    console.error('Failed to load', currentUrl, error);
+    reveal();
+  });
   mainWindow.once('ready-to-show', () => {
-    if (!process.argv.includes('--hidden')) mainWindow.show();
+    reveal();
     if (isDev) mainWindow.webContents.openDevTools({ mode: 'detach' });
   });
+  mainWindow.webContents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
+    if (!isMainFrame) return;
+    console.error('Page failed to load', code, description, url);
+    reveal();
+  });
+  setTimeout(reveal, 6000);
   mainWindow.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   mainWindow.on('close', (event) => {
     if (app.isQuitting) return;

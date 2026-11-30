@@ -3,6 +3,8 @@ import { createCallController } from './call.js';
 import { setupTheme } from './theme.js';
 import { setupQuickReplies } from './quick-replies.js';
 
+if (window.Capacitor?.isNativePlatform?.()) document.documentElement.classList.add('native-app');
+
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const TOKEN_KEY = 'dm_session_token';
@@ -972,15 +974,38 @@ function autoGrow() {
   els.input.style.height = Math.min(els.input.scrollHeight, 132) + 'px';
 }
 
+let viewportBaseline = 0;
+
+function keyboardOpen() {
+  if (document.activeElement !== els.input) return false;
+  const coarse = window.matchMedia?.('(pointer: coarse)')?.matches || document.documentElement.classList.contains('native-app');
+  if (!coarse) return false;
+  const vv = window.visualViewport;
+  const height = Math.round((vv ? vv.height : window.innerHeight) || window.innerHeight || 0);
+  return viewportBaseline > 0 && height > 0 && viewportBaseline - height > 120;
+}
+
+function syncKeyboardState() {
+  document.body.classList.toggle('dm-keyboard-open', keyboardOpen());
+}
+
 function syncViewport() {
   const vv = window.visualViewport;
   const height = Math.round((vv ? vv.height : window.innerHeight) || window.innerHeight || document.documentElement.clientHeight || 0);
   const top = Math.round((vv ? vv.offsetTop : 0) || 0);
-  if (height > 0) document.documentElement.style.setProperty('--dm-vh', height + 'px');
+  if (height > 0) {
+    if (!viewportBaseline || height > viewportBaseline || document.activeElement !== els.input) viewportBaseline = height;
+    document.documentElement.style.setProperty('--dm-vh', height + 'px');
+  }
   document.documentElement.style.setProperty('--dm-vv-top', top + 'px');
+  syncKeyboardState();
 }
 function scheduleViewportSync() {
   requestAnimationFrame(syncViewport);
+}
+function resetViewportBaseline() {
+  viewportBaseline = 0;
+  setTimeout(syncViewport, 320);
 }
 
 function bind() {
@@ -1052,8 +1077,13 @@ function bind() {
   els.form?.addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
   els.input?.addEventListener('focus', () => {
     syncViewport();
+    syncKeyboardState();
     setTimeout(() => els.input?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), 120);
     setTimeout(syncViewport, 320);
+  });
+  els.input?.addEventListener('blur', () => {
+    document.body.classList.remove('dm-keyboard-open');
+    syncViewport();
   });
   els.input?.addEventListener('input', autoGrow);
   els.input?.addEventListener('keydown', (e) => {
@@ -1123,4 +1153,4 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener('scroll', scheduleViewportSync);
 }
 window.addEventListener('resize', scheduleViewportSync);
-window.addEventListener('orientationchange', scheduleViewportSync);
+window.addEventListener('orientationchange', resetViewportBaseline);

@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>Messages - Nexatech</title>
+<script>try{if(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())document.documentElement.classList.add('native-app')}catch(e){}</script>
 <meta name="description" content="Message Nexatech privately. Enter your email, chat directly with Nexatech, receive custom offers and pay securely.">
 <meta property="og:title" content="Messages - Nexatech">
 <meta property="og:description" content="Private messaging with Nexatech. Chat directly and receive custom offers in one place.">
@@ -148,7 +149,7 @@
       <button type="button" role="option" tabindex="-1">I want a custom offer</button>
     </div>
     <form id="dm-form">
-      <textarea id="dm-input" rows="1" maxlength="2000" placeholder="Type a message..." aria-label="Message" autocomplete="off"></textarea>
+      <textarea id="dm-input" name="message" rows="1" maxlength="2000" placeholder="Type a message..." aria-label="Message" autocomplete="on" autocorrect="on" autocapitalize="sentences" spellcheck="true" inputmode="text" enterkeyhint="send"></textarea>
       <button type="submit" class="dm-send" id="dm-send" aria-label="Send message" title="Send">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
       </button>
