@@ -4540,16 +4540,17 @@ async function initDmFcm(){
     if(raw) account = dmParseServiceAccount(raw, 'FIREBASE_SERVICE_ACCOUNT');
     else if(b64) account = dmParseServiceAccount(b64, 'FIREBASE_SERVICE_ACCOUNT_BASE64');
     else account = dmParseServiceAccount(file, 'file');
-    const mod = await import('firebase-admin');
-    const admin = mod.default || mod;
-    if(!admin.apps || !admin.apps.length){
-      admin.initializeApp({
-        credential: admin.credential.cert(account),
-        projectId: String(process.env.FIREBASE_PROJECT_ID || account.project_id || '').trim()
+    const appMod = await import('firebase-admin/app');
+    const messagingMod = await import('firebase-admin/messaging');
+    const projectId = String(process.env.FIREBASE_PROJECT_ID || account.project_id || '').trim();
+    if(!appMod.getApps().length){
+      appMod.initializeApp({
+        credential: appMod.cert(account),
+        projectId
       });
     }
-    DM_FCM = admin.messaging();
-    DM_FCM_PROJECT = String(process.env.FIREBASE_PROJECT_ID || account.project_id || '').trim();
+    DM_FCM = messagingMod.getMessaging();
+    DM_FCM_PROJECT = projectId;
     console.log('DM FCM ready for project ' + DM_FCM_PROJECT);
   }catch(e){
     DM_FCM = null;

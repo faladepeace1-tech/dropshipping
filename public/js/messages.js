@@ -685,12 +685,21 @@ function nearBottom() {
 
 function scrollBottom(force) {
   if (!els.thread) return;
-  if (force || nearBottom()) {
-    requestAnimationFrame(() => {
-      els.thread.scrollTop = els.thread.scrollHeight;
-      updateScrollButton();
-    });
-  }
+  if (!force && !nearBottom()) return;
+  const scroll = () => {
+    els.thread.scrollTop = els.thread.scrollHeight;
+    els.thread.scrollLeft = 0;
+  };
+  scroll();
+  requestAnimationFrame(() => {
+    scroll();
+    requestAnimationFrame(scroll);
+    updateScrollButton();
+  });
+  setTimeout(() => {
+    scroll();
+    updateScrollButton();
+  }, 60);
 }
 
 function updateScrollButton() {
@@ -1011,6 +1020,24 @@ function bind() {
   els.scrollBtn?.addEventListener('click', () => scrollBottom(true));
   els.thread?.addEventListener('scroll', updateScrollButton, { passive: true });
   els.reloadBtn?.addEventListener('click', reloadCurrent);
+  let pullStartY = 0;
+  let pullAtTop = false;
+  let pulling = false;
+  els.thread?.addEventListener('touchstart', (e) => {
+    pullStartY = e.touches?.[0]?.clientY || 0;
+    pullAtTop = els.thread.scrollTop <= 0;
+    pulling = false;
+  }, { passive: true });
+  els.thread?.addEventListener('touchmove', (e) => {
+    if (!pullAtTop || els.thread.scrollTop > 0) return;
+    const dy = (e.touches?.[0]?.clientY || 0) - pullStartY;
+    if (dy > 28) pulling = true;
+  }, { passive: true });
+  els.thread?.addEventListener('touchend', () => {
+    if (pulling && els.thread.scrollTop <= 0) reloadCurrent();
+    pulling = false;
+    pullAtTop = false;
+  }, { passive: true });
 
   window.addEventListener('dm:native-push', () => {
     if (!state.me) return;
