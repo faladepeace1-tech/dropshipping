@@ -1218,7 +1218,7 @@ function uploadErrorHandler(err, req, res, next){
 }
 
 // --- API: Health ---
-app.get('/api/health', async (req, res) => res.json({ status: 'ok', time: new Date().toISOString(), push_ready: !!DM_PUSH, fcm_ready: !!DM_FCM, fcm_project: DM_FCM_PROJECT || null }));
+app.get('/api/health', async (req, res) => res.json({ status: 'ok', time: new Date().toISOString(), push_ready: !!DM_PUSH, fcm_configured: dmFcmConfigured(), fcm_ready: !!DM_FCM, fcm_project: DM_FCM_PROJECT || null }));
 
 // --- API: Content ---
 app.get('/api/content', async (req, res) => {
@@ -4526,6 +4526,13 @@ function dmParseServiceAccount(raw, label){
     throw new Error(label + ' is missing project_id, client_email or private_key');
   }
   return account;
+}
+function dmFcmConfigured(){
+  return !!(
+    String(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.GOOGLE_SERVICE_ACCOUNT || '').trim()
+    || String(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 || '').trim()
+    || String(process.env.FIREBASE_SERVICE_ACCOUNT_PATH || process.env.GOOGLE_APPLICATION_CREDENTIALS || '').trim()
+  );
 }
 async function initDmFcm(){
   const raw = String(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.GOOGLE_SERVICE_ACCOUNT || '').trim();
