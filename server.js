@@ -1066,7 +1066,6 @@ for(const manifest of ['site.webmanifest','manifest.webmanifest','inbox.webmanif
 const vendorStatic = { immutable: true, maxAge: '1y' };
 app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'three'), vendorStatic));
 app.use('/vendor/gsap', express.static(path.join(__dirname, 'node_modules', 'gsap'), vendorStatic));
-app.use('/vendor/toastui', express.static(path.join(__dirname, 'node_modules', '@toast-ui', 'editor'), vendorStatic));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/uploads', express.static(UPLOAD_DIR));
 // DB media store (Postgres): files uploaded while DATABASE_URL is set live in media_blobs,
