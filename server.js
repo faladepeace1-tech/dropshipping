@@ -1218,7 +1218,7 @@ function uploadErrorHandler(err, req, res, next){
 }
 
 // --- API: Health ---
-app.get('/api/health', async (req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
+app.get('/api/health', async (req, res) => res.json({ status: 'ok', time: new Date().toISOString(), push_ready: !!DM_PUSH, fcm_ready: !!DM_FCM, fcm_project: DM_FCM_PROJECT || null }));
 
 // --- API: Content ---
 app.get('/api/content', async (req, res) => {
