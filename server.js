@@ -4553,10 +4553,30 @@ async function initDmFcm(){
     return;
   }
   try{
-    let account;
-    if(raw) account = dmParseServiceAccount(raw, 'FIREBASE_SERVICE_ACCOUNT');
-    else if(b64) account = dmParseServiceAccount(b64, 'FIREBASE_SERVICE_ACCOUNT_BASE64');
-    else account = dmParseServiceAccount(file, 'file');
+    const sources = [];
+    if(raw) sources.push({ label: 'FIREBASE_SERVICE_ACCOUNT', value: raw });
+    if(b64) sources.push({ label: 'FIREBASE_SERVICE_ACCOUNT_BASE64', value: b64 });
+    if(file) sources.push({ label: 'file', value: file });
+    try{
+      for(const name of fs.readdirSync('/etc/secrets')){
+        if(!/\.json$/i.test(name)) continue;
+        const candidate = path.join('/etc/secrets', name);
+        if(!sources.some((source) => source.label === 'file' && source.value === candidate)){
+          sources.push({ label: 'file', value: candidate });
+        }
+      }
+    }catch{}
+    let account = null;
+    let lastError = null;
+    for(const source of sources){
+      try{
+        account = dmParseServiceAccount(source.value, source.label);
+        break;
+      }catch(e){
+        lastError = e;
+      }
+    }
+    if(!account) throw lastError || new Error('No readable Firebase service-account JSON found.');
     const appMod = await import('firebase-admin/app');
     const messagingMod = await import('firebase-admin/messaging');
     const projectId = String(process.env.FIREBASE_PROJECT_ID || account.project_id || '').trim();
