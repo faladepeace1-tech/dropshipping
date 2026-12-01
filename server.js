@@ -61,6 +61,7 @@ async function dmOwnerSecret(){
 let DM_PUSH = null;
 let DM_FCM = null;
 let DM_FCM_PROJECT = '';
+let DM_FCM_ERROR = '';
 const DM_FCM_CHANNEL = 'dm_messages';
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
@@ -1218,7 +1219,7 @@ function uploadErrorHandler(err, req, res, next){
 }
 
 // --- API: Health ---
-app.get('/api/health', async (req, res) => res.json({ status: 'ok', time: new Date().toISOString(), push_ready: !!DM_PUSH, fcm_configured: dmFcmConfigured(), fcm_ready: !!DM_FCM, fcm_project: DM_FCM_PROJECT || null }));
+app.get('/api/health', async (req, res) => res.json({ status: 'ok', time: new Date().toISOString(), push_ready: !!DM_PUSH, fcm_configured: dmFcmConfigured(), fcm_ready: !!DM_FCM, fcm_project: DM_FCM_PROJECT || null, fcm_error: DM_FCM_ERROR || null }));
 
 // --- API: Content ---
 app.get('/api/content', async (req, res) => {
@@ -4534,11 +4535,20 @@ function dmFcmConfigured(){
     || String(process.env.FIREBASE_SERVICE_ACCOUNT_PATH || process.env.GOOGLE_APPLICATION_CREDENTIALS || '').trim()
   );
 }
+function dmFcmErrorCategory(message){
+  const m = String(message || '').toLowerCase();
+  if(m.includes('enoent') || m.includes('no such file')) return 'credential_file_not_found';
+  if(m.includes('not valid json') || m.includes('unexpected token') || m.includes('json')) return 'invalid_service_account_json';
+  if(m.includes('missing project_id') || m.includes('client_email') || m.includes('private_key')) return 'incomplete_service_account';
+  if(m.includes('permission') || m.includes('eacces')) return 'credential_file_permission_denied';
+  return 'init_failed';
+}
 async function initDmFcm(){
   const raw = String(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.GOOGLE_SERVICE_ACCOUNT || '').trim();
   const b64 = String(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 || '').trim();
   const file = String(process.env.FIREBASE_SERVICE_ACCOUNT_PATH || process.env.GOOGLE_APPLICATION_CREDENTIALS || '').trim();
   if(!raw && !b64 && !file){
+    DM_FCM_ERROR = 'missing_credentials';
     console.log('DM FCM not configured - Android push disabled (set FIREBASE_SERVICE_ACCOUNT).');
     return;
   }
@@ -4558,10 +4568,12 @@ async function initDmFcm(){
     }
     DM_FCM = messagingMod.getMessaging();
     DM_FCM_PROJECT = projectId;
+    DM_FCM_ERROR = '';
     console.log('DM FCM ready for project ' + DM_FCM_PROJECT);
   }catch(e){
     DM_FCM = null;
     DM_FCM_PROJECT = '';
+    DM_FCM_ERROR = dmFcmErrorCategory(e.message);
     console.error('DM FCM init failed:', e.message);
   }
 }
