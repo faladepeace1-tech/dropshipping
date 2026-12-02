@@ -27,3 +27,10 @@ downloads/
 google-services.json
 firebase-service-account*.json
 *firebase-adminsdk*.json
+# Android signing / Play Store release artifacts
+*.jks
+*.keystore
+keystore.properties
+*.aab
+hs_err_pid*.log
+replay_pid*.log

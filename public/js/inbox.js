@@ -2,6 +2,7 @@ import { setupDmPush, clearDmPush } from './push.js';
 import { createCallController } from './call.js';
 import { setupTheme } from './theme.js';
 import { setupQuickReplies } from './quick-replies.js';
+import { attachmentNode, locationNode, uploadDmAttachment, shareDmLocation } from './dm-attachments.js';
 
 if (window.Capacitor?.isNativePlatform?.()) document.documentElement.classList.add('native-app');
 
@@ -98,6 +99,10 @@ const els = {
   reloadBtn: $('#inbox-reload-btn'),
   themeBtn: $('#inbox-theme-btn'),
   quickReplies: $('#inbox-quick-replies'),
+  attachBtn: $('#inbox-attach-btn'),
+  attachMenu: $('#inbox-attach-menu'),
+  mediaInput: $('#inbox-media-input'),
+  fileInput: $('#inbox-file-input'),
   pushBanner: $('#inbox-push-banner'),
   pushBannerText: $('#inbox-push-banner-text'),
   pushBannerBtn: $('#inbox-push-banner-btn')
@@ -951,7 +956,31 @@ function messageElement(msg) {
   row.dataset.msgId = String(msg.id);
   const bubble = document.createElement('div');
   bubble.className = 'dm-bubble';
-  bubble.textContent = msg.body || '';
+  if (msg.kind === 'image' || msg.kind === 'video' || msg.kind === 'document') {
+    const node = attachmentNode(msg, toast);
+    if (node) {
+      bubble.classList.add('dm-bubble-attachment');
+      bubble.appendChild(node);
+      if (msg.body) {
+        const caption = document.createElement('div');
+        caption.className = 'dm-caption';
+        caption.textContent = msg.body;
+        bubble.appendChild(caption);
+      }
+    } else {
+      bubble.textContent = msg.body || 'Attachment unavailable';
+    }
+  } else if (msg.kind === 'location') {
+    const node = locationNode(msg, toast);
+    if (node) {
+      bubble.classList.add('dm-bubble-location');
+      bubble.appendChild(node);
+    } else {
+      bubble.textContent = msg.body || 'Location unavailable';
+    }
+  } else {
+    bubble.textContent = msg.body || '';
+  }
   row.appendChild(bubble);
 
   const meta = document.createElement('div');
@@ -1320,6 +1349,114 @@ async function sendReply() {
   }
 }
 
+function newClientId() {
+  try {
+    if (crypto.randomUUID) return crypto.randomUUID();
+  } catch {}
+  return Date.now().toString(36) + Math.random().toString(36).slice(2);
+}
+
+function closeAttachMenu() {
+  if (!els.attachMenu) return;
+  els.attachMenu.classList.add('dm-hidden');
+  els.attachBtn?.setAttribute('aria-expanded', 'false');
+}
+
+function toggleAttachMenu() {
+  if (!els.attachMenu) return;
+  const open = els.attachMenu.classList.contains('dm-hidden');
+  els.attachMenu.classList.toggle('dm-hidden', !open);
+  els.attachBtn?.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+function attachmentPreview(kind) {
+  if (kind === 'image') return 'Photo';
+  if (kind === 'video') return 'Video';
+  return 'Document';
+}
+
+async function sendAttachmentFile(file) {
+  const convId = state.activeId;
+  if (!file || !convId || state.sending) return;
+  closeAttachMenu();
+  state.sending = true;
+  els.send.disabled = true;
+  if (els.attachBtn) els.attachBtn.disabled = true;
+  const caption = els.input.value.trim();
+  toast('Uploading ' + (file.name || 'file') + '...');
+  try {
+    const data = await uploadDmAttachment({
+      url: '/api/dm/owner/conversations/' + encodeURIComponent(convId) + '/attachments',
+      file,
+      token: savedToken(),
+      caption,
+      clientId: newClientId()
+    });
+    if (Number(state.activeId) === Number(convId) && data.message) {
+      els.input.value = '';
+      autoGrow();
+      addMessage(data.message, true);
+    }
+    const preview = data.message?.body || attachmentPreview(data.attachment?.kind);
+    upsertConversation({
+      ...(conversationById(convId) || {}),
+      id: convId,
+      last_message_at: new Date().toISOString(),
+      last_message_preview: preview.slice(0, 140),
+      last_sender: 'owner',
+      owner_unread: 0
+    });
+    renderList();
+    toast('Attachment sent');
+  } catch (e) {
+    if (e.status === 401) return showLock('Your inbox session expired - unlock again.');
+    toast(e.message || 'Could not send that attachment.');
+  } finally {
+    state.sending = false;
+    els.send.disabled = false;
+    if (els.attachBtn) els.attachBtn.disabled = false;
+    if (els.mediaInput) els.mediaInput.value = '';
+    if (els.fileInput) els.fileInput.value = '';
+    els.input.focus();
+  }
+}
+
+async function shareCurrentLocation() {
+  const convId = state.activeId;
+  if (!convId || state.sending) return;
+  closeAttachMenu();
+  state.sending = true;
+  els.send.disabled = true;
+  if (els.attachBtn) els.attachBtn.disabled = true;
+  toast('Getting your location...');
+  try {
+    const data = await shareDmLocation({
+      url: '/api/dm/owner/conversations/' + encodeURIComponent(convId) + '/location',
+      token: savedToken(),
+      clientId: newClientId()
+    });
+    if (Number(state.activeId) === Number(convId) && data.message) addMessage(data.message, true);
+    upsertConversation({
+      ...(conversationById(convId) || {}),
+      id: convId,
+      last_message_at: new Date().toISOString(),
+      last_message_preview: (data.message?.body || 'Shared location').slice(0, 140),
+      last_sender: 'owner',
+      owner_unread: 0
+    });
+    renderList();
+    toast('Location shared');
+  } catch (e) {
+    if (e.status === 401) return showLock('Your inbox session expired - unlock again.');
+    toast(e.message || 'Could not share your location.');
+  } finally {
+    state.sending = false;
+    els.send.disabled = false;
+    if (els.attachBtn) els.attachBtn.disabled = false;
+    els.input.focus();
+  }
+}
+
 function autoGrow() {
   if (!els.input) return;
   els.input.style.height = 'auto';
@@ -1605,6 +1742,31 @@ function bind() {
   $('#inbox-offer-form')?.addEventListener('submit', (e) => { e.preventDefault(); sendOffer(); });
   $('#inbox-call-btn')?.addEventListener('click', () => startCall('voice'));
   $('#inbox-video-btn')?.addEventListener('click', () => startCall('video'));
+  els.attachBtn?.addEventListener('click', (event) => {
+    event.stopPropagation();
+    toggleAttachMenu();
+  });
+  els.attachMenu?.querySelectorAll('[data-attach]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const kind = button.dataset.attach;
+      closeAttachMenu();
+      if (kind === 'location') shareCurrentLocation();
+      else if (kind === 'media') els.mediaInput?.click();
+      else els.fileInput?.click();
+    });
+  });
+  els.mediaInput?.addEventListener('change', () => {
+    const file = els.mediaInput.files?.[0];
+    if (file) sendAttachmentFile(file);
+  });
+  els.fileInput?.addEventListener('change', () => {
+    const file = els.fileInput.files?.[0];
+    if (file) sendAttachmentFile(file);
+  });
+  document.addEventListener('click', (event) => {
+    if (!els.attachMenu || els.attachMenu.classList.contains('dm-hidden')) return;
+    if (!event.target.closest('.dm-attach-wrap')) closeAttachMenu();
+  });
   els.deleteBtn?.addEventListener('click', deleteClient);
 
   els.form?.addEventListener('submit', (e) => { e.preventDefault(); sendReply(); });
@@ -1634,7 +1796,10 @@ function bind() {
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeOfferModal();
+    if (e.key === 'Escape') {
+      closeOfferModal();
+      closeAttachMenu();
+    }
   });
 
   window.addEventListener('pagehide', (e) => { if (e.persisted) return; calls.destroy(); disconnectStream(); });

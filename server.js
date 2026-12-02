@@ -364,7 +364,7 @@ app.use('/api/', generalLimiter);
 // browsers and CDNs can never serve stale code after you publish backend edits.
 const ASSET_VER = (()=>{ try{
   const h = crypto.createHash('md5');
-  for(const f of ['public/js/app.js','public/js/admin.js','public/js/checkout.js','public/js/offers.js','public/js/pricing.js','public/js/messages.js','public/js/inbox.js','public/js/call.js','public/js/site-chrome.js','public/js/premium.js','public/js/hero-store.js','public/js/hero-3d.js','public/js/hero-editorial.js','public/js/theme-links.js','public/css/tokens.css','public/css/style.css','public/css/inner.css','public/css/pages.css','public/css/premium.css','public/css/admin.css','public/css/dm.css','public/css/site-header.css','public/index.html','public/admin.html','public/checkout.html','public/offers.html','public/pricing.html','public/messages.html','public/inbox.html','public/themes.html']){
+  for(const f of ['public/js/app.js','public/js/admin.js','public/js/checkout.js','public/js/offers.js','public/js/pricing.js','public/js/messages.js','public/js/inbox.js','public/js/call.js','public/js/dm-attachments.js','public/js/site-chrome.js','public/js/premium.js','public/js/hero-store.js','public/js/hero-3d.js','public/js/hero-editorial.js','public/js/theme-links.js','public/css/tokens.css','public/css/style.css','public/css/inner.css','public/css/pages.css','public/css/premium.css','public/css/admin.css','public/css/dm.css','public/css/site-header.css','public/index.html','public/admin.html','public/checkout.html','public/offers.html','public/pricing.html','public/messages.html','public/inbox.html','public/themes.html']){
     try{ const st = fs.statSync(path.join(__dirname, f)); h.update(f + ':' + st.mtimeMs + ':' + st.size); }catch{}
   }
   return h.digest('hex').slice(0,8);
@@ -443,6 +443,7 @@ function finalizeHtml(html, file){
              .split('/js/messages.js').join('/js/messages.js?v='+ASSET_VER)
              .split('/js/inbox.js').join('/js/inbox.js?v='+ASSET_VER)
              .split('/js/call.js').join('/js/call.js?v='+ASSET_VER)
+             .split('/js/dm-attachments.js').join('/js/dm-attachments.js?v='+ASSET_VER)
              .split('/js/hero-store.js').join('/js/hero-store.js?v='+ASSET_VER)
              .split('/js/theme-links.js').join('/js/theme-links.js?v='+ASSET_VER)
              .split('/js/premium.js').join('/js/premium.js?v='+ASSET_VER)
@@ -1203,7 +1204,12 @@ function uploadErrorHandler(err, req, res, next){
       return res.status(413).json({ error: 'Chunk too large - client must send ~4MB pieces.' });
     if(req.path && req.path.startsWith('/api/admin/themes'))
       return res.status(413).json({ error: 'Theme zip too large - limit is ' + Math.round(MAX_ZIP_BYTES/1024/1024) + 'MB.' });
+    if(req.path && req.path.includes('/attachments'))
+      return res.status(413).json({ error: 'File too large - the maximum attachment size is 30MB.' });
     return res.status(413).json({ error: 'File too large - limit is ' + Math.round(MAX_UPLOAD_BYTES/1024/1024) + 'MB. For big videos the uploader sends 4MB pieces automatically - reload the admin page and retry.' });
+  }
+  if(err.message && /only photos, videos, PDFs/i.test(err.message)){
+    return res.status(400).json({ error: err.message });
   }
   if(err.message && /only image\/video/i.test(err.message)){
     return res.status(400).json({ error: err.message });
@@ -4474,10 +4480,105 @@ async function dmGetConversationForUser(userId){
   }
   return conv;
 }
+const DM_ATTACHMENT_MAX_BYTES = 30 * 1024 * 1024;
+const DM_ATTACHMENT_URL_TTL_MS = 24 * 60 * 60 * 1000;
+const DM_ATTACHMENT_SECRET = crypto.createHash('sha256').update(String(JWT_SECRET) + ':dm-attachments-2026').digest();
+const DM_IMAGE_EXTS = new Set(['.jpg','.jpeg','.png','.webp','.gif','.avif','.heic','.heif','.bmp']);
+const DM_VIDEO_EXTS = new Set(['.mp4','.webm','.mov','.m4v','.ogv','.ogg','.3gp']);
+const DM_DOC_EXTS = new Set(['.pdf','.txt','.csv','.doc','.docx','.xls','.xlsx','.ppt','.pptx','.odt','.ods','.rtf']);
+const DM_DOC_MIMES = {
+  '.pdf':'application/pdf', '.txt':'text/plain; charset=utf-8', '.csv':'text/csv; charset=utf-8',
+  '.doc':'application/msword', '.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls':'application/vnd.ms-excel', '.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.ppt':'application/vnd.ms-powerpoint', '.pptx':'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.odt':'application/vnd.oasis.opendocument.text', '.ods':'application/vnd.oasis.opendocument.spreadsheet',
+  '.rtf':'application/rtf'
+};
+const DM_IMAGE_MIMES = {
+  '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.png':'image/png', '.webp':'image/webp', '.gif':'image/gif',
+  '.avif':'image/avif', '.heic':'image/heic', '.heif':'image/heif', '.bmp':'image/bmp'
+};
+const DM_VIDEO_MIMES = {
+  '.mp4':'video/mp4', '.webm':'video/webm', '.mov':'video/quicktime', '.m4v':'video/x-m4v',
+  '.ogv':'video/ogg', '.ogg':'video/ogg', '.3gp':'video/3gpp'
+};
+function dmAttachmentExt(name){
+  return path.extname(String(name || '')).toLowerCase();
+}
+function dmAttachmentKind(file){
+  const ext = dmAttachmentExt(file && file.originalname);
+  if(DM_IMAGE_EXTS.has(ext)) return 'image';
+  if(DM_VIDEO_EXTS.has(ext)) return 'video';
+  if(DM_DOC_EXTS.has(ext)) return 'document';
+  return '';
+}
+function dmAttachmentMime(file, kind){
+  const ext = dmAttachmentExt(file && file.originalname);
+  const raw = String(file && file.mimetype || '').toLowerCase();
+  if(kind === 'image' && /^image\//.test(raw) && !/svg|html|xml/.test(raw)) return raw;
+  if(kind === 'video' && /^video\//.test(raw)) return raw;
+  if(kind === 'image') return DM_IMAGE_MIMES[ext] || 'image/jpeg';
+  if(kind === 'video') return DM_VIDEO_MIMES[ext] || 'video/mp4';
+  return DM_DOC_MIMES[ext] || 'application/octet-stream';
+}
+function dmAttachmentName(name){
+  const clean = path.basename(String(name || 'attachment'))
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/[\\/:*?"<>|]/g, '_')
+    .trim()
+    .slice(0, 180);
+  return clean || 'attachment';
+}
+function dmAttachmentSignature(token, exp){
+  return crypto.createHmac('sha256', DM_ATTACHMENT_SECRET).update(String(token) + ':' + String(exp)).digest('base64url');
+}
+function dmAttachmentUrl(token){
+  const exp = Date.now() + DM_ATTACHMENT_URL_TTL_MS;
+  return '/api/dm/attachments/' + encodeURIComponent(String(token)) + '?exp=' + exp + '&sig=' + dmAttachmentSignature(token, exp);
+}
+function dmAttachmentAccessValid(token, exp, sig){
+  const expText = String(exp || '');
+  const sigText = String(sig || '');
+  if(!/^\d{13}$/.test(expText) || Number(expText) < Date.now()) return false;
+  const expected = Buffer.from(dmAttachmentSignature(token, expText));
+  const actual = Buffer.from(sigText);
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+}
+function dmAttachmentOut(row){
+  if(!row) return null;
+  return {
+    token: row.token,
+    name: row.filename || row.name || 'attachment',
+    mime: row.mime || 'application/octet-stream',
+    size: Number(row.size) || 0,
+    kind: row.kind || 'document',
+    url: dmAttachmentUrl(row.token)
+  };
+}
+function dmAttachmentMetaOut(meta){
+  if(!meta || typeof meta !== 'object') return meta;
+  if(meta.attachment && meta.attachment.token) meta.attachment = dmAttachmentOut(meta.attachment);
+  return meta;
+}
+function dmAttachmentPreview(kind, name){
+  const label = kind === 'image' ? 'Photo' : kind === 'video' ? 'Video' : 'Document';
+  return label + ' - ' + dmAttachmentName(name);
+}
+const dmAttachmentUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: DM_ATTACHMENT_MAX_BYTES, files: 1, fields: 6, fieldSize: 8192 },
+  fileFilter: (req, file, cb) => {
+    const kind = dmAttachmentKind(file);
+    if(!kind) return cb(new Error('Only photos, videos, PDFs and document files are allowed.'));
+    file.dmKind = kind;
+    cb(null, true);
+  }
+});
 function dmMessageOut(row){
   if(!row) return null;
   let meta = {};
   try{ meta = JSON.parse(row.meta || '{}') || {}; }catch{}
+  dmAttachmentMetaOut(meta);
   return { id: row.id, conversation_id: row.conversation_id, sender: row.sender, kind: row.kind || 'text',
     body: row.body || '', meta, client_id: row.client_id || '', read_at: row.read_at || null, created_at: row.created_at };
 }
@@ -4994,10 +5095,27 @@ async function dmResolveCall(req, id, role){
   }
   return { call };
 }
-app.get('/api/dm/ice', (req, res) => {
+function dmIceServers(){
   const iceServers = [
-    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
-    {
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }
+  ];
+  const turnUrls = String(process.env.TURN_URLS || process.env.TURN_URL || '')
+    .split(',').map((s) => s.trim()).filter(Boolean);
+  if(turnUrls.length){
+    const secret = String(process.env.TURN_SECRET || '').trim();
+    const staticUser = String(process.env.TURN_USERNAME || '').trim();
+    const staticCredential = String(process.env.TURN_CREDENTIAL || '').trim();
+    if(secret){
+      const ttl = Math.max(300, Math.min(86400, parseInt(process.env.TURN_TTL_SECONDS, 10) || 3600));
+      const username = Math.floor(Date.now() / 1000) + ttl + ':nexatech';
+      const credential = crypto.createHmac('sha1', secret).update(username).digest('base64');
+      iceServers.push({ urls: turnUrls, username, credential });
+    }else if(staticUser && staticCredential){
+      iceServers.push({ urls: turnUrls, username: staticUser, credential: staticCredential });
+    }
+  }
+  if(iceServers.length === 1){
+    iceServers.push({
       urls: [
         'turn:openrelay.metered.ca:80',
         'turn:openrelay.metered.ca:443',
@@ -5006,16 +5124,12 @@ app.get('/api/dm/ice', (req, res) => {
       ],
       username: 'openrelayproject',
       credential: 'openrelayproject'
-    }
-  ];
-  const turnUrl = String(process.env.TURN_URL || '').trim();
-  if(turnUrl){
-    const entry = { urls: turnUrl.split(',').map((s) => s.trim()).filter(Boolean) };
-    if(process.env.TURN_USERNAME) entry.username = String(process.env.TURN_USERNAME);
-    if(process.env.TURN_CREDENTIAL) entry.credential = process.env.TURN_CREDENTIAL;
-    iceServers.push(entry);
+    });
   }
-  res.json({ iceServers });
+  return iceServers;
+}
+app.get('/api/dm/ice', (req, res) => {
+  res.json({ iceServers: dmIceServers() });
 });
 function dmCallRoutes(role){
   const auth = role === 'owner' ? requireDmOwner : requireDmUser;
@@ -5504,6 +5618,208 @@ app.post('/api/dm/messages', requireDmUser, dmSameOrigin, dmMsgLimiter, async (r
   }
 });
 
+async function dmSendAttachment(req, res, conv, sender, user){
+  if(!req.file) return res.status(400).json({ error: 'Choose a file to attach.' });
+  const caption = String(req.body?.body || '').trim();
+  if(caption.length > 2000) return res.status(400).json({ error: 'Message is too long (max 2000 characters).' });
+  const clientId = String(req.body?.client_id || '').trim().slice(0, 80);
+  if(clientId){
+    const existing = await db.prepare('SELECT * FROM dm_messages WHERE conversation_id=? AND sender=? AND client_id=? LIMIT 1').get(conv.id, sender, clientId);
+    if(existing) return res.json({ ok:true, message:dmMessageOut(existing), duplicate:true });
+  }
+  const kind = req.file.dmKind || dmAttachmentKind(req.file) || 'document';
+  const name = dmAttachmentName(req.file.originalname);
+  const mime = dmAttachmentMime(req.file, kind);
+  const token = crypto.randomBytes(24).toString('hex');
+  const preview = caption || dmAttachmentPreview(kind, name);
+  let attachmentInfo = null;
+  try{
+    attachmentInfo = await db.prepare('INSERT INTO dm_attachments (token,conversation_id,uploader,filename,mime,size,kind,data) VALUES (?,?,?,?,?,?,?,?)')
+      .run(token, conv.id, sender, name, mime, req.file.size, kind, req.file.buffer);
+    const meta = JSON.stringify({ attachment: { token, name, mime, size: req.file.size, kind } });
+    const info = await db.prepare('INSERT INTO dm_messages (conversation_id,sender,kind,body,meta,client_id) VALUES (?,?,?,?,?,?)')
+      .run(conv.id, sender, kind, caption, meta, clientId);
+    await dmTouchConversation(conv.id, sender, preview, sender === 'owner' ? 'user' : 'owner');
+    const msg = dmMessageOut(await db.prepare('SELECT * FROM dm_messages WHERE id=?').get(info.lastInsertRowid));
+    dmBroadcastUser(conv.id, 'message', { conversation_id:conv.id, message:msg });
+    res.json({ ok:true, message:msg, attachment:msg.meta.attachment });
+    if(sender === 'owner'){
+      dmConversationSummary(conv.id).then(summary => {
+        dmBroadcastOwner('message', { conversation_id:conv.id, message:msg, conversation:summary });
+      }).catch(e => console.error('dm owner summary failed:', e.message));
+      dmPushUser(conv.user_id, { title:'New message from Nexatech', body:preview, url:'/messages', tag:'dm-' + conv.id });
+    }else{
+      dmConversationSummary(conv.id).then(summary => {
+        dmBroadcastOwner('message', { conversation_id:conv.id, message:msg, conversation:summary });
+      }).catch(e => console.error('dm owner summary failed:', e.message));
+      dmOwnerAlert(user, conv, preview);
+      dmPushOwner({ title:'New message from ' + (user.name || 'a client'), body:preview, url:'/inbox', tag:'dm-owner-' + conv.id });
+    }
+  }catch(e){
+    if(attachmentInfo){
+      try{ await db.prepare('DELETE FROM dm_attachments WHERE token=?').run(token); }catch{}
+    }
+    throw e;
+  }
+}
+
+app.post('/api/dm/attachments', requireDmUser, dmSameOrigin, dmMsgLimiter, dmAttachmentUpload.single('file'), async (req, res) => {
+  try{
+    const conv = await dmGetConversationForUser(req.dmUser.id);
+    if(conv.status !== 'open') return res.status(403).json({ error: 'This conversation is closed.' });
+    await dmSendAttachment(req, res, conv, 'user', req.dmUser);
+  }catch(e){
+    console.error('dm attachment send failed:', e.message);
+    if(!res.headersSent) res.status(500).json({ error: 'Could not send that attachment.' });
+  }
+});
+
+app.post('/api/dm/owner/conversations/:id/attachments', requireDmOwner, dmSameOrigin, dmMsgLimiter, dmAttachmentUpload.single('file'), async (req, res) => {
+  try{
+    const conv = await db.prepare('SELECT * FROM dm_conversations WHERE id=?').get(req.params.id);
+    if(!conv) return res.status(404).json({ error: 'Conversation not found.' });
+    if(conv.status !== 'open') return res.status(403).json({ error: 'This conversation is closed.' });
+    const user = await db.prepare('SELECT id,name,email,whatsapp FROM dm_users WHERE id=?').get(conv.user_id);
+    if(!user) return res.status(404).json({ error: 'Client account not found.' });
+    await dmSendAttachment(req, res, conv, 'owner', user);
+  }catch(e){
+    console.error('dm owner attachment send failed:', e.message);
+    if(!res.headersSent) res.status(500).json({ error: 'Could not send that attachment.' });
+  }
+});
+
+async function dmSendLocation(req, res, conv, sender, user){
+  const lat = Number(req.body?.lat);
+  const lng = Number(req.body?.lng);
+  const rawAccuracy = Number(req.body?.accuracy);
+  if(!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180){
+    return res.status(400).json({ error: 'Could not read a valid location.' });
+  }
+  const accuracy = Number.isFinite(rawAccuracy) && rawAccuracy >= 0 ? Math.min(rawAccuracy, 100000) : null;
+  const label = String(req.body?.label || '').trim().slice(0, 120);
+  const clientId = String(req.body?.client_id || '').trim().slice(0, 80);
+  if(clientId){
+    const existing = await db.prepare('SELECT * FROM dm_messages WHERE conversation_id=? AND sender=? AND client_id=? LIMIT 1').get(conv.id, sender, clientId);
+    if(existing) return res.json({ ok:true, message:dmMessageOut(existing), duplicate:true });
+  }
+  const body = label ? 'Shared location: ' + label : 'Shared location';
+  const meta = JSON.stringify({ location: { lat, lng, accuracy, label } });
+  const info = await db.prepare('INSERT INTO dm_messages (conversation_id,sender,kind,body,meta,client_id) VALUES (?,?,?,?,?,?)')
+    .run(conv.id, sender, 'location', body, meta, clientId);
+  await dmTouchConversation(conv.id, sender, body, sender === 'owner' ? 'user' : 'owner');
+  const msg = dmMessageOut(await db.prepare('SELECT * FROM dm_messages WHERE id=?').get(info.lastInsertRowid));
+  dmBroadcastUser(conv.id, 'message', { conversation_id:conv.id, message:msg });
+  res.json({ ok:true, message:msg });
+  if(sender === 'owner'){
+    dmConversationSummary(conv.id).then(summary => {
+      dmBroadcastOwner('message', { conversation_id:conv.id, message:msg, conversation:summary });
+    }).catch(e => console.error('dm owner summary failed:', e.message));
+    dmPushUser(conv.user_id, { title:'New message from Nexatech', body, url:'/messages', tag:'dm-' + conv.id });
+  }else{
+    dmConversationSummary(conv.id).then(summary => {
+      dmBroadcastOwner('message', { conversation_id:conv.id, message:msg, conversation:summary });
+    }).catch(e => console.error('dm owner summary failed:', e.message));
+    dmOwnerAlert(user, conv, body);
+    dmPushOwner({ title:'New message from ' + (user.name || 'a client'), body, url:'/inbox', tag:'dm-owner-' + conv.id });
+  }
+}
+
+app.post('/api/dm/location', requireDmUser, dmSameOrigin, dmMsgLimiter, async (req, res) => {
+  try{
+    const conv = await dmGetConversationForUser(req.dmUser.id);
+    if(conv.status !== 'open') return res.status(403).json({ error: 'This conversation is closed.' });
+    await dmSendLocation(req, res, conv, 'user', req.dmUser);
+  }catch(e){
+    console.error('dm location send failed:', e.message);
+    if(!res.headersSent) res.status(500).json({ error: 'Could not share your location.' });
+  }
+});
+
+app.post('/api/dm/owner/conversations/:id/location', requireDmOwner, dmSameOrigin, dmMsgLimiter, async (req, res) => {
+  try{
+    const conv = await db.prepare('SELECT * FROM dm_conversations WHERE id=?').get(req.params.id);
+    if(!conv) return res.status(404).json({ error: 'Conversation not found.' });
+    if(conv.status !== 'open') return res.status(403).json({ error: 'This conversation is closed.' });
+    const user = await db.prepare('SELECT id,name,email,whatsapp FROM dm_users WHERE id=?').get(conv.user_id);
+    if(!user) return res.status(404).json({ error: 'Client account not found.' });
+    await dmSendLocation(req, res, conv, 'owner', user);
+  }catch(e){
+    console.error('dm owner location send failed:', e.message);
+    if(!res.headersSent) res.status(500).json({ error: 'Could not share that location.' });
+  }
+});
+
+app.get('/api/dm/attachments/:token', async (req, res) => {
+  try{
+    const row = await db.prepare('SELECT * FROM dm_attachments WHERE token=?').get(String(req.params.token || ''));
+    if(!row) return res.status(404).json({ error: 'Attachment not found.' });
+    const signed = dmAttachmentAccessValid(row.token, req.query.exp, req.query.sig);
+    if(!signed){
+      let allowed = false;
+      const ownerToken = dmTokenFrom(req, 'dm_owner_token');
+      if(ownerToken){
+        try{
+          const payload = await verifyDmToken(ownerToken, dmOwnerSecret, DM_OWNER_SECRET);
+          allowed = !!(payload && payload.kind === 'dm_owner');
+        }catch{}
+      }
+      if(!allowed){
+        const userToken = dmTokenFrom(req, 'dm_token');
+        if(userToken){
+          try{
+            const payload = await verifyDmToken(userToken, dmUserSecret, DM_SECRET);
+            if(payload && payload.kind === 'dm_user' && payload.id){
+              const conv = await db.prepare('SELECT id FROM dm_conversations WHERE user_id=? ORDER BY id ASC LIMIT 1').get(payload.id);
+              allowed = !!(conv && Number(conv.id) === Number(row.conversation_id));
+            }
+          }catch{}
+        }
+      }
+      if(!allowed) return res.status(401).json({ error: 'Please sign in to view this attachment.' });
+    }
+    const data = Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data || '');
+    const size = data.length || Number(row.size) || 0;
+    let start = 0;
+    let end = size ? size - 1 : 0;
+    let status = 200;
+    const range = String(req.headers.range || '');
+    if(range){
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+      if(!match) return res.status(416).set('Content-Range', 'bytes */' + size).end();
+      if(match[1] === '' && match[2] === '') return res.status(416).set('Content-Range', 'bytes */' + size).end();
+      if(match[1] === ''){
+        const suffix = parseInt(match[2], 10);
+        if(!suffix) return res.status(416).set('Content-Range', 'bytes */' + size).end();
+        start = Math.max(0, size - suffix);
+      }else{
+        start = parseInt(match[1], 10);
+        if(match[2] !== '') end = parseInt(match[2], 10);
+      }
+      if(!Number.isFinite(start) || !Number.isFinite(end) || start >= size || end < start){
+        return res.status(416).set('Content-Range', 'bytes */' + size).end();
+      }
+      end = Math.min(end, size - 1);
+      status = 206;
+      res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + size);
+    }
+    const safeName = String(row.filename || 'attachment').replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
+    const encodedName = encodeURIComponent(String(row.filename || 'attachment'));
+    const disposition = row.kind === 'image' || row.kind === 'video' ? 'inline' : 'attachment';
+    res.setHeader('Content-Type', row.mime || 'application/octet-stream');
+    res.setHeader('Content-Length', String(size ? end - start + 1 : 0));
+    res.setHeader('Content-Disposition', disposition + '; filename="' + safeName + '"; filename*=UTF-8\'\'' + encodedName);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.status(status);
+    if(req.method === 'HEAD' || !size) return res.end();
+    res.end(data.subarray(start, end + 1));
+  }catch(e){
+    console.error('dm attachment read failed:', e.message);
+    if(!res.headersSent) res.status(500).json({ error: 'Could not load this attachment.' });
+  }
+});
+
 app.post('/api/dm/messages/read', requireDmUser, dmSameOrigin, async (req, res) => {
   try{
     const conv = await dmGetConversationForUser(req.dmUser.id);
@@ -5628,6 +5944,7 @@ app.delete('/api/dm/owner/conversations/:id', requireDmOwner, dmSameOrigin, asyn
     const conv = await db.prepare('SELECT * FROM dm_conversations WHERE id=?').get(req.params.id);
     if(!conv) return res.status(404).json({ error: 'Conversation not found.' });
     await db.prepare('DELETE FROM dm_messages WHERE conversation_id=?').run(conv.id);
+    await db.prepare('DELETE FROM dm_attachments WHERE conversation_id=?').run(conv.id);
     await db.prepare('DELETE FROM dm_offers WHERE conversation_id=?').run(conv.id);
     await db.prepare('DELETE FROM dm_conversations WHERE id=?').run(conv.id);
     const other = await db.prepare('SELECT id FROM dm_conversations WHERE user_id=? LIMIT 1').get(conv.user_id);

@@ -116,6 +116,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     }
     els.controls.appendChild(controlButton(c.muted ? 'Unmute' : 'Mute', 'mute', toggleMute));
     if (c.mode === 'video') {
+      els.controls.appendChild(controlButton(c.screenSharing ? 'Stop share' : 'Share screen', 'share', toggleScreenShare));
       els.controls.appendChild(controlButton(c.cameraOff ? 'Camera on' : 'Camera off', 'camera', toggleCamera));
       els.controls.appendChild(controlButton('Flip', 'flip', flipCamera));
     }
@@ -214,6 +215,10 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
   function toggleCamera() {
     const c = call;
     if (!c || !c.localStream) return;
+    if (c.screenSharing) {
+      toast('Stop screen sharing before changing the camera.');
+      return;
+    }
     c.cameraOff = !c.cameraOff;
     c.localStream.getVideoTracks().forEach((t) => { t.enabled = !c.cameraOff; });
     if (els && els.self) els.self.classList.toggle('dm-call-camera-off', c.cameraOff);
@@ -223,6 +228,10 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
   async function flipCamera() {
     const c = call;
     if (!c || c.mode !== 'video' || !c.localStream || c.flipping) return;
+    if (c.screenSharing) {
+      toast('Stop screen sharing before switching the camera.');
+      return;
+    }
     c.flipping = true;
     const next = c.facing === 'environment' ? 'user' : 'environment';
     const oldFacing = c.facing || 'user';
@@ -289,6 +298,88 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     }
   }
 
+  async function stopScreenShare(notify = true) {
+    const c = call;
+    if (!c || !c.screenSharing) return;
+    c.screenSharing = false;
+    const screen = c.screenStream;
+    c.screenStream = null;
+    if (screen) screen.getTracks().forEach((track) => { try { track.stop(); } catch {} });
+    const camera = c.localStream?.getVideoTracks?.()[0];
+    if (c.pc && camera) {
+      const sender = c.pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+      if (sender) {
+        try { await sender.replaceTrack(camera); } catch {}
+      }
+    }
+    if (els && els.localVideo && c.localStream) {
+      els.localVideo.srcObject = c.localStream;
+      els.localVideo.play().catch(() => {});
+    }
+    if (els && els.self) els.self.classList.remove('dm-call-sharing');
+    if (call === c) {
+      setStatus('In call');
+      renderControls();
+    }
+    if (notify) toast('Screen sharing stopped');
+  }
+
+  async function toggleScreenShare() {
+    const c = call;
+    if (!c || c.mode !== 'video' || c.status !== 'accepted' || !c.pc) return;
+    if (c.screenSharing) {
+      await stopScreenShare();
+      return;
+    }
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      toast('Screen sharing is not supported on this device. Use a desktop browser.');
+      return;
+    }
+    let screen;
+    try {
+      screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
+    } catch (e) {
+      if (e && e.name !== 'NotAllowedError' && e.name !== 'AbortError') toast('Could not start screen sharing.');
+      return;
+    }
+    const track = screen.getVideoTracks()[0];
+    if (!track) {
+      screen.getTracks().forEach((item) => { try { item.stop(); } catch {} });
+      toast('Could not start screen sharing.');
+      return;
+    }
+    let replaced = false;
+    const sender = c.pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+    if (sender) {
+      try {
+        await sender.replaceTrack(track);
+        replaced = true;
+      } catch {}
+    }
+    if (!replaced) {
+      try {
+        c.pc.addTrack(track, screen);
+        replaced = true;
+      } catch {}
+    }
+    if (!replaced) {
+      screen.getTracks().forEach((item) => { try { item.stop(); } catch {} });
+      toast('Could not start screen sharing.');
+      return;
+    }
+    c.screenStream = screen;
+    c.screenSharing = true;
+    track.onended = () => { stopScreenShare(); };
+    if (els && els.localVideo) {
+      els.localVideo.srcObject = screen;
+      els.localVideo.play().catch(() => {});
+    }
+    if (els && els.self) els.self.classList.add('dm-call-sharing');
+    setStatus('Sharing screen');
+    renderControls();
+    toast('Screen sharing started');
+  }
+
   async function getUserMedia(mode) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error('Calling is not supported in this browser.');
@@ -313,13 +404,15 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     } catch {}
     return 'Allow microphone' + (mode === 'video' ? ' and camera' : '') + ' access to use calls.';
   }
-  async function loadIce() {
-    if (iceLoaded) return;
+  async function loadIce(force) {
+    if (iceLoaded && !force) return;
     iceLoaded = true;
     try {
       const data = await api('/api/dm/ice');
       if (Array.isArray(data.iceServers) && data.iceServers.length) iceServers = data.iceServers;
-    } catch {}
+    } catch {
+      if (force) iceLoaded = false;
+    }
   }
 
   async function sendSignal(c, type, data) {
@@ -516,6 +609,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     clearInterval(c.durationTimer);
     clearInterval(c.pollTimer);
     try { if (c.pc) c.pc.close(); } catch {}
+    (c.screenStream ? c.screenStream.getTracks() : []).forEach((track) => { try { track.stop(); } catch {} });
     (c.localStream ? c.localStream.getTracks() : []).forEach((track) => { try { track.stop(); } catch {} });
     (c.remoteStream ? c.remoteStream.getTracks() : []).forEach((track) => { try { track.stop(); } catch {} });
     closeOverlay();
@@ -560,7 +654,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       toast(await mediaPermissionMessage(want));
       return;
     }
-    await loadIce();
+    await loadIce(true);
     if (call) {
       stream.getTracks().forEach((track) => track.stop());
       toast('You already have a call in progress.');
@@ -601,7 +695,9 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       muted: false,
       cameraOff: false,
       facing: 'user',
-      iceRestarted: false
+      iceRestarted: false,
+      screenSharing: false,
+      screenStream: null
     };
     buildOverlay(call);
     attachLocalVideo(call);
@@ -636,7 +732,9 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       muted: false,
       cameraOff: false,
       facing: 'user',
-      iceRestarted: false
+      iceRestarted: false,
+      screenSharing: false,
+      screenStream: null
     };
     buildOverlay(call);
     attachLocalVideo(call);
@@ -672,7 +770,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     setStatus('Connecting…');
     attachLocalVideo(c);
     try {
-      await loadIce();
+      await loadIce(true);
       await api(basePath + c.id + '/answer', { method: 'POST', body: '{}' });
       if (call !== c) return;
       c.status = 'accepted';

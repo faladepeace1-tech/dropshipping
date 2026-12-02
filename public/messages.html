@@ -106,7 +106,7 @@
       <button type="button" class="dm-icon-btn" id="dm-reload-btn" title="Reload chat">Reload</button>
       <button type="button" class="dm-icon-btn" id="dm-call-btn" title="Start a voice call">Call</button>
       <button type="button" class="dm-icon-btn" id="dm-video-btn" title="Start a video call">Video</button>
-      <a class="dm-icon-btn" href="/" title="Back to website">Site</a>
+      <button type="button" class="dm-icon-btn dm-visit-btn" id="dm-visit-site" title="Open the Messages website in your browser">Visit website</button>
       <button type="button" class="dm-icon-btn" id="dm-logout">Log out</button>
     </div>
   </header>
@@ -149,12 +149,24 @@
       <button type="button" role="option" tabindex="-1">I want a custom offer</button>
     </div>
     <form id="dm-form">
+      <div class="dm-attach-wrap">
+        <button type="button" class="dm-attach-btn" id="dm-attach-btn" aria-label="Add a photo, video, document or location" aria-haspopup="menu" aria-expanded="false" title="Add attachment">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <div class="dm-attach-menu dm-hidden" id="dm-attach-menu" role="menu" aria-label="Attachment options">
+          <button type="button" role="menuitem" data-attach="media">Photo or video</button>
+          <button type="button" role="menuitem" data-attach="document">Document</button>
+          <button type="button" role="menuitem" data-attach="location">Share location</button>
+        </div>
+      </div>
       <textarea id="dm-input" name="message" rows="1" maxlength="2000" placeholder="Type a message..." aria-label="Message" autocomplete="on" autocorrect="on" autocapitalize="sentences" spellcheck="true" inputmode="text" enterkeyhint="send"></textarea>
       <button type="submit" class="dm-send" id="dm-send" aria-label="Send message" title="Send">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
       </button>
     </form>
-    <div class="dm-composer-hint">Enter to send · Shift + Enter for a new line · ↑↓ to pick a suggestion</div>
+    <input type="file" id="dm-media-input" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,video/mp4,video/webm,video/quicktime,video/x-m4v" hidden>
+    <input type="file" id="dm-file-input" accept=".pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.rtf" hidden>
+    <div class="dm-composer-hint">Enter to send | Shift + Enter for a new line | / for quick replies</div>
   </div>
 
   <nav class="dm-tabbar" id="dm-tabbar" aria-label="Messages sections">

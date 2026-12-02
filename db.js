@@ -461,6 +461,19 @@ export async function initDb() {
         created_at TIMESTAMP DEFAULT NOW()
       );
       CREATE INDEX IF NOT EXISTS idx_dm_messages_conv ON dm_messages(conversation_id, id);
+      CREATE TABLE IF NOT EXISTS dm_attachments (
+        id SERIAL PRIMARY KEY,
+        token TEXT NOT NULL UNIQUE,
+        conversation_id INTEGER NOT NULL,
+        uploader TEXT NOT NULL,
+        filename TEXT DEFAULT '',
+        mime TEXT DEFAULT 'application/octet-stream',
+        size INTEGER DEFAULT 0,
+        kind TEXT DEFAULT 'document',
+        data BYTEA NOT NULL,
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_dm_attachments_conv ON dm_attachments(conversation_id);
       CREATE TABLE IF NOT EXISTS dm_offers (
         id SERIAL PRIMARY KEY,
         conversation_id INTEGER NOT NULL,
@@ -802,6 +815,19 @@ export async function initDb() {
       created_at TEXT DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_dm_messages_conv ON dm_messages(conversation_id, id);
+    CREATE TABLE IF NOT EXISTS dm_attachments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      token TEXT NOT NULL UNIQUE,
+      conversation_id INTEGER NOT NULL,
+      uploader TEXT NOT NULL,
+      filename TEXT DEFAULT '',
+      mime TEXT DEFAULT 'application/octet-stream',
+      size INTEGER DEFAULT 0,
+      kind TEXT DEFAULT 'document',
+      data BLOB NOT NULL,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_dm_attachments_conv ON dm_attachments(conversation_id);
     CREATE TABLE IF NOT EXISTS dm_offers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       conversation_id INTEGER NOT NULL,
