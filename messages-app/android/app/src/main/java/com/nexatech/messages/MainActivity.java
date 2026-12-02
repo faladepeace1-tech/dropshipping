@@ -62,7 +62,8 @@ public class MainActivity extends BridgeActivity {
         String path = uri.getPath();
         if (!"https".equalsIgnoreCase(scheme) || host == null) return false;
         if ("dropshipping-qef3.onrender.com".equalsIgnoreCase(host)) {
-            return "/messages".equals(path) || (path != null && path.startsWith("/api/dm/attachments/"));
+            return path == null || path.isEmpty() || "/".equals(path) || "/messages".equals(path)
+                || path.startsWith("/api/dm/attachments/");
         }
         if ("www.google.com".equalsIgnoreCase(host) || "maps.google.com".equalsIgnoreCase(host)) {
             return path != null && path.startsWith("/maps");

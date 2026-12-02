@@ -61,6 +61,20 @@ body.dm-page [hidden]{ display:none !important; }
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
   -webkit-mask-composite:xor; mask-composite:exclude; pointer-events:none;
 }
+body.dm-page:not(.dm-dark) .dm-auth-card,
+body.dm-page:not(.dm-dark) .dm-auth-card .dm-auth-title,
+body.dm-page:not(.dm-dark) .dm-auth-card .dm-field input,
+body.dm-page:not(.dm-dark) .dm-auth-card .dm-field textarea,
+body.dm-page:not(.dm-dark) .dm-auth-card .dm-field select{ color:#0F183D; }
+body.dm-page:not(.dm-dark) .dm-auth-card .dm-auth-sub,
+body.dm-page:not(.dm-dark) .dm-auth-card .dm-auth-foot,
+body.dm-page:not(.dm-dark) .dm-auth-card .dm-auth-divider,
+body.dm-page:not(.dm-dark) .dm-auth-card .dm-secure-note{ color:#5A6685; }
+body.dm-page.dm-dark .dm-auth-shell,
+body.dm-page.dm-dark .dm-auth-card{ background:#111A2C; border-color:var(--dm-line); color:var(--dm-text); }
+body.dm-page.dm-dark .dm-auth-card .dm-field input,
+body.dm-page.dm-dark .dm-auth-card .dm-field textarea,
+body.dm-page.dm-dark .dm-auth-card .dm-field select{ background:#0F1726; border-color:var(--dm-line); color:var(--dm-text); }
 .dm-brand{ display:flex; align-items:center; gap:12px; margin-bottom:20px; }
 .dm-logo{
   width:46px; height:46px; border-radius:14px; object-fit:cover;

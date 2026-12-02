@@ -25,6 +25,16 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PORT = process.env.PORT || 3000;
 const SITE_URL = (process.env.SITE_URL || 'https://dropshippingstore.dpdns.org').replace(/\/+$/, '');
+const VISIT_HOME_URL = (() => {
+  const raw = String(process.env.VISIT_HOME_URL || 'https://dropshipping-qef3.onrender.com/').trim();
+  try {
+    const url = new URL(raw);
+    if (!/^https?:$/.test(url.protocol)) return '';
+    return url.href;
+  } catch {
+    return '';
+  }
+})();
 const GA4_ID = String(process.env.GA4_ID || '').trim();
 const CLARITY_ID = String(process.env.CLARITY_ID || '').trim();
 const GSC_VERIFICATION = String(process.env.GSC_VERIFICATION || '').trim();
@@ -505,7 +515,23 @@ function applySocialSchema(html, tiktokUrl){
 app.use((req, res, next)=>{ if(req.query && req.query.v) res.set('Cache-Control','public, max-age=31536000, immutable'); next(); });
 // Versioned HTML shell: always revalidate (fast 304 via ETag), never stale after deploys.
 const noCacheHtml = (fn) => (req, res, next) => { res.set('Cache-Control','no-cache'); return fn(req, res, next); };
+function visitHomeRedirect(req){
+  if (!VISIT_HOME_URL) return '';
+  try {
+    const target = new URL(VISIT_HOME_URL);
+    const requestHost = String(req.headers.host || '').split(':')[0].toLowerCase();
+    if (target.hostname.toLowerCase() === requestHost) return '';
+    return target.href;
+  } catch {
+    return '';
+  }
+}
 app.get(['/', '/index.html'], noCacheHtml(async (req, res)=>{
+  const redirectTarget = visitHomeRedirect(req);
+  if (redirectTarget) {
+    res.set('Cache-Control', 'no-store');
+    return res.redirect(302, redirectTarget);
+  }
   let html = versionedHtml('index.html');
   try{
     const tiktok = await db.prepare("SELECT value FROM content WHERE key='social_tiktok_url'").get();

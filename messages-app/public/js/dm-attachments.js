@@ -1,5 +1,5 @@
 export const DM_ATTACHMENT_MAX_BYTES = 30 * 1024 * 1024;
-export const DM_MESSAGES_PUBLIC_URL = 'https://dropshipping-qef3.onrender.com/messages';
+export const DM_MESSAGES_PUBLIC_URL = 'https://dropshipping-qef3.onrender.com/';
 
 export function formatBytes(bytes) {
   const n = Number(bytes) || 0;
