@@ -1,6 +1,6 @@
 {
   "name": "nexatech-dropshipping-store",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Nexatech Dropshipping Store - Full-stack done-for-you store builder with layered motion hero and advanced portfolio",
   "type": "module",
   "main": "server.js",
