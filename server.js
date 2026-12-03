@@ -5001,6 +5001,10 @@ function dmCallOut(call){
     from: call.from,
     from_name: call.fromName || (call.from === 'owner' ? 'Nexatech' : 'Client'),
     status: call.status,
+    share: !!call.shareFrom,
+    share_from: call.shareFrom || null,
+    screen_active: !!call.screenActive,
+    screen_from: call.screenFrom || null,
     created_at: new Date(call.createdAt).toISOString(),
     answered_at: call.answeredAt ? new Date(call.answeredAt).toISOString() : null,
     ended_at: call.endedAt ? new Date(call.endedAt).toISOString() : null
@@ -5058,19 +5062,23 @@ function dmCallFinish(call, status, event){
   }, status).catch(()=>{}); });
   call.cleanupTimer = setTimeout(()=>{ dmCalls.delete(call.id); dmCallRecorded.delete(call.id); }, 10 * 60 * 1000);
 }
-function dmCreateCall(conv, from, mode, fromName){
+function dmCreateCall(conv, from, mode, fromName, share){
   for(const existing of dmCalls.values()){
     if(Number(existing.conversationId) === Number(conv.id) && ['ringing','accepted'].includes(existing.status)){
       dmCallFinish(existing, 'ended', 'call_ended');
     }
   }
+  const callMode = mode === 'voice' ? 'voice' : 'video';
   const call = {
     id: crypto.randomBytes(12).toString('hex'),
     conversationId: Number(conv.id),
-    mode: mode === 'voice' ? 'voice' : 'video',
+    mode: callMode,
     from,
     fromName,
     status: 'ringing',
+    shareFrom: share && callMode === 'video' ? from : null,
+    screenActive: false,
+    screenFrom: null,
     createdAt: Date.now(),
     answeredAt: null,
     endedAt: null,
@@ -5104,8 +5112,23 @@ function dmCallHangup(call){
   return { ok: true };
 }
 function dmCallSignal(call, from, type, data){
-  if(!['offer','answer','ice','screen'].includes(type)) return { error: 'Invalid call signal.', status: 400 };
+  if(!['offer','answer','ice','screen','camera'].includes(type)) return { error: 'Invalid call signal.', status: 400 };
   if(call.status !== 'accepted') return { error: 'This call is not connected yet.', status: 409 };
+  if(type === 'screen'){
+    const active = !!(data && data.active);
+    if(active && call.screenActive && call.screenFrom && call.screenFrom !== from){
+      return { error: 'The other person is already sharing their screen.', status: 409 };
+    }
+    if(active){
+      call.screenActive = true;
+      call.screenFrom = from;
+    } else if(call.screenFrom === from){
+      call.screenActive = false;
+      call.screenFrom = null;
+    } else if(call.screenActive && call.screenFrom){
+      return { ok: true, ignored: true };
+    }
+  }
   const packet = { seq: ++call.seq, from, type, data, at: Date.now() };
   call.signals.push(packet);
   if(call.signals.length > 200) call.signals.splice(0, call.signals.length - 200);
@@ -6198,7 +6221,8 @@ app.post('/api/dm/call', requireDmUser, dmSameOrigin, async (req, res) => {
     const conv = await dmGetConversationForUser(req.dmUser.id);
     if(conv.status !== 'open') return res.status(403).json({ error: 'This conversation is closed.' });
     const mode = String(req.body && req.body.mode || 'video');
-    const call = dmCreateCall(conv, 'user', mode, req.dmUser.name || 'Client');
+    const share = !!parseBool(req.body && req.body.share);
+    const call = dmCreateCall(conv, 'user', mode, req.dmUser.name || 'Client', share);
     dmCallBroadcast(call, 'call_ring');
     try{
       dmPushOwner({
@@ -6220,7 +6244,8 @@ app.post('/api/dm/owner/conversations/:id/call', requireDmOwner, dmSameOrigin, a
     if(!conv) return res.status(404).json({ error: 'Conversation not found.' });
     if(conv.status !== 'open') return res.status(403).json({ error: 'This conversation is closed.' });
     const mode = String(req.body && req.body.mode || 'video');
-    const call = dmCreateCall(conv, 'owner', mode, 'Nexatech');
+    const share = !!parseBool(req.body && req.body.share);
+    const call = dmCreateCall(conv, 'owner', mode, 'Nexatech', share);
     dmCallBroadcast(call, 'call_ring');
     try{
       dmPushUser(conv.user_id, {

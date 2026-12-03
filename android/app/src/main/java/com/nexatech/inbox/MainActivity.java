@@ -3,35 +3,113 @@ package com.nexatech.inbox;
 import android.Manifest;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.BridgeActivity;
 
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class MainActivity extends BridgeActivity {
     private static final int LAUNCH_PERMISSIONS_REQUEST = 7302;
+    private static final int SCREEN_CAPTURE_REQUEST = 7303;
+    private static final long EXIT_CONFIRM_MS = 2000L;
+
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final AtomicReference<String> pendingScreenFrame = new AtomicReference<>();
+    private final Object screenFrameLock = new Object();
+    private final AtomicBoolean screenShareRequestInFlight = new AtomicBoolean(false);
+
+    private WebView webView;
+    private ScreenShareService.Listener screenShareListener;
+    private boolean screenFrameDispatchScheduled;
+    private volatile boolean screenShareConsentCancelled;
+    private boolean exitArmed;
+    private long exitArmedAt;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView != null) {
             webView.addJavascriptInterface(new NexatechHost(), "NexatechHost");
+            screenShareListener = new ScreenShareService.Listener() {
+                @Override
+                public void onFrame(String base64, int width, int height) {
+                    queueScreenFrame(base64, width, height);
+                }
+
+                @Override
+                public void onStopped() {
+                    evaluateJs("window.NexatechScreenShareStopped&&window.NexatechScreenShareStopped();");
+                }
+
+                @Override
+                public void onError(String message) {
+                    notifyScreenShareError(message);
+                }
+            };
+            ScreenShareService.setListener(screenShareListener);
         }
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                handleBackRequested();
+            }
+        });
         maybeShowPermissionPrompt();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (webView != null) {
+            try {
+                webView.onResume();
+                webView.resumeTimers();
+            } catch (Exception ignored) {}
+        }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (ScreenShareService.isRunning() && webView != null) {
+            try {
+                webView.onResume();
+                webView.resumeTimers();
+            } catch (Exception ignored) {}
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        ScreenShareService.setListener(null);
+        try {
+            stopService(new Intent(this, ScreenShareService.class));
+        } catch (Exception ignored) {}
+        super.onDestroy();
     }
 
     public class NexatechHost {
@@ -52,6 +130,168 @@ public class MainActivity extends BridgeActivity {
                 }
             });
         }
+
+        @JavascriptInterface
+        public boolean startScreenShare() {
+            if (ScreenShareService.isRunning()) return true;
+            if (!screenShareRequestInFlight.compareAndSet(false, true)) return true;
+            screenShareConsentCancelled = false;
+            runOnUiThread(() -> {
+                if (!isTrustedAppPage()) {
+                    screenShareRequestInFlight.set(false);
+                    notifyScreenShareError("Open the inbox to share your screen.");
+                    return;
+                }
+                if (isFinishing() || isDestroyed()) {
+                    screenShareRequestInFlight.set(false);
+                    notifyScreenShareError("Screen sharing is unavailable right now.");
+                    return;
+                }
+                try {
+                    MediaProjectionManager manager =
+                        (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+                    if (manager == null) throw new IllegalStateException("MediaProjection unavailable");
+                    startActivityForResult(manager.createScreenCaptureIntent(), SCREEN_CAPTURE_REQUEST);
+                } catch (Exception e) {
+                    screenShareRequestInFlight.set(false);
+                    notifyScreenShareError("Could not open screen sharing permission.");
+                }
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public void stopScreenShare() {
+            screenShareConsentCancelled = true;
+            screenShareRequestInFlight.set(false);
+            runOnUiThread(() -> {
+                try {
+                    stopService(new Intent(MainActivity.this, ScreenShareService.class));
+                } catch (Exception ignored) {}
+            });
+        }
+    }
+
+    private void handleBackRequested() {
+        if (webView == null) {
+            handleRootBack();
+            return;
+        }
+        try {
+            webView.evaluateJavascript(
+                "(function(){try{return !!(window.NexatechHandleBack&&window.NexatechHandleBack());}catch(e){return false;}})()",
+                value -> {
+                    boolean handled = "true".equals(value) || "\"true\"".equals(value);
+                    if (handled) {
+                        resetExitConfirm();
+                    } else {
+                        handleRootBack();
+                    }
+                }
+            );
+        } catch (Exception e) {
+            handleRootBack();
+        }
+    }
+
+    private void handleRootBack() {
+        long now = SystemClock.elapsedRealtime();
+        if (exitArmed && now - exitArmedAt <= EXIT_CONFIRM_MS) {
+            exitArmed = false;
+            finishAndRemoveTask();
+            return;
+        }
+        exitArmed = true;
+        exitArmedAt = now;
+        Toast.makeText(this, "Press back again to exit", Toast.LENGTH_SHORT).show();
+        mainHandler.postDelayed(() -> {
+            if (exitArmed && SystemClock.elapsedRealtime() - exitArmedAt > EXIT_CONFIRM_MS) {
+                exitArmed = false;
+            }
+        }, EXIT_CONFIRM_MS + 100);
+    }
+
+    private void resetExitConfirm() {
+        exitArmed = false;
+        exitArmedAt = 0L;
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == SCREEN_CAPTURE_REQUEST) {
+            boolean cancelled = screenShareConsentCancelled;
+            screenShareConsentCancelled = false;
+            screenShareRequestInFlight.set(false);
+            if (cancelled) return;
+            if (resultCode != RESULT_OK || data == null) {
+                notifyScreenShareError("Screen sharing was cancelled.");
+                return;
+            }
+            Intent serviceIntent = new Intent(this, ScreenShareService.class)
+                .setAction(ScreenShareService.ACTION_START)
+                .putExtra(ScreenShareService.EXTRA_RESULT_CODE, resultCode)
+                .putExtra(ScreenShareService.EXTRA_RESULT_DATA, data);
+            try {
+                ContextCompat.startForegroundService(this, serviceIntent);
+            } catch (Exception e) {
+                notifyScreenShareError("Could not start screen sharing.");
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    private boolean isTrustedAppPage() {
+        if (webView == null) return false;
+        String current = webView.getUrl();
+        if (current == null) return false;
+        Uri uri = Uri.parse(current);
+        String host = uri.getHost();
+        String path = uri.getPath();
+        if (host == null || path == null || !path.startsWith("/inbox")) return false;
+        return "dropshipping-qef3.onrender.com".equalsIgnoreCase(host)
+            || "dropshippingstore.dpdns.org".equalsIgnoreCase(host);
+    }
+
+    private void queueScreenFrame(String base64, int width, int height) {
+        if (base64 == null || webView == null) return;
+        String js = "window.NexatechScreenShareFrame&&window.NexatechScreenShareFrame('data:image/jpeg;base64,"
+            + base64 + "'," + width + "," + height + ");";
+        pendingScreenFrame.set(js);
+        boolean schedule;
+        synchronized (screenFrameLock) {
+            schedule = !screenFrameDispatchScheduled;
+            if (schedule) screenFrameDispatchScheduled = true;
+        }
+        if (schedule) mainHandler.post(this::dispatchScreenFrame);
+    }
+
+    private void dispatchScreenFrame() {
+        String js = pendingScreenFrame.getAndSet(null);
+        if (js != null) evaluateJsNow(js);
+        boolean more;
+        synchronized (screenFrameLock) {
+            more = pendingScreenFrame.get() != null;
+            if (!more) screenFrameDispatchScheduled = false;
+        }
+        if (more) mainHandler.post(this::dispatchScreenFrame);
+    }
+
+    private void notifyScreenShareError(String message) {
+        evaluateJs("window.NexatechScreenShareError&&window.NexatechScreenShareError("
+            + JSONObject.quote(message) + ");");
+    }
+
+    private void evaluateJs(String js) {
+        if (webView == null) return;
+        mainHandler.post(() -> evaluateJsNow(js));
+    }
+
+    private void evaluateJsNow(String js) {
+        if (webView == null) return;
+        try {
+            webView.evaluateJavascript(js, null);
+        } catch (Exception ignored) {}
     }
 
     private boolean isAllowedExternal(String url) {
@@ -61,7 +301,8 @@ public class MainActivity extends BridgeActivity {
         String host = uri.getHost();
         String path = uri.getPath();
         if (!"https".equalsIgnoreCase(scheme) || host == null) return false;
-        if ("dropshipping-qef3.onrender.com".equalsIgnoreCase(host)) {
+        if ("dropshipping-qef3.onrender.com".equalsIgnoreCase(host)
+            || "dropshippingstore.dpdns.org".equalsIgnoreCase(host)) {
             return "/inbox".equals(path) || (path != null && path.startsWith("/api/dm/attachments/"));
         }
         if ("www.google.com".equalsIgnoreCase(host) || "maps.google.com".equalsIgnoreCase(host)) {

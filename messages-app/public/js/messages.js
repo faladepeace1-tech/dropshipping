@@ -169,8 +169,28 @@ const calls = createCallController({
   api,
   toast,
   basePath: '/api/dm/calls/',
-  startPath: (mode) => ({ path: '/api/dm/call', body: { mode } })
+  startPath: (mode, options = {}) => ({ path: '/api/dm/call', body: { mode, ...(options.share ? { share: true } : {}) } })
 });
+
+window.NexatechHandleBack = () => {
+  if (calls.isActive()) {
+    toast('Use End call to leave');
+    return true;
+  }
+  if (payOverlay) {
+    closePayment();
+    return true;
+  }
+  if (els.attachMenu && !els.attachMenu.classList.contains('dm-hidden')) {
+    closeAttachMenu();
+    return true;
+  }
+  if (state.tab === 'orders') {
+    setTab('chat');
+    return true;
+  }
+  return false;
+};
 
 function showAuth(message) {
   state.me = null;

@@ -147,12 +147,41 @@ const calls = createCallController({
   api,
   toast,
   basePath: '/api/dm/owner/calls/',
-  startPath: (mode) => {
+  startPath: (mode, options = {}) => {
     const convId = state.activeId;
     if (!convId) return null;
-    return { path: '/api/dm/owner/conversations/' + encodeURIComponent(convId) + '/call', body: { mode } };
+    return {
+      path: '/api/dm/owner/conversations/' + encodeURIComponent(convId) + '/call',
+      body: { mode, ...(options.share ? { share: true } : {}) }
+    };
   }
 });
+
+window.NexatechHandleBack = () => {
+  if (calls.isActive()) {
+    toast('Use End call to leave');
+    return true;
+  }
+  const offerModal = $('#inbox-offer-modal');
+  if (offerModal && !offerModal.classList.contains('dm-hidden')) {
+    closeOfferModal();
+    return true;
+  }
+  if (els.attachMenu && !els.attachMenu.classList.contains('dm-hidden')) {
+    closeAttachMenu();
+    return true;
+  }
+  if (state.tab !== 'chats') {
+    setInboxTab('chats');
+    return true;
+  }
+  if (state.activeId) {
+    resetThreadView();
+    renderList();
+    return true;
+  }
+  return false;
+};
 
 async function loadBrand() {
   try {
@@ -608,12 +637,12 @@ function offerStatusText(status) {
   return status;
 }
 
-function startCall(mode) {
+function startCall(mode, options = {}) {
   if (!state.activeId) {
     toast('Select a conversation first.');
     return;
   }
-  calls.start(mode);
+  calls.start(mode, options);
 }
 
 function offerFormValues() {
@@ -1730,7 +1759,8 @@ function bind() {
   });
 
   els.back?.addEventListener('click', () => {
-    els.shell?.classList.remove('thread-open');
+    resetThreadView();
+    renderList();
   });
 
   $('#inbox-offer-btn')?.addEventListener('click', openOfferModal);
@@ -1742,6 +1772,7 @@ function bind() {
   $('#inbox-offer-form')?.addEventListener('submit', (e) => { e.preventDefault(); sendOffer(); });
   $('#inbox-call-btn')?.addEventListener('click', () => startCall('voice'));
   $('#inbox-video-btn')?.addEventListener('click', () => startCall('video'));
+  $('#inbox-share-btn')?.addEventListener('click', () => startCall('video', { share: true }));
   els.attachBtn?.addEventListener('click', (event) => {
     event.stopPropagation();
     toggleAttachMenu();

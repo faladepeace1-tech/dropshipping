@@ -13,10 +13,12 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
@@ -32,6 +34,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class MainActivity extends BridgeActivity {
     private static final int LAUNCH_PERMISSIONS_REQUEST = 7301;
     private static final int SCREEN_CAPTURE_REQUEST = 7302;
+    private static final long EXIT_CONFIRM_MS = 2000L;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final AtomicReference<String> pendingScreenFrame = new AtomicReference<>();
@@ -42,6 +45,8 @@ public class MainActivity extends BridgeActivity {
     private ScreenShareService.Listener screenShareListener;
     private boolean screenFrameDispatchScheduled;
     private volatile boolean screenShareConsentCancelled;
+    private boolean exitArmed;
+    private long exitArmedAt;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -67,7 +72,57 @@ public class MainActivity extends BridgeActivity {
             };
             ScreenShareService.setListener(screenShareListener);
         }
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                handleBackRequested();
+            }
+        });
         maybeShowPermissionPrompt();
+    }
+
+    private void handleBackRequested() {
+        if (webView == null) {
+            handleRootBack();
+            return;
+        }
+        try {
+            webView.evaluateJavascript(
+                "(function(){try{return !!(window.NexatechHandleBack&&window.NexatechHandleBack());}catch(e){return false;}})()",
+                value -> {
+                    boolean handled = "true".equals(value) || "\"true\"".equals(value);
+                    if (handled) {
+                        resetExitConfirm();
+                    } else {
+                        handleRootBack();
+                    }
+                }
+            );
+        } catch (Exception e) {
+            handleRootBack();
+        }
+    }
+
+    private void handleRootBack() {
+        long now = SystemClock.elapsedRealtime();
+        if (exitArmed && now - exitArmedAt <= EXIT_CONFIRM_MS) {
+            exitArmed = false;
+            finishAndRemoveTask();
+            return;
+        }
+        exitArmed = true;
+        exitArmedAt = now;
+        Toast.makeText(this, "Press back again to exit", Toast.LENGTH_SHORT).show();
+        mainHandler.postDelayed(() -> {
+            if (exitArmed && SystemClock.elapsedRealtime() - exitArmedAt > EXIT_CONFIRM_MS) {
+                exitArmed = false;
+            }
+        }, EXIT_CONFIRM_MS + 100);
+    }
+
+    private void resetExitConfirm() {
+        exitArmed = false;
+        exitArmedAt = 0L;
     }
 
     @Override

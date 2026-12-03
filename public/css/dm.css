@@ -502,6 +502,63 @@ body.dm-call-open{ overflow:hidden; }
   .dm-call-btn{ padding:12px 18px; }
 }
 
+/* Shared-screen stage: one full-viewport screen tile with a tappable camera PiP. */
+.dm-call-overlay.dm-call-sharing{ padding:0; background:#000; }
+.dm-call-overlay.dm-call-sharing .dm-call-stage{ width:100%; height:100%; max-width:none; }
+.dm-call-overlay.dm-call-sharing .dm-call-remote,
+.dm-call-overlay.dm-call-sharing .dm-call-self{
+  position:absolute; inset:0; width:100%; height:100%; z-index:1; display:grid; place-items:center;
+  border:0; border-radius:0; box-shadow:none; background:#000; overflow:hidden; cursor:pointer;
+}
+.dm-call-overlay.dm-call-sharing .dm-call-self{ display:block; }
+.dm-call-overlay.dm-call-sharing .dm-call-remote-video,
+.dm-call-overlay.dm-call-sharing .dm-call-local-video{ object-fit:contain; }
+.dm-call-overlay.dm-call-sharing.dm-call-local-sharing .dm-call-local-video{ transform:none; }
+.dm-call-overlay.dm-call-sharing .dm-call-top{
+  position:absolute; top:calc(10px + var(--dm-safe-top)); left:50%; transform:translateX(-50%);
+  width:min(90%,560px); z-index:5; color:#FFFFFF; text-shadow:0 1px 8px rgba(0,0,0,.72);
+}
+.dm-call-overlay.dm-call-sharing .dm-call-status{ color:rgba(255,255,255,.82); }
+.dm-call-overlay.dm-call-sharing .dm-call-timer{ color:#FFD1D5; }
+.dm-call-overlay.dm-call-sharing .dm-call-controls{
+  position:absolute; left:0; right:0; bottom:calc(10px + var(--dm-safe-bottom)); z-index:5; padding:10px 12px;
+}
+.dm-call-overlay.dm-call-sharing .dm-call-btn{
+  background:rgba(255,255,255,.92); color:#0F183D; border-color:rgba(255,255,255,.4);
+  box-shadow:0 8px 24px rgba(0,0,0,.28); backdrop-filter:blur(10px);
+}
+.dm-call-btn:disabled{ opacity:.55; cursor:default; }
+.dm-call-overlay.dm-call-sharing.dm-call-local-sharing:not(.dm-call-focus-camera) .dm-call-remote,
+.dm-call-overlay.dm-call-sharing.dm-call-local-sharing.dm-call-focus-camera .dm-call-self,
+.dm-call-overlay.dm-call-sharing.dm-call-remote-sharing:not(.dm-call-focus-camera) .dm-call-self,
+.dm-call-overlay.dm-call-sharing.dm-call-remote-sharing.dm-call-focus-camera .dm-call-remote{
+  inset:auto; top:calc(58px + var(--dm-safe-top)); right:14px; width:112px; height:152px; z-index:3;
+  display:grid; border:1px solid rgba(255,255,255,.38); border-radius:16px;
+  box-shadow:0 14px 34px rgba(0,0,0,.45); background:#000;
+}
+.dm-call-overlay.dm-call-sharing.dm-call-local-sharing:not(.dm-call-focus-camera) .dm-call-remote-video,
+.dm-call-overlay.dm-call-sharing.dm-call-local-sharing.dm-call-focus-camera .dm-call-local-video,
+.dm-call-overlay.dm-call-sharing.dm-call-remote-sharing:not(.dm-call-focus-camera) .dm-call-local-video,
+.dm-call-overlay.dm-call-sharing.dm-call-remote-sharing.dm-call-focus-camera .dm-call-remote-video{
+  object-fit:cover;
+}
+.dm-call-overlay.dm-call-sharing .dm-call-avatar{ width:56px; height:56px; font-size:20px; }
+.dm-call-overlay.dm-call-sharing .dm-call-pulse{ display:none; }
+.dm-call-overlay.dm-call-remote-avatar .dm-call-avatar{ display:grid; }
+@media (max-width:600px){
+  .dm-call-overlay.dm-call-sharing .dm-call-top{ top:calc(8px + var(--dm-safe-top)); }
+  .dm-call-overlay.dm-call-sharing .dm-call-controls{
+    gap:6px; padding:8px 8px calc(8px + var(--dm-safe-bottom));
+  }
+  .dm-call-overlay.dm-call-sharing .dm-call-btn{ min-width:0; padding:11px 14px; font-size:12px; }
+  .dm-call-overlay.dm-call-sharing.dm-call-local-sharing:not(.dm-call-focus-camera) .dm-call-remote,
+  .dm-call-overlay.dm-call-sharing.dm-call-local-sharing.dm-call-focus-camera .dm-call-self,
+  .dm-call-overlay.dm-call-sharing.dm-call-remote-sharing:not(.dm-call-focus-camera) .dm-call-self,
+  .dm-call-overlay.dm-call-sharing.dm-call-remote-sharing.dm-call-focus-camera .dm-call-remote{
+    top:calc(54px + var(--dm-safe-top)); right:10px; width:88px; height:120px;
+  }
+}
+
 /* ---------- In-page payment overlay (Flutterwave checkout, no redirect) ---------- */
 body.dm-pay-open{ overflow:hidden; }
 .dm-pay-overlay{
