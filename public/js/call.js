@@ -116,7 +116,8 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     }
     els.controls.appendChild(controlButton(c.muted ? 'Unmute' : 'Mute', 'mute', toggleMute));
     if (c.mode === 'video') {
-      els.controls.appendChild(controlButton(c.screenSharing ? 'Stop share' : 'Share screen', 'share', toggleScreenShare));
+      const shareLabel = c.screenPending ? 'Cancel share' : (c.screenSharing ? 'Stop share' : 'Share screen');
+      els.controls.appendChild(controlButton(shareLabel, 'share', toggleScreenShare));
       els.controls.appendChild(controlButton(c.cameraOff ? 'Camera on' : 'Camera off', 'camera', toggleCamera));
       els.controls.appendChild(controlButton('Flip', 'flip', flipCamera));
     }
@@ -215,7 +216,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
   function toggleCamera() {
     const c = call;
     if (!c || !c.localStream) return;
-    if (c.screenSharing) {
+    if (c.screenSharing || c.screenPending) {
       toast('Stop screen sharing before changing the camera.');
       return;
     }
@@ -228,7 +229,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
   async function flipCamera() {
     const c = call;
     if (!c || c.mode !== 'video' || !c.localStream || c.flipping) return;
-    if (c.screenSharing) {
+    if (c.screenSharing || c.screenPending) {
       toast('Stop screen sharing before switching the camera.');
       return;
     }
@@ -298,11 +299,193 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     }
   }
 
-  async function stopScreenShare(notify = true) {
-    const c = call;
-    if (!c || !c.screenSharing) return;
+  function nativeScreenHost() {
+    try {
+      const host = window.NexatechHost;
+      return host && typeof host.startScreenShare === 'function' ? host : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function stopNativeScreenCapture() {
+    try {
+      const host = window.NexatechHost;
+      if (host && typeof host.stopScreenShare === 'function') host.stopScreenShare();
+    } catch {}
+  }
+
+  function releaseNativeScreen(c) {
+    if (c.nativeScreenRequested) stopNativeScreenCapture();
+    c.nativeScreenRequested = false;
     c.screenSharing = false;
-    const screen = c.screenStream;
+    c.screenPending = false;
+    c.nativeScreenActivating = false;
+    const ns = c.nativeScreen;
+    c.nativeScreen = null;
+    if (ns) {
+      ns.pendingFrame = null;
+      if (ns.stream) ns.stream.getTracks().forEach((track) => { try { track.stop(); } catch {} });
+    }
+  }
+
+  function nativeScreenFailed(message) {
+    toast(message || 'Could not start screen sharing.');
+    stopScreenShare(false, true);
+  }
+
+  async function activateNativeScreen(c, ns) {
+    if (c.screenSharing || c.nativeScreenActivating || call !== c || c.nativeScreen !== ns) return;
+    c.nativeScreenActivating = true;
+    try {
+      let replaced = false;
+      const sender = c.pc && c.pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+      if (sender) {
+        try {
+          await sender.replaceTrack(ns.track);
+          replaced = true;
+        } catch {}
+      }
+      if (!replaced && c.pc) {
+        try {
+          c.pc.addTrack(ns.track, ns.stream);
+          replaced = true;
+        } catch {}
+      }
+      if (!replaced) {
+        nativeScreenFailed('Could not start screen sharing.');
+        return;
+      }
+      if (call !== c || c.nativeScreen !== ns) {
+        const camera = c.localStream?.getVideoTracks?.()[0];
+        if (sender && camera) {
+          try { await sender.replaceTrack(camera); } catch {}
+        }
+        return;
+      }
+      c.screenSharing = true;
+      c.screenPending = false;
+      if (els && els.localVideo) {
+        els.localVideo.srcObject = ns.stream;
+        els.localVideo.play().catch(() => {});
+      }
+      if (els && els.self) els.self.classList.add('dm-call-sharing');
+      setStatus('Sharing screen');
+      renderControls();
+      toast('Screen sharing started');
+    } finally {
+      c.nativeScreenActivating = false;
+    }
+  }
+
+  function decodeNativeScreenFrame(c) {
+    const ns = c.nativeScreen;
+    if (!ns || ns.decoding) return;
+    const frame = ns.pendingFrame;
+    ns.pendingFrame = null;
+    if (!frame) return;
+    ns.decoding = true;
+    const img = new Image();
+    img.onload = () => {
+      ns.decoding = false;
+      if (call !== c || c.nativeScreen !== ns) return;
+      if (!ns.ctx) {
+        nativeScreenFailed('Could not start screen sharing.');
+        return;
+      }
+      if (ns.canvas.width !== frame.width || ns.canvas.height !== frame.height) {
+        ns.canvas.width = frame.width;
+        ns.canvas.height = frame.height;
+      }
+      try {
+        ns.ctx.drawImage(img, 0, 0, frame.width, frame.height);
+      } catch {
+        nativeScreenFailed('Could not read the shared screen.');
+        return;
+      }
+      if (ns.track.requestFrame) {
+        try { ns.track.requestFrame(); } catch {}
+      }
+      if (!c.screenSharing) activateNativeScreen(c, ns);
+      if (ns.pendingFrame) decodeNativeScreenFrame(c);
+    };
+    img.onerror = () => {
+      ns.decoding = false;
+      if (call !== c || c.nativeScreen !== ns) return;
+      if (ns.pendingFrame) decodeNativeScreenFrame(c);
+      else nativeScreenFailed('Could not read the shared screen.');
+    };
+    img.src = frame.dataUrl;
+  }
+
+  function installNativeScreenCallbacks() {
+    window.NexatechScreenShareFrame = (dataUrl, width, height) => {
+      const c = call;
+      if (!c || !c.nativeScreenRequested || !dataUrl) return;
+      const w = Math.round(Number(width) || 0);
+      const h = Math.round(Number(height) || 0);
+      if (w < 2 || h < 2) return;
+      let ns = c.nativeScreen;
+      if (!ns) {
+        const canvas = document.createElement('canvas');
+        if (typeof canvas.captureStream !== 'function') {
+          nativeScreenFailed('Screen sharing is not supported on this device.');
+          return;
+        }
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { alpha: false });
+        const stream = canvas.captureStream(8);
+        const track = stream.getVideoTracks()[0];
+        if (!ctx || !track) {
+          stream.getTracks().forEach((item) => { try { item.stop(); } catch {} });
+          nativeScreenFailed('Could not start screen sharing.');
+          return;
+        }
+        try { track.contentHint = 'text'; } catch {}
+        ns = {
+          canvas,
+          ctx,
+          stream,
+          track,
+          pendingFrame: null,
+          decoding: false
+        };
+        c.nativeScreen = ns;
+        c.screenStream = stream;
+        track.onended = () => { stopScreenShare(false, true); };
+      }
+      ns.pendingFrame = { dataUrl, width: w, height: h };
+      if (!ns.decoding) decodeNativeScreenFrame(c);
+    };
+    window.NexatechScreenShareStopped = () => {
+      const c = call;
+      if (!c || !c.nativeScreenRequested) return;
+      stopScreenShare(false, true);
+      toast('Screen sharing stopped');
+    };
+    window.NexatechScreenShareError = (message) => {
+      const c = call;
+      if (!c || !c.nativeScreenRequested) return;
+      nativeScreenFailed(message || 'Could not start screen sharing.');
+    };
+  }
+
+  async function stopScreenShare(notify = true, fromNative = false) {
+    const c = call;
+    if (!c || (!c.screenSharing && !c.screenPending && !c.nativeScreenRequested)) return;
+    const wasSharing = c.screenSharing;
+    const wasPending = c.screenPending;
+    const requested = c.nativeScreenRequested;
+    c.screenSharing = false;
+    c.screenPending = false;
+    c.nativeScreenRequested = false;
+    c.nativeScreenActivating = false;
+    if (requested && !fromNative) stopNativeScreenCapture();
+    const ns = c.nativeScreen;
+    c.nativeScreen = null;
+    if (ns) ns.pendingFrame = null;
+    const screen = c.screenStream || (ns && ns.stream) || null;
     c.screenStream = null;
     if (screen) screen.getTracks().forEach((track) => { try { track.stop(); } catch {} });
     const camera = c.localStream?.getVideoTracks?.()[0];
@@ -321,14 +504,31 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       setStatus('In call');
       renderControls();
     }
-    if (notify) toast('Screen sharing stopped');
+    if (notify) toast(wasSharing ? 'Screen sharing stopped' : (wasPending ? 'Screen sharing cancelled' : 'Screen sharing stopped'));
   }
 
   async function toggleScreenShare() {
     const c = call;
     if (!c || c.mode !== 'video' || c.status !== 'accepted' || !c.pc) return;
-    if (c.screenSharing) {
+    if (c.screenSharing || c.screenPending) {
       await stopScreenShare();
+      return;
+    }
+    const nativeHost = nativeScreenHost();
+    if (nativeHost) {
+      c.nativeScreenRequested = true;
+      c.screenPending = true;
+      setStatus('Waiting for screen access.');
+      renderControls();
+      let started = false;
+      try { started = nativeHost.startScreenShare(); } catch {}
+      if (started === false) {
+        c.nativeScreenRequested = false;
+        c.screenPending = false;
+        setStatus('In call');
+        renderControls();
+        toast('Could not start screen sharing.');
+      }
       return;
     }
     if (!navigator.mediaDevices?.getDisplayMedia) {
@@ -603,6 +803,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     const c = call;
     if (!c) return;
     call = null;
+    releaseNativeScreen(c);
     stopRingtone();
     clearTimeout(c.ringTimer);
     clearTimeout(c.reconnectTimer);
@@ -697,7 +898,11 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       facing: 'user',
       iceRestarted: false,
       screenSharing: false,
-      screenStream: null
+      screenPending: false,
+      screenStream: null,
+      nativeScreenRequested: false,
+      nativeScreen: null,
+      nativeScreenActivating: false
     };
     buildOverlay(call);
     attachLocalVideo(call);
@@ -734,7 +939,11 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       facing: 'user',
       iceRestarted: false,
       screenSharing: false,
-      screenStream: null
+      screenPending: false,
+      screenStream: null,
+      nativeScreenRequested: false,
+      nativeScreen: null,
+      nativeScreenActivating: false
     };
     buildOverlay(call);
     attachLocalVideo(call);
@@ -877,6 +1086,8 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     } catch {}
     endLocal(null);
   }
+
+  installNativeScreenCallbacks();
 
   return {
     start,
