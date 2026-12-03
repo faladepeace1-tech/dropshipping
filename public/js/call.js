@@ -365,6 +365,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       }
       c.screenSharing = true;
       c.screenPending = false;
+      sendScreenState(c, true);
       if (els && els.localVideo) {
         els.localVideo.srcObject = ns.stream;
         els.localVideo.play().catch(() => {});
@@ -477,6 +478,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     const wasSharing = c.screenSharing;
     const wasPending = c.screenPending;
     const requested = c.nativeScreenRequested;
+    if (wasSharing) sendScreenState(c, false);
     c.screenSharing = false;
     c.screenPending = false;
     c.nativeScreenRequested = false;
@@ -507,7 +509,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     if (notify) toast(wasSharing ? 'Screen sharing stopped' : (wasPending ? 'Screen sharing cancelled' : 'Screen sharing stopped'));
   }
 
-  async function toggleScreenShare() {
+  async function toggleScreenShare(auto = false) {
     const c = call;
     if (!c || c.mode !== 'video' || c.status !== 'accepted' || !c.pc) return;
     if (c.screenSharing || c.screenPending) {
@@ -539,7 +541,8 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     try {
       screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
     } catch (e) {
-      if (e && e.name !== 'NotAllowedError' && e.name !== 'AbortError') toast('Could not start screen sharing.');
+      if (auto) toast('Call connected. Tap Share screen to start sharing.');
+      else if (e && e.name !== 'NotAllowedError' && e.name !== 'AbortError') toast('Could not start screen sharing.');
       return;
     }
     const track = screen.getVideoTracks()[0];
@@ -569,6 +572,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     }
     c.screenStream = screen;
     c.screenSharing = true;
+    sendScreenState(c, true);
     track.onended = () => { stopScreenShare(); };
     if (els && els.localVideo) {
       els.localVideo.srcObject = screen;
@@ -619,6 +623,19 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     try {
       await api(basePath + c.id + '/signal', { method: 'POST', body: JSON.stringify({ type, data }) });
     } catch {}
+  }
+
+  function sendScreenState(c, active) {
+    if (!c || !c.pc) return;
+    sendSignal(c, 'screen', { active: !!active });
+  }
+
+  function applyRemoteScreenMode(c) {
+    if (!c || call !== c) return;
+    if (overlay) overlay.classList.toggle('dm-call-remote-sharing', !!c.remoteScreen);
+    if (c.status === 'accepted' && !c.screenSharing && !c.screenPending) {
+      setStatus(c.remoteScreen ? 'Screen shared' : 'In call');
+    }
   }
 
   function attachLocalVideo(c) {
@@ -698,9 +715,10 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       if (state === 'connected') {
         clearTimeout(c.reconnectTimer);
         c.iceRestarted = false;
-        setStatus('In call');
+        setStatus(c.remoteScreen ? 'Screen shared' : 'In call');
         startDuration(c);
         playRemote();
+        maybeStartAutoScreenShare(c);
       } else if (state === 'failed') {
         attemptReconnect(c, true);
       } else if (state === 'disconnected') {
@@ -709,6 +727,16 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       }
     };
     return pc;
+  }
+
+  function maybeStartAutoScreenShare(c) {
+    if (!c || call !== c || !c.autoScreenShare || c.screenSharing || c.screenPending) return;
+    c.autoScreenShare = false;
+    setTimeout(() => {
+      if (!call || call !== c || c.status !== 'accepted' || !c.pc || c.pc.connectionState !== 'connected') return;
+      if (c.screenSharing || c.screenPending) return;
+      toggleScreenShare(true);
+    }, 300);
   }
 
   function attemptReconnect(c, hard) {
@@ -780,6 +808,9 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
         } else {
           c.pendingIce.push(packet.data);
         }
+      } else if (packet.type === 'screen') {
+        c.remoteScreen = !!(packet.data && packet.data.active);
+        applyRemoteScreenMode(c);
       }
     } catch (e) {
       console.error('call signal failed', e);
@@ -837,11 +868,12 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     }
   }
 
-  async function start(mode) {
+  async function start(mode, options = {}) {
     if (call) {
       toast('You are already in a call.');
       return;
     }
+    const autoShare = !!(options && options.share);
     const spec = typeof startPath === 'function' ? startPath(mode) : startPath;
     if (!spec) {
       toast('Select a conversation first.');
@@ -882,6 +914,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       fromName: info.from_name,
       status: 'ringing',
       incoming: false,
+      autoScreenShare: autoShare,
       localStream: stream,
       remoteStream: null,
       pc: null,
@@ -900,13 +933,14 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       screenSharing: false,
       screenPending: false,
       screenStream: null,
+      remoteScreen: false,
       nativeScreenRequested: false,
       nativeScreen: null,
       nativeScreenActivating: false
     };
     buildOverlay(call);
     attachLocalVideo(call);
-    setStatus('Ringing.');
+    setStatus(autoShare ? 'Ringing - screen sharing starts after answer.' : 'Ringing.');
     startRingtone('ringback');
     startPolling();
     startWatching();
@@ -923,6 +957,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       fromName: info.from_name,
       status: 'ringing',
       incoming: true,
+      autoScreenShare: false,
       localStream: null,
       remoteStream: null,
       pc: null,
@@ -941,6 +976,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       screenSharing: false,
       screenPending: false,
       screenStream: null,
+      remoteScreen: false,
       nativeScreenRequested: false,
       nativeScreen: null,
       nativeScreenActivating: false

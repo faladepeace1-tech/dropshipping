@@ -5104,7 +5104,7 @@ function dmCallHangup(call){
   return { ok: true };
 }
 function dmCallSignal(call, from, type, data){
-  if(!['offer','answer','ice'].includes(type)) return { error: 'Invalid call signal.', status: 400 };
+  if(!['offer','answer','ice','screen'].includes(type)) return { error: 'Invalid call signal.', status: 400 };
   if(call.status !== 'accepted') return { error: 'This call is not connected yet.', status: 409 };
   const packet = { seq: ++call.seq, from, type, data, at: Date.now() };
   call.signals.push(packet);

@@ -875,3 +875,5 @@ body.dm-page.dm-dark::before{
   .dm-attachment,.dm-attachment-doc,.dm-location{ width:min(300px,72vw); }
 }
 .dm-call-self.dm-call-sharing .dm-call-local-video{ transform:none; object-fit:contain; background:#000; }
+.dm-call-overlay.dm-call-remote-sharing .dm-call-remote{ background:#000; }
+.dm-call-overlay.dm-call-remote-sharing .dm-call-remote-video{ object-fit:contain; background:#000; }

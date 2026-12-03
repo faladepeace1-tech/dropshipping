@@ -493,12 +493,12 @@ function offerStatusText(status) {
   return 'Awaiting your response';
 }
 
-function startCall(mode) {
+function startCall(mode, options = {}) {
   if (!state.me) {
     toast('Enter your email to start chatting first.');
     return;
   }
-  calls.start(mode);
+  calls.start(mode, options);
 }
 
 function offerElement(msg) {
@@ -1138,6 +1138,7 @@ function bind() {
 
   $('#dm-call-btn')?.addEventListener('click', () => startCall('voice'));
   $('#dm-video-btn')?.addEventListener('click', () => startCall('video'));
+  $('#dm-share-btn')?.addEventListener('click', () => startCall('video', { share: true }));
   els.visitSite?.addEventListener('click', () => openMessagesInBrowser(toast));
   els.attachBtn?.addEventListener('click', (event) => {
     event.stopPropagation();
