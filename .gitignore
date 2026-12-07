@@ -22,6 +22,9 @@ messages-app/android/local.properties
 messages-app/android/app/build/
 messages-app/android/.gradle/
 messages-app/android/build/
+build/
+Payload/
+*.ipa
 downloads/
 *.bak
 google-services.json

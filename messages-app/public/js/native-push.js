@@ -31,6 +31,15 @@ function deviceEndpoint(role) {
   return role === 'owner' ? '/api/dm/owner/push/device' : '/api/dm/push/device';
 }
 
+function currentPlatform() {
+  try {
+    const platform = window.Capacitor?.getPlatform?.();
+    return platform === 'ios' ? 'ios' : 'android';
+  } catch {
+    return 'android';
+  }
+}
+
 async function saveDeviceToken(role, token) {
   if (!token) return false;
   try { localStorage.setItem(TOKEN_PREFIX + role, token); } catch {}
@@ -43,7 +52,7 @@ async function saveDeviceToken(role, token) {
         'Content-Type': 'application/json',
         ...(auth ? { Authorization: 'Bearer ' + auth } : {})
       },
-      body: JSON.stringify({ token, platform: 'android', user_agent: navigator.userAgent })
+      body: JSON.stringify({ token, platform: currentPlatform(), user_agent: navigator.userAgent })
     });
     return res.ok;
   } catch {

@@ -1,0 +1,89 @@
+name: Build iOS Apps
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ios-build.yml'
+      - 'capacitor.config.json'
+      - 'capacitor.config.prod.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'public/js/native-push.js'
+      - 'messages-app/capacitor.config.json'
+      - 'messages-app/package.json'
+      - 'messages-app/package-lock.json'
+      - 'messages-app/public/js/native-push.js'
+      - 'ios/**'
+      - 'messages-app/ios/**'
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: ${{ matrix.name }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - name: Nexatech Inbox
+            app: inbox
+            workdir: .
+          - name: Nexatech Messages
+            app: messages
+            workdir: messages-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ matrix.workdir }}/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ${{ matrix.workdir }}
+        run: npm ci
+
+      - name: Sync Capacitor iOS project
+        working-directory: ${{ matrix.workdir }}
+        run: npx cap sync ios
+
+      - name: Build unsigned iPhone app
+        working-directory: ${{ matrix.workdir }}
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -target App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ONLY_ACTIVE_ARCH=NO \
+            ARCHS=arm64
+
+      - name: Package unsigned IPA
+        working-directory: ${{ matrix.workdir }}
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/App.app"
+          test -d "$APP_PATH"
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry "Nexatech-${APP_NAME}-1.3.3-unsigned.ipa" Payload
+          shasum -a 256 "Nexatech-${APP_NAME}-1.3.3-unsigned.ipa"
+        env:
+          APP_NAME: ${{ matrix.app }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nexatech-${{ matrix.app }}-iOS-unsigned
+          path: ${{ matrix.workdir }}/Nexatech-${{ matrix.app }}-1.3.3-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30

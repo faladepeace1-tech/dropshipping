@@ -12,6 +12,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import cron from 'node-cron';
 import crypto from 'crypto';
+import http2 from 'node:http2';
 import webpush from 'web-push';
 import { initDb, getDb, reseedDefaults, usePg } from './db.js';
 import { COUNTRY_GUIDES, COUNTRY_GUIDE_COUNT, getCountryGuide, renderCountryGuide, renderCountryHub } from './country-guides.js';
@@ -72,6 +73,9 @@ let DM_PUSH = null;
 let DM_FCM = null;
 let DM_FCM_PROJECT = '';
 let DM_FCM_ERROR = '';
+let DM_APNS = null;
+let DM_APNS_ERROR = '';
+let DM_APNS_TOKEN = { value: '', expires: 0 };
 const DM_FCM_CHANNEL = 'dm_messages';
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
@@ -249,6 +253,7 @@ try{
 }catch(e){ console.error('page override load failed', e.message); }
 await initDmPush();
 await initDmFcm();
+initDmApns();
 
 // Never reset the admin password on boot. Use ADMIN_INITIAL_PASSWORD only to seed
 // the first account (handled in db.js) and change it from the admin panel afterwards.
@@ -1250,7 +1255,9 @@ function uploadErrorHandler(err, req, res, next){
 }
 
 // --- API: Health ---
-app.get('/api/health', async (req, res) => res.json({ status: 'ok', time: new Date().toISOString(), push_ready: !!DM_PUSH, fcm_configured: dmFcmConfigured(), fcm_ready: !!DM_FCM, fcm_project: DM_FCM_PROJECT || null, fcm_error: DM_FCM_ERROR || null }));
+app.get('/api/health', async (req, res) => res.json({ status: 'ok', time: new Date().toISOString(),
+  push_ready: !!DM_PUSH, fcm_configured: dmFcmConfigured(), fcm_ready: !!DM_FCM, fcm_project: DM_FCM_PROJECT
+  || null, fcm_error: DM_FCM_ERROR || null, apns_ready: !!DM_APNS, apns_error: DM_APNS_ERROR || null }));
 
 // --- API: Content ---
 app.get('/api/content', async (req, res) => {
@@ -4723,6 +4730,152 @@ async function initDmFcm(){
     console.error('DM FCM init failed:', e.message);
   }
 }
+function dmApnsPrivateKey(){
+  const raw = String(process.env.APNS_PRIVATE_KEY || '').trim();
+  if(raw) return raw.replace(/\\n/g, '\n');
+  const b64 = String(process.env.APNS_PRIVATE_KEY_BASE64 || '').trim();
+  if(b64) return Buffer.from(b64, 'base64').toString('utf8');
+  const file = String(process.env.APNS_PRIVATE_KEY_PATH || '').trim();
+  if(file) return fs.readFileSync(file, 'utf8');
+  try{
+    for(const name of fs.readdirSync('/etc/secrets')){
+      if(/\.p8$/i.test(name)) return fs.readFileSync(path.join('/etc/secrets', name), 'utf8');
+    }
+  }catch{}
+  return '';
+}
+function initDmApns(){
+  const keyId = String(process.env.APNS_KEY_ID || '').trim();
+  const teamId = String(process.env.APNS_TEAM_ID || '').trim();
+  let key = '';
+  try{
+    key = dmApnsPrivateKey();
+  }catch(e){
+    DM_APNS_ERROR = 'credential_file_not_found';
+    console.error('DM APNs key load failed:', e.message);
+    return;
+  }
+  if(!keyId || !teamId || !key){
+    DM_APNS_ERROR = 'missing_credentials';
+    console.log('DM APNs not configured - iOS push disabled (set APNS_KEY_ID, APNS_TEAM_ID, APNS_PRIVATE_KEY).');
+    return;
+  }
+  if(!/BEGIN PRIVATE KEY/.test(key)){
+    DM_APNS_ERROR = 'invalid_private_key';
+    console.error('DM APNs init failed: APNS_PRIVATE_KEY is not a .p8 private key.');
+    return;
+  }
+  const sandbox = String(process.env.APNS_ENV || 'production').toLowerCase() === 'sandbox';
+  DM_APNS = {
+    keyId,
+    teamId,
+    key,
+    origin: sandbox ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com',
+    bundles: {
+      owner: String(process.env.APNS_BUNDLE_ID_INBOX || 'com.nexatech.inbox').trim(),
+      user: String(process.env.APNS_BUNDLE_ID_MESSAGES || 'com.nexatech.messages').trim()
+    }
+  };
+  DM_APNS_ERROR = '';
+  console.log('DM APNs ready (' + (sandbox ? 'sandbox' : 'production') + ')');
+}
+function dmApnsJwt(){
+  if(!DM_APNS) return '';
+  const now = Math.floor(Date.now() / 1000);
+  if(DM_APNS_TOKEN.value && DM_APNS_TOKEN.expires > now + 60) return DM_APNS_TOKEN.value;
+  const value = jwt.sign({ iss: DM_APNS.teamId, iat: now }, DM_APNS.key, {
+    algorithm: 'ES256',
+    header: { alg: 'ES256', kid: DM_APNS.keyId }
+  });
+  DM_APNS_TOKEN = { value, expires: now + 3000 };
+  return value;
+}
+function dmApnsSendOne(token, topic, payload){
+  return new Promise((resolve, reject) => {
+    const client = http2.connect(DM_APNS.origin);
+    let settled = false;
+    const finish = (result) => {
+      if(settled) return;
+      settled = true;
+      try{ client.close(); }catch{}
+      resolve(result);
+    };
+    client.on('error', (e) => {
+      if(settled) return;
+      settled = true;
+      try{ client.close(); }catch{}
+      reject(e);
+    });
+    const req = client.request({
+      ':method': 'POST',
+      ':path': '/3/device/' + encodeURIComponent(token),
+      'authorization': 'bearer ' + dmApnsJwt(),
+      'apns-topic': topic,
+      'apns-push-type': 'alert',
+      'apns-priority': '10',
+      'apns-expiration': String(Math.floor(Date.now() / 1000) + 86400),
+      'content-type': 'application/json'
+    });
+    let status = 0;
+    let raw = '';
+    req.setEncoding('utf8');
+    req.on('response', (headers) => { status = Number(headers[':status']) || 0; });
+    req.on('data', (chunk) => { raw = (raw + chunk).slice(0, 4096); });
+    req.on('end', () => {
+      let reason = '';
+      try{ reason = String(JSON.parse(raw).reason || ''); }catch{}
+      finish({ status, reason });
+    });
+    req.on('error', (e) => {
+      if(settled) return;
+      settled = true;
+      try{ client.close(); }catch{}
+      reject(e);
+    });
+    req.setTimeout(15000, () => req.destroy(new Error('APNs request timed out')));
+    req.end(JSON.stringify(payload));
+  });
+}
+async function dmSendApns(role, userId, payload){
+  if(!DM_APNS) return;
+  try{
+    const rows = role === 'owner'
+      ? await db.prepare("SELECT token FROM dm_device_tokens WHERE role='owner' AND platform='ios'").all()
+      : await db.prepare("SELECT token FROM dm_device_tokens WHERE role='user' AND user_id=? AND platform='ios'").all(userId);
+    if(!rows || !rows.length) return;
+    const title = String(payload && payload.title || 'Nexatech').slice(0, 80);
+    const body = dmPreview(payload && payload.body || '').slice(0, 180);
+    const url = String(payload && payload.url || (role === 'owner' ? '/inbox' : '/messages')).slice(0, 500);
+    const tag = String(payload && payload.tag || 'nexatech-message').slice(0, 80);
+    const topic = role === 'owner' ? DM_APNS.bundles.owner : DM_APNS.bundles.user;
+    const message = {
+      aps: { alert: { title, body }, sound: 'default', 'mutable-content': 1 },
+      url,
+      tag,
+      role
+    };
+    const invalid = [];
+    for(const row of rows){
+      const token = String(row.token || '').trim();
+      if(!/^[a-f0-9]{64}$/i.test(token)){ invalid.push(token); continue; }
+      try{
+        const result = await dmApnsSendOne(token, topic, message);
+        if(result.status === 200) continue;
+        if(result.status === 410 || (result.status === 400 && /BadDeviceToken|DeviceTokenNotForTopic|Unregistered/i.test(result.reason))){
+          invalid.push(token);
+        }else{
+          console.error('dm apns send failed:', result.status, result.reason || 'unknown');
+        }
+      }catch(e){
+        console.error('dm apns send error:', e.message);
+      }
+    }
+    for(const token of invalid){
+      if(!token) continue;
+      try{ await db.prepare('DELETE FROM dm_device_tokens WHERE token=?').run(token); }catch{}
+    }
+  }catch(e){ console.error('dm apns lookup/send failed:', e.message); }
+}
 function dmPushSubscription(body){
   const sub = body && (body.subscription || body);
   const endpoint = String(sub && sub.endpoint || '').trim();
@@ -4763,6 +4916,7 @@ async function dmSaveDeviceToken(req, res, role, userId){
   try{
     const parsed = dmDeviceTokenInput(req.body || {});
     if(parsed.error) return res.status(400).json({ error:parsed.error });
+    if(parsed.platform === 'ios' && !DM_APNS) return res.status(503).json({ error:'iPhone notifications are not configured yet.' });
     const ua = String(req.headers['user-agent'] || '').slice(0, 300);
     const existing = await db.prepare('SELECT id FROM dm_device_tokens WHERE token=?').get(parsed.token);
     if(existing){
@@ -4772,7 +4926,7 @@ async function dmSaveDeviceToken(req, res, role, userId){
       await db.prepare("INSERT INTO dm_device_tokens (token,role,user_id,platform,user_agent,last_seen) VALUES (?,?,?,?,?,datetime('now'))")
         .run(parsed.token, role, userId, parsed.platform, ua);
     }
-    res.json({ ok:true, fcm_ready:!!DM_FCM });
+    res.json({ ok:true, fcm_ready:!!DM_FCM, apns_ready:!!DM_APNS });
   }catch(e){
     console.error('dm device token save failed:', e.message);
     res.status(500).json({ error:'Could not register this device for notifications.' });
@@ -4822,8 +4976,8 @@ async function dmSendFcm(role, userId, payload){
   if(!DM_FCM) return;
   try{
     const rows = role === 'owner'
-      ? await db.prepare("SELECT token FROM dm_device_tokens WHERE role='owner'").all()
-      : await db.prepare("SELECT token FROM dm_device_tokens WHERE role='user' AND user_id=?").all(userId);
+      ? await db.prepare("SELECT token FROM dm_device_tokens WHERE role='owner' AND COALESCE(platform,'android')<>'ios'").all()
+      : await db.prepare("SELECT token FROM dm_device_tokens WHERE role='user' AND user_id=? AND COALESCE(platform,'android')<>'ios'").all(userId);
     if(!rows || !rows.length) return;
     const title = String(payload && payload.title || 'Nexatech').slice(0, 80);
     const body = dmPreview(payload && payload.body || '').slice(0, 180);
@@ -4874,7 +5028,8 @@ async function dmSendFcm(role, userId, payload){
 async function dmSendPush(role, userId, payload){
   await Promise.allSettled([
     dmSendWebPush(role, userId, payload),
-    dmSendFcm(role, userId, payload)
+    dmSendFcm(role, userId, payload),
+    dmSendApns(role, userId, payload)
   ]);
 }
 function dmPushUser(userId, payload){ dmSendPush('user', userId, payload).catch(()=>{}); }
@@ -5551,14 +5706,15 @@ app.delete('/api/dm/push/device', requireDmUser, dmSameOrigin, async (req, res) 
 app.get('/api/dm/push/status', requireDmUser, async (req, res) => {
   try{
     const web = await db.prepare("SELECT COUNT(*) AS n FROM dm_push_subscriptions WHERE role='user' AND user_id=?").get(req.dmUser.id);
-    const fcm = await db.prepare("SELECT COUNT(*) AS n FROM dm_device_tokens WHERE role='user' AND user_id=?").get(req.dmUser.id);
-    res.json({ ok:true, web_ready:!!DM_PUSH, fcm_ready:!!DM_FCM, fcm_project:DM_FCM_PROJECT, web_devices:Number(web && web.n) || 0, android_devices:Number(fcm && fcm.n) || 0 });
+    const fcm = await db.prepare("SELECT COUNT(*) AS n FROM dm_device_tokens WHERE role='user' AND user_id=? AND COALESCE(platform,'android')<>'ios'").get(req.dmUser.id);
+    const apns = await db.prepare("SELECT COUNT(*) AS n FROM dm_device_tokens WHERE role='user' AND user_id=? AND platform='ios'").get(req.dmUser.id);
+    res.json({ ok:true, web_ready:!!DM_PUSH, fcm_ready:!!DM_FCM, apns_ready:!!DM_APNS, fcm_project:DM_FCM_PROJECT, web_devices:Number(web && web.n) || 0, android_devices:Number(fcm && fcm.n) || 0, ios_devices:Number(apns && apns.n) || 0 });
   }catch(e){ res.status(500).json({ error:'Could not load notification status.' }); }
 });
 app.post('/api/dm/push/test', requireDmUser, dmSameOrigin, async (req, res) => {
   try{
     await dmSendPush('user', req.dmUser.id, { title:'Nexatech test', body:'Notifications are working on this device.', url:'/messages', tag:'dm-test' });
-    res.json({ ok:true, web_ready:!!DM_PUSH, fcm_ready:!!DM_FCM });
+    res.json({ ok:true, web_ready:!!DM_PUSH, fcm_ready:!!DM_FCM, apns_ready:!!DM_APNS });
   }catch(e){ res.status(500).json({ error:'Could not send the test notification.' }); }
 });
 
@@ -6089,14 +6245,15 @@ app.delete('/api/dm/owner/push/device', requireDmOwner, dmSameOrigin, async (req
 app.get('/api/dm/owner/push/status', requireDmOwner, async (req, res) => {
   try{
     const web = await db.prepare("SELECT COUNT(*) AS n FROM dm_push_subscriptions WHERE role='owner'").get();
-    const fcm = await db.prepare("SELECT COUNT(*) AS n FROM dm_device_tokens WHERE role='owner'").get();
-    res.json({ ok:true, web_ready:!!DM_PUSH, fcm_ready:!!DM_FCM, fcm_project:DM_FCM_PROJECT, web_devices:Number(web && web.n) || 0, android_devices:Number(fcm && fcm.n) || 0 });
+    const fcm = await db.prepare("SELECT COUNT(*) AS n FROM dm_device_tokens WHERE role='owner' AND COALESCE(platform,'android')<>'ios'").get();
+    const apns = await db.prepare("SELECT COUNT(*) AS n FROM dm_device_tokens WHERE role='owner' AND platform='ios'").get();
+    res.json({ ok:true, web_ready:!!DM_PUSH, fcm_ready:!!DM_FCM, apns_ready:!!DM_APNS, fcm_project:DM_FCM_PROJECT, web_devices:Number(web && web.n) || 0, android_devices:Number(fcm && fcm.n) || 0, ios_devices:Number(apns && apns.n) || 0 });
   }catch(e){ res.status(500).json({ error:'Could not load notification status.' }); }
 });
 app.post('/api/dm/owner/push/test', requireDmOwner, dmSameOrigin, async (req, res) => {
   try{
     await dmSendPush('owner', null, { title:'Nexatech Inbox test', body:'Owner notifications are working.', url:'/inbox', tag:'dm-owner-test' });
-    res.json({ ok:true, web_ready:!!DM_PUSH, fcm_ready:!!DM_FCM });
+    res.json({ ok:true, web_ready:!!DM_PUSH, fcm_ready:!!DM_FCM, apns_ready:!!DM_APNS });
   }catch(e){ res.status(500).json({ error:'Could not send the test notification.' }); }
 });
 
