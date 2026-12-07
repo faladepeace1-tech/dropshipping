@@ -1,6 +1,7 @@
 const { Notification, Tray, Menu, nativeImage } = require('electron');
 
 let tray = null;
+let trayContext = null;
 
 function createIcon(app, iconPath, size = 16) {
   const image = nativeImage.createFromPath(iconPath || '');
@@ -43,12 +44,14 @@ function showNotification(app, appUrl, getWindow, iconPath, options = {}) {
   return notification;
 }
 
-function installTray(app, { title, appUrl, getWindow, iconPath, reload }) {
+function installTray(app, options) {
   if (tray) return tray;
+  const { title, appUrl, getWindow, iconPath, reload } = options;
   const appName = title || app.getName();
   const trayIcon = createIcon(app, iconPath);
   tray = new Tray(trayIcon);
   tray.setToolTip(appName);
+  trayContext = { ...options, appName, trayIcon };
 
   const showWindow = () => {
     const win = getWindow();
@@ -66,28 +69,84 @@ function installTray(app, { title, appUrl, getWindow, iconPath, reload }) {
     showWindow();
   };
 
-  const buildMenu = () => Menu.buildFromTemplate([
-    { label: 'Open ' + appName, click: showWindow },
-    { label: 'Reload', click: reloadWindow },
-    { label: 'Check for notifications', click: () => { reloadWindow(); showNotification(app, appUrl(), getWindow, iconPath, { title: appName, body: 'Checking for new messages…', silent: true }); } },
-    { type: 'separator' },
-    {
-      label: 'Start on login',
-      type: 'checkbox',
-      checked: app.getLoginItemSettings().openAtLogin,
-      click: (menuItem) => {
-        app.setLoginItemSettings({ openAtLogin: menuItem.checked, args: menuItem.checked ? ['--hidden'] : [] });
+  const buildMenu = () => {
+    const ctx = trayContext || options;
+    const remote = typeof ctx.getRemoteState === 'function' ? ctx.getRemoteState() : null;
+    const template = [];
+    if (remote && remote.active) {
+      template.push(
+        { label: 'Remote access active', enabled: false },
+        { label: 'Stop remote access', click: () => { if (ctx.onStopRemote) ctx.onStopRemote(); } }
+      );
+      if (typeof ctx.onSendFile === 'function') {
+        template.push({ label: 'Send file to controller…', click: () => ctx.onSendFile() });
       }
-    },
-    { type: 'separator' },
-    { label: 'Quit', click: () => { app.isQuitting = true; app.quit(); } }
-  ]);
+      if (typeof ctx.onToggleClipboard === 'function') {
+        template.push({
+          label: 'Share clipboard',
+          type: 'checkbox',
+          checked: remote.clipboardEnabled !== false,
+          click: () => ctx.onToggleClipboard()
+        });
+      }
+      if (typeof ctx.onOpenReceived === 'function') {
+        template.push({ label: 'Open received files', click: () => ctx.onOpenReceived() });
+      }
+      template.push({ type: 'separator' });
+    }
+    template.push(
+      { label: 'Open ' + appName, click: showWindow },
+      { label: 'Reload', click: reloadWindow },
+      { label: 'Check for notifications', click: () => { reloadWindow(); showNotification(app, appUrl(), getWindow, iconPath, { title: appName, body: 'Checking for new messages…', silent: true }); } },
+      { type: 'separator' },
+      {
+        label: 'Start on login',
+        type: 'checkbox',
+        checked: app.getLoginItemSettings().openAtLogin,
+        click: (menuItem) => {
+          app.setLoginItemSettings({ openAtLogin: menuItem.checked, args: menuItem.checked ? ['--hidden'] : [] });
+        }
+      },
+      { type: 'separator' },
+      { label: 'Quit', click: () => { app.isQuitting = true; app.quit(); } }
+    );
+    return Menu.buildFromTemplate(template);
+  };
 
   tray.setContextMenu(buildMenu());
   tray.on('click', showWindow);
   tray.on('double-click', showWindow);
   app.on('before-quit', () => { app.isQuitting = true; });
+  tray.__nexatechBuildMenu = buildMenu;
   return tray;
 }
 
-module.exports = { installTray, showNotification, safeTarget };
+function refreshTray() {
+  if (!tray || tray.isDestroyed()) return;
+  if (typeof tray.__nexatechBuildMenu !== 'function') return;
+  try {
+    tray.setContextMenu(tray.__nexatechBuildMenu());
+  } catch {}
+}
+
+function setTrayTooltip(text) {
+  if (!tray || tray.isDestroyed()) return;
+  try { tray.setToolTip(String(text || '')); } catch {}
+}
+
+function showTrayBalloon(title, content) {
+  if (!tray || tray.isDestroyed()) return false;
+  try {
+    if (typeof tray.displayBalloon !== 'function') return false;
+    tray.displayBalloon({
+      title: String(title || 'Nexatech').slice(0, 64),
+      content: String(content || '').slice(0, 256),
+      iconType: 'info'
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { installTray, showNotification, safeTarget, refreshTray, setTrayTooltip, showTrayBalloon };

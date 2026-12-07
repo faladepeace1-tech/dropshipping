@@ -147,6 +147,7 @@ const calls = createCallController({
   api,
   toast,
   basePath: '/api/dm/owner/calls/',
+  getConversationId: () => state.activeId,
   startPath: (mode, options = {}) => {
     const convId = state.activeId;
     if (!convId) return null;

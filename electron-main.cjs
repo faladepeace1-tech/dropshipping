@@ -1,6 +1,10 @@
-const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Notification, powerSaveBlocker, shell } = require('electron');
 const path = require('path');
-const { installTray, showNotification } = require('./electron-tray.cjs');
+const { installTray, refreshTray, showNotification } = require('./electron-tray.cjs');
+const remoteInput = require('./electron-remote-input.cjs');
+const callRemote = require('./electron-call-remote.cjs');
+const attachment = require('./electron-attachment.cjs');
+const transfer = require('./electron-remote-transfer.cjs');
 
 const isDev = process.env.NODE_ENV === 'development' || process.argv.includes('--dev');
 const startHidden = process.argv.includes('--hidden');
@@ -10,6 +14,57 @@ const DEV_URL = 'http://localhost:3000/inbox';
 let mainWindow;
 let currentUrl = isDev ? DEV_URL : PRODUCTION_URL;
 let iconPath = '';
+let remoteHostActive = false;
+let remoteClipboardEnabled = true;
+let remotePowerBlocker = null;
+
+function isMainSender(event) {
+  return !!(mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents);
+}
+
+function notifyRemote(title, body) {
+  try {
+    if (Notification.isSupported()) {
+      new Notification({ title, body, icon: iconPath || undefined }).show();
+    }
+  } catch {}
+}
+
+function setRemoteHostActive(value) {
+  const active = !!value;
+  if (remoteHostActive === active) {
+    refreshTray();
+    return;
+  }
+  remoteHostActive = active;
+  const win = mainWindow;
+  if (active) {
+    remoteClipboardEnabled = true;
+    if (win && !win.isDestroyed()) {
+      try { win.setSkipTaskbar(true); } catch {}
+      if (!win.isMinimized()) {
+        try { win.minimize(); } catch {}
+      }
+    }
+    if (remotePowerBlocker === null) {
+      try { remotePowerBlocker = powerSaveBlocker.start('prevent-display-sleep'); } catch {}
+    }
+    notifyRemote('Remote access active', 'Someone is controlling this device. Stop it from the Nexatech tray menu.');
+  } else {
+    if (remotePowerBlocker !== null) {
+      try { powerSaveBlocker.stop(remotePowerBlocker); } catch {}
+      remotePowerBlocker = null;
+    }
+    if (win && !win.isDestroyed()) {
+      try { win.setSkipTaskbar(false); } catch {}
+      if (win.isMinimized()) {
+        try { win.restore(); } catch {}
+      }
+      try { win.show(); win.focus(); } catch {}
+    }
+  }
+  refreshTray();
+}
 
 function showWindow() {
   if (!mainWindow) return createWindow();
@@ -34,10 +89,14 @@ function createWindow() {
       contextIsolation: true,
       webSecurity: !isDev,
       partition: 'persist:nexatech-inbox',
+      backgroundThrottling: false,
       preload: path.join(appPath, 'electron-preload.cjs')
     },
     show: false
   });
+  callRemote.install(mainWindow);
+  attachment.install(mainWindow);
+  remoteInput.installDisplayCapture(mainWindow.webContents.session);
 
   const reveal = () => {
     if (startHidden || !mainWindow || mainWindow.isDestroyed()) return;
@@ -72,7 +131,13 @@ function createWindow() {
     mainWindow.hide();
   });
 
+  mainWindow.webContents.on('render-process-gone', () => {
+    remoteInput.stopHelper();
+    setRemoteHostActive(false);
+  });
+
   mainWindow.on('closed', () => {
+    setRemoteHostActive(false);
     mainWindow = null;
   });
 
@@ -120,7 +185,28 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
     else showWindow();
   });
-  app.on('before-quit', () => { app.isQuitting = true; });
+  app.on('before-quit', () => {
+    app.isQuitting = true;
+    remoteInput.stopHelper();
+    if (remotePowerBlocker !== null) {
+      try { powerSaveBlocker.stop(remotePowerBlocker); } catch {}
+      remotePowerBlocker = null;
+    }
+  });
+
+  remoteInput.registerIpc(ipcMain, () => mainWindow);
+  remoteInput.warmup();
+  transfer.registerIpc(ipcMain, { getWindow: () => mainWindow });
+
+  ipcMain.on('remote-control-host-active', (event, value) => {
+    if (!isMainSender(event)) return;
+    setRemoteHostActive(value);
+  });
+  ipcMain.on('remote-control-clipboard-state', (event, value) => {
+    if (!isMainSender(event)) return;
+    remoteClipboardEnabled = !!value;
+    refreshTray();
+  });
 
   createWindow();
 
@@ -128,7 +214,16 @@ app.whenReady().then(() => {
     title: 'Nexatech Inbox',
     appUrl: () => currentUrl,
     getWindow: () => mainWindow,
-    iconPath
+    iconPath,
+    getRemoteState: () => ({ active: remoteHostActive, clipboardEnabled: remoteClipboardEnabled }),
+    onStopRemote: () => mainWindow?.webContents.send('remote-control-host-stop'),
+    onSendFile: () => mainWindow?.webContents.send('remote-control-host-send-file'),
+    onToggleClipboard: () => {
+      remoteClipboardEnabled = !remoteClipboardEnabled;
+      refreshTray();
+      mainWindow?.webContents.send('remote-control-host-clipboard-set', remoteClipboardEnabled);
+    },
+    onOpenReceived: () => shell.openPath(transfer.receiveDirectory())
   });
 });
 

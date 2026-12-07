@@ -3,7 +3,25 @@
   "productName": "Nexatech Messages",
   "copyright": "Copyright © 2026 Nexatech",
   "directories": { "output": "dist-electron", "buildResources": "build-resources" },
-  "files": ["electron-main.cjs", "electron-preload.cjs", "electron-tray.cjs", "public/**/*", "package.json"],
+  "files": ["electron-main.cjs", "electron-preload.cjs", "electron-tray.cjs", "electron-remote-input.cjs", "electron-remote-transfer.cjs", "electron-call-remote.cjs", "electron-call-remote-inject.js", "electron-attachment.cjs", "electron-attachment-inject.js", "remote-input/**/*", "public/**/*", "package.json"],
+  "mac": {
+    "category": "public.app-category.business",
+    "target": [
+      { "target": "dmg", "arch": ["x64", "arm64"] },
+      { "target": "zip", "arch": ["x64", "arm64"] }
+    ],
+    "icon": "public/icons/icon-512.png",
+    "artifactName": "Nexatech-Messages-${version}-${arch}.${ext}",
+    "hardenedRuntime": false,
+    "gatekeeperAssess": false,
+    "extendInfo": {
+      "NSCameraUsageDescription": "Nexatech uses your camera for video calls and support sessions.",
+      "NSMicrophoneUsageDescription": "Nexatech uses your microphone for calls and support sessions.",
+      "NSAppleEventsUsageDescription": "Nexatech needs accessibility access to let a trusted support agent control this device.",
+      "NSAccessibilityUsageDescription": "Nexatech needs accessibility access to let a trusted support agent control this device.",
+      "NSScreenCaptureUsageDescription": "Nexatech needs screen recording access to share your screen during support sessions."
+    }
+  },
   "win": {
     "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }],
     "icon": "public/icons/icon-512.png",

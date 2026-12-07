@@ -169,6 +169,7 @@ const calls = createCallController({
   api,
   toast,
   basePath: '/api/dm/calls/',
+  getConversationId: () => state.conversation?.id || null,
   startPath: (mode, options = {}) => ({ path: '/api/dm/call', body: { mode, ...(options.share ? { share: true } : {}) } })
 });
 

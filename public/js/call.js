@@ -1,14 +1,34 @@
 const $ = (sel, root = document) => root.querySelector(sel);
 
+function remoteControlApi() {
+  try {
+    const api = window.electronAPI && window.electronAPI.remoteControl;
+    return api && typeof api.available === 'function' ? api : null;
+  } catch {
+    return null;
+  }
+}
+
 const RING_MS = 120000;
 const POLL_MS = 1500;
 
-export function createCallController({ role, api, toast, startPath, basePath }) {
+export function createCallController({ role, api, toast, startPath, basePath, getConversationId }) {
   let call = null;
   let overlay = null;
   let els = null;
   let audioCtx = null;
   let ringTimer = null;
+  let supportModal = null;
+  let remoteSupportInfo = { supported: false, checked: false, platform: '' };
+  const supportReady = remoteControlApi()
+    ? remoteControlApi().available().then((info) => {
+        remoteSupportInfo = { ...(info || {}), supported: !!(info && info.supported), checked: true };
+        return remoteSupportInfo;
+      }).catch(() => {
+        remoteSupportInfo = { supported: false, checked: true };
+        return remoteSupportInfo;
+      })
+    : Promise.resolve(remoteSupportInfo);
   let iceServers = [
     { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
     {
@@ -101,27 +121,38 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     return btn;
   }
 
-  function videoSender(c) {
+  function primaryVideoSender(c) {
     if (!c || !c.pc) return null;
-    if (c.videoSender) return c.videoSender;
+    if (c.primaryVideoSender) return c.primaryVideoSender;
     const sender = c.pc.getSenders().find((s) => s.track && s.track.kind === 'video');
-    if (sender) c.videoSender = sender;
+    if (sender) c.primaryVideoSender = sender;
     return sender || null;
   }
 
-  async function setOutgoingVideo(c, track) {
-    const sender = videoSender(c);
+  function secondaryVideoSender(c) {
+    if (!c || !c.pc) return null;
+    if (c.secondaryVideoSender) return c.secondaryVideoSender;
+    const senders = c.pc.getSenders().filter((s) => s.track && s.track.kind === 'video');
+    if (senders[1]) c.secondaryVideoSender = senders[1];
+    return senders[1] || null;
+  }
+
+  async function setSenderTrack(sender, track) {
     if (!sender) return false;
     try {
-      await sender.replaceTrack(track);
+      await sender.replaceTrack(track || null);
       return true;
     } catch {
       return false;
     }
   }
 
-  function isInboxViewer(c) {
-    return role === 'owner' && !!(c && c.remoteScreen) && !c.screenSharing;
+  async function setPrimaryVideo(c, track) {
+    return setSenderTrack(primaryVideoSender(c), track);
+  }
+
+  async function setSecondaryVideo(c, track) {
+    return setSenderTrack(secondaryVideoSender(c), track);
   }
 
   function sendCameraState(c, active) {
@@ -130,28 +161,32 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
   }
 
   async function syncOutgoingCamera(c) {
-    if (!c || !c.pc || c.screenSharing || c.screenPending || c.nativeScreenRequested) return;
-    if (isInboxViewer(c)) {
-      await setOutgoingVideo(c, null);
-      sendCameraState(c, false);
-      return;
+    if (!c || !c.pc) return;
+    const camera = c.localStream?.getVideoTracks?.()[0] || null;
+    if (!camera) return;
+    if (c.screenSharing || c.screenPending || c.nativeScreenRequested) {
+      await setSecondaryVideo(c, camera);
+    } else {
+      await setPrimaryVideo(c, camera);
+      await setSecondaryVideo(c, null);
     }
-    const camera = c.localStream?.getVideoTracks?.()[0];
-    if (camera) {
-      await setOutgoingVideo(c, camera);
-      sendCameraState(c, true);
-    }
+    sendCameraState(c, !c.cameraOff);
   }
 
   function applyRemoteVideoState(c) {
     if (!c || !overlay) return;
     overlay.classList.toggle('dm-call-remote-avatar', !!c.remoteCameraOff && !c.remoteScreen);
+    const remoteCam = els && els.remoteCam;
+    if (remoteCam) remoteCam.classList.toggle('dm-call-camera-off', !!c.remoteCameraOff);
   }
 
-  function setCallFocus(c, camera) {
+  function setCallFocus(c, target) {
     if (!c) return;
-    c.focusCamera = !!camera;
-    if (overlay) overlay.classList.toggle('dm-call-focus-camera', !!c.focusCamera);
+    c.focusTile = target || '';
+    if (overlay) {
+      overlay.classList.toggle('dm-call-focus-self', c.focusTile === 'self');
+      overlay.classList.toggle('dm-call-focus-remote-cam', c.focusTile === 'remote-cam');
+    }
   }
 
   function applyCallLayout(c) {
@@ -160,8 +195,21 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     overlay.classList.toggle('dm-call-sharing', sharing);
     overlay.classList.toggle('dm-call-local-sharing', !!c.screenSharing);
     overlay.classList.toggle('dm-call-remote-sharing', !!c.remoteScreen);
-    if (!sharing) c.focusCamera = false;
-    overlay.classList.toggle('dm-call-focus-camera', !!c.focusCamera);
+    if (!sharing) overlay.classList.remove('dm-controls-hidden');
+    else if (!c.wasSharing && c.revealControls) c.revealControls();
+    c.wasSharing = sharing;
+    if (!sharing && c.focusTile) setCallFocus(c, '');
+    if (els) {
+      const localScreen = c.screenSharing ? (c.screenStream || (c.nativeScreen && c.nativeScreen.stream) || null) : null;
+      if (els.localScreenVideo && els.localScreenVideo.srcObject !== localScreen) {
+        els.localScreenVideo.srcObject = localScreen;
+        if (localScreen) els.localScreenVideo.play().catch(() => {});
+      }
+      if (els.remoteCamVideo && els.remoteCamVideo.srcObject !== (c.remoteCameraStream || null)) {
+        els.remoteCamVideo.srcObject = c.remoteCameraStream || null;
+        if (c.remoteCameraStream) els.remoteCamVideo.play().catch(() => {});
+      }
+    }
     applyRemoteVideoState(c);
     if (c.status === 'accepted' && !c.screenSharing && !c.screenPending) {
       setStatus(c.remoteScreen ? 'Screen shared' : 'In call');
@@ -184,18 +232,35 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     }
     els.controls.appendChild(controlButton(c.muted ? 'Unmute' : 'Mute', 'mute', toggleMute));
     if (c.mode === 'video') {
-      const remoteSharing = !!c.remoteScreen && !c.screenSharing;
-      const shareLabel = remoteSharing
-        ? 'Screen in use'
-        : (c.screenPending ? 'Cancel share' : (c.screenSharing ? 'Stop share' : 'Share screen'));
-      els.controls.appendChild(controlButton(
-        shareLabel,
-        'share',
-        remoteSharing ? () => toast('The other person is sharing their screen.') : toggleScreenShare,
-        remoteSharing
-      ));
+      if (!(c.support && c.supportController)) {
+        const remoteSharing = !!c.remoteScreen && !c.screenSharing;
+        const shareLabel = remoteSharing
+          ? 'Screen in use'
+          : (c.screenPending ? 'Cancel share' : (c.screenSharing ? 'Stop share' : 'Share screen'));
+        els.controls.appendChild(controlButton(
+          shareLabel,
+          'share',
+          remoteSharing ? () => toast('The other person is sharing their screen.') : toggleScreenShare,
+          remoteSharing
+        ));
+      }
       els.controls.appendChild(controlButton(c.cameraOff ? 'Camera on' : 'Camera off', 'camera', toggleCamera));
       els.controls.appendChild(controlButton('Flip', 'flip', flipCamera));
+    }
+    if (c.support) {
+      if (c.supportHost) {
+        if (c.controlGranted) {
+          els.controls.appendChild(controlButton('Stop control', 'control', () => revokeControl(c), false));
+        } else if (c.controlRequested) {
+          els.controls.appendChild(controlButton('Allow control', 'control', () => grantControl(c), false));
+        }
+      } else if (c.supportController && c.pc && c.pc.connectionState === 'connected') {
+        if (c.controlGranted) {
+          els.controls.appendChild(controlButton('Release control', 'control', () => releaseControl(c), false));
+        } else {
+          els.controls.appendChild(controlButton('Request control', 'control', () => requestControl(c), false));
+        }
+      }
     }
     els.controls.appendChild(controlButton('End call', 'end', () => hangup()));
   }
@@ -246,28 +311,168 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     localVideo.autoplay = true;
     localVideo.playsInline = true;
     localVideo.muted = true;
-    self.appendChild(localVideo);
+    const selfLabel = document.createElement('span');
+    selfLabel.className = 'dm-call-pip-label';
+    selfLabel.textContent = 'You';
+    self.append(localVideo, selfLabel, pipGrip());
+
+    const remoteCam = document.createElement('div');
+    remoteCam.className = 'dm-call-remote-cam';
+    const remoteCamVideo = document.createElement('video');
+    remoteCamVideo.className = 'dm-call-remote-cam-video';
+    remoteCamVideo.autoplay = true;
+    remoteCamVideo.muted = true;
+    remoteCamVideo.playsInline = true;
+    const remoteCamLabel = document.createElement('span');
+    remoteCamLabel.className = 'dm-call-pip-label';
+    remoteCamLabel.textContent = 'Camera';
+    remoteCam.append(remoteCamVideo, remoteCamLabel, pipGrip());
+
+    const localScreen = document.createElement('div');
+    localScreen.className = 'dm-call-local-screen';
+    const localScreenVideo = document.createElement('video');
+    localScreenVideo.className = 'dm-call-local-screen-video';
+    localScreenVideo.autoplay = true;
+    localScreenVideo.muted = true;
+    localScreenVideo.playsInline = true;
+    const localScreenLabel = document.createElement('span');
+    localScreenLabel.className = 'dm-call-screen-label';
+    localScreenLabel.textContent = 'Your screen';
+    localScreen.append(localScreenVideo, localScreenLabel);
+
+    const consent = document.createElement('div');
+    consent.className = 'dm-call-consent dm-hidden';
+    const consentText = document.createElement('div');
+    consentText.className = 'dm-call-consent-text';
+    const consentActions = document.createElement('div');
+    consentActions.className = 'dm-call-consent-actions';
+    const consentAllow = document.createElement('button');
+    consentAllow.type = 'button';
+    consentAllow.className = 'dm-call-btn dm-call-btn-accept';
+    consentAllow.textContent = 'Allow';
+    const consentDeny = document.createElement('button');
+    consentDeny.type = 'button';
+    consentDeny.className = 'dm-call-btn dm-call-btn-decline';
+    consentDeny.textContent = 'Deny';
+    consentActions.append(consentDeny, consentAllow);
+    consent.append(consentText, consentActions);
 
     const controls = document.createElement('div');
     controls.className = 'dm-call-controls';
 
-    stage.append(remote, top, self, controls);
+    stage.append(remote, localScreen, top, self, remoteCam, consent, controls);
     overlay.appendChild(stage);
     document.body.appendChild(overlay);
     document.body.classList.add('dm-call-open');
 
-    els = { status, timer, controls, remoteVideo, remoteAudio, localVideo, avatar, remote, self };
-    const focusSharedTile = (which) => {
-      if (!c.screenSharing && !c.remoteScreen) return;
-      const cameraSide = c.remoteScreen ? 'self' : 'remote';
-      setCallFocus(c, which === cameraSide);
+    els = {
+      status, timer, controls, remoteVideo, remoteAudio, localVideo, avatar, remote, self,
+      remoteCam, remoteCamVideo, localScreen, localScreenVideo, consent, consentText,
+      consentAllow, consentDeny
     };
-    remote.addEventListener('click', () => focusSharedTile('remote'));
-    self.addEventListener('click', () => focusSharedTile('self'));
+    remote.addEventListener('click', (event) => {
+      if (controlActive(c)) return;
+      if (event.target.closest('.dm-call-pip-grip')) return;
+      if (c.screenSharing && !c.remoteScreen) {
+        setCallFocus(c, c.focusTile === 'remote-cam' ? '' : 'remote-cam');
+        return;
+      }
+      setCallFocus(c, '');
+    });
+    localScreen.addEventListener('click', () => setCallFocus(c, ''));
+    self.addEventListener('click', (event) => {
+      if (event.target.closest('.dm-call-pip-grip')) return;
+      setCallFocus(c, c.focusTile === 'self' ? '' : 'self');
+    });
+    remoteCam.addEventListener('click', (event) => {
+      if (event.target.closest('.dm-call-pip-grip')) return;
+      setCallFocus(c, c.focusTile === 'remote-cam' ? '' : 'remote-cam');
+    });
+    consentAllow.addEventListener('click', () => {
+      if (c.supportHost && c.controlRequested) grantControl(c);
+      else if (c.supportController && !c.controlGranted) requestControl(c);
+    });
+    consentDeny.addEventListener('click', () => {
+      if (c.supportHost) denyControl(c);
+      else releaseControl(c);
+    });
+    installPipDrag(self, c);
+    installPipDrag(remoteCam, c);
+    installRemoteInput(c);
+    scheduleControlsHide(c);
     renderControls();
+    updateControlBanner(c);
     applyRemoteVideoState(c);
     applyCallLayout(c);
     if (c.from === role) name.textContent = role === 'owner' ? 'Client' : 'Nexatech';
+  }
+
+  function pipGrip() {
+    const grip = document.createElement('span');
+    grip.className = 'dm-call-pip-grip';
+    grip.setAttribute('aria-hidden', 'true');
+    return grip;
+  }
+
+  function installPipDrag(tile, c) {
+    if (!tile) return;
+    const grip = tile.querySelector('.dm-call-pip-grip');
+    let drag = null;
+    const start = (event) => {
+      if (!grip || !event.target.closest('.dm-call-pip-grip')) return;
+      if (event.button !== 0) return;
+      const rect = tile.getBoundingClientRect();
+      drag = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top, moved: false };
+      tile.setPointerCapture?.(event.pointerId);
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const move = (event) => {
+      if (!drag || !overlay) return;
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+      const maxLeft = Math.max(0, window.innerWidth - tile.offsetWidth);
+      const maxTop = Math.max(0, window.innerHeight - tile.offsetHeight);
+      const left = Math.max(0, Math.min(maxLeft, drag.left + dx));
+      const top = Math.max(0, Math.min(maxTop, drag.top + dy));
+      tile.style.left = left + 'px';
+      tile.style.top = top + 'px';
+      tile.style.right = 'auto';
+      tile.style.bottom = 'auto';
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const end = (event) => {
+      if (!drag) return;
+      try { tile.releasePointerCapture?.(event.pointerId); } catch {}
+      drag = null;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    tile.addEventListener('pointerdown', start);
+    tile.addEventListener('pointermove', move);
+    tile.addEventListener('pointerup', end);
+    tile.addEventListener('pointercancel', end);
+  }
+
+  function scheduleControlsHide(c) {
+    if (!overlay) return;
+    const reveal = () => {
+      if (!overlay || call !== c) return;
+      overlay.classList.remove('dm-controls-hidden');
+      clearTimeout(c.controlsTimer);
+      if (!(c.screenSharing || c.remoteScreen)) return;
+      c.controlsTimer = setTimeout(() => {
+        if (!overlay || call !== c || !(c.screenSharing || c.remoteScreen)) return;
+        if (c.controlRequested || c.controlGranted) return;
+        overlay.classList.add('dm-controls-hidden');
+      }, 3200);
+    };
+    overlay.addEventListener('pointermove', reveal, { passive: true });
+    overlay.addEventListener('pointerdown', reveal, { passive: true });
+    c.revealControls = reveal;
+    reveal();
   }
 
   function setStatus(text) {
@@ -301,23 +506,16 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
   function toggleCamera() {
     const c = call;
     if (!c || !c.localStream) return;
-    if (c.screenSharing || c.screenPending) {
-      toast('Stop screen sharing before changing the camera.');
-      return;
-    }
     c.cameraOff = !c.cameraOff;
     c.localStream.getVideoTracks().forEach((t) => { t.enabled = !c.cameraOff; });
     if (els && els.self) els.self.classList.toggle('dm-call-camera-off', c.cameraOff);
+    sendCameraState(c, !c.cameraOff);
     renderControls();
   }
 
   async function flipCamera() {
     const c = call;
     if (!c || c.mode !== 'video' || !c.localStream || c.flipping) return;
-    if (c.screenSharing || c.screenPending) {
-      toast('Stop screen sharing before switching the camera.');
-      return;
-    }
     c.flipping = true;
     const next = c.facing === 'environment' ? 'user' : 'environment';
     const oldFacing = c.facing || 'user';
@@ -355,19 +553,10 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       if (!newTrack) throw new Error('No camera track available');
       newTrack.enabled = wasEnabled && !c.cameraOff;
       c.localStream.addTrack(newTrack);
-      const sender = videoSender(c);
-      const sendVideo = !isInboxViewer(c);
-      if (sender && sendVideo) {
-        try {
-          await sender.replaceTrack(newTrack);
-        } catch {
-          try { c.pc.removeTrack(sender); } catch {}
-          try { c.videoSender = c.pc.addTrack(newTrack, c.localStream); } catch {}
-        }
-      } else if (sender) {
-        try { await sender.replaceTrack(null); } catch {}
-      } else if (c.pc && sendVideo) {
-        try { c.videoSender = c.pc.addTrack(newTrack, c.localStream); } catch {}
+      if (c.screenSharing || c.screenPending || c.nativeScreenRequested) {
+        await setSecondaryVideo(c, newTrack);
+      } else {
+        await setPrimaryVideo(c, newTrack);
       }
       const settings = newTrack.getSettings ? newTrack.getSettings() : {};
       c.facing = settings.facingMode === 'environment' ? 'environment' : (settings.facingMode === 'user' ? 'user' : next);
@@ -426,34 +615,29 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     if (c.screenSharing || c.nativeScreenActivating || call !== c || c.nativeScreen !== ns) return;
     c.nativeScreenActivating = true;
     try {
-      let replaced = false;
-      const sender = videoSender(c);
-      if (sender) {
-        try {
-          await sender.replaceTrack(ns.track);
-          replaced = true;
-        } catch {}
-      }
-      if (!replaced && c.pc) {
-        try {
-          c.videoSender = c.pc.addTrack(ns.track, ns.stream);
-          replaced = true;
-        } catch {}
-      }
-      if (!replaced) {
+      const camera = c.localStream?.getVideoTracks?.()[0] || null;
+      const primaryOk = await setPrimaryVideo(c, ns.track);
+      const secondaryOk = camera ? await setSecondaryVideo(c, camera) : false;
+      if (!primaryOk || !secondaryOk) {
+        if (camera) await setPrimaryVideo(c, camera);
+        await setSecondaryVideo(c, null);
         nativeScreenFailed('Could not start screen sharing.');
         return;
       }
       if (call !== c || c.nativeScreen !== ns) {
-        const camera = c.localStream?.getVideoTracks?.()[0];
-        if (camera && !isInboxViewer(c)) await setOutgoingVideo(c, camera);
+        if (camera) await setPrimaryVideo(c, camera);
+        await setSecondaryVideo(c, null);
         return;
       }
       c.screenSharing = true;
       c.screenPending = false;
-      setCallFocus(c, false);
-      if (els && els.localVideo) {
-        els.localVideo.srcObject = ns.stream;
+      setCallFocus(c, '');
+      if (els && els.localScreenVideo) {
+        els.localScreenVideo.srcObject = ns.stream;
+        els.localScreenVideo.play().catch(() => {});
+      }
+      if (els && els.localVideo && c.localStream) {
+        els.localVideo.srcObject = c.localStream;
         els.localVideo.play().catch(() => {});
       }
       applyRemoteScreenMode(c);
@@ -566,6 +750,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
   async function stopScreenShare(notify = true, fromNative = false) {
     const c = call;
     if (!c || (!c.screenSharing && !c.screenPending && !c.nativeScreenRequested)) return;
+    c.screenRequest = (c.screenRequest || 0) + 1;
     const wasSharing = c.screenSharing;
     const wasPending = c.screenPending;
     const requested = c.nativeScreenRequested;
@@ -583,14 +768,16 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     if (screen) screen.getTracks().forEach((track) => { try { track.stop(); } catch {} });
     const camera = c.localStream?.getVideoTracks?.()[0];
     if (c.pc) {
-      if (isInboxViewer(c)) await setOutgoingVideo(c, null);
-      else if (camera) await setOutgoingVideo(c, camera);
+      if (camera) await setPrimaryVideo(c, camera);
+      await setSecondaryVideo(c, null);
     }
     if (els && els.localVideo && c.localStream) {
       els.localVideo.srcObject = c.localStream;
       els.localVideo.play().catch(() => {});
     }
-    setCallFocus(c, false);
+    if (els && els.localScreenVideo) els.localScreenVideo.srcObject = null;
+    if (c.supportHost && (c.controlGranted || c.controlRequested)) revokeControl(c);
+    setCallFocus(c, '');
     applyRemoteScreenMode(c);
     if (call === c) {
       setStatus(c.remoteScreen ? 'Screen shared' : 'In call');
@@ -631,45 +818,66 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       toast('Screen sharing is not supported on this device. Use a desktop browser.');
       return;
     }
+    c.screenPending = true;
+    c.screenRequest = (c.screenRequest || 0) + 1;
+    const requestId = c.screenRequest;
+    setStatus('Waiting for screen access.');
+    renderControls();
     let screen;
     try {
       screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
     } catch (e) {
+      if (call !== c || requestId !== c.screenRequest || !c.screenPending) return;
+      c.screenPending = false;
+      setStatus(c.remoteScreen ? 'Screen shared' : 'In call');
+      renderControls();
       if (auto) toast('Call connected. Tap Share screen to start sharing.');
       else if (e && e.name !== 'NotAllowedError' && e.name !== 'AbortError') toast('Could not start screen sharing.');
+      return;
+    }
+    if (call !== c || requestId !== c.screenRequest || !c.screenPending) {
+      screen.getTracks().forEach((item) => { try { item.stop(); } catch {} });
       return;
     }
     const track = screen.getVideoTracks()[0];
     if (!track) {
       screen.getTracks().forEach((item) => { try { item.stop(); } catch {} });
+      c.screenPending = false;
+      setStatus(c.remoteScreen ? 'Screen shared' : 'In call');
+      renderControls();
       toast('Could not start screen sharing.');
       return;
     }
-    let replaced = false;
-    const sender = videoSender(c);
-    if (sender) {
-      try {
-        await sender.replaceTrack(track);
-        replaced = true;
-      } catch {}
-    }
-    if (!replaced) {
-      try {
-        c.videoSender = c.pc.addTrack(track, screen);
-        replaced = true;
-      } catch {}
-    }
-    if (!replaced) {
+    const camera = c.localStream?.getVideoTracks?.()[0] || null;
+    const primaryOk = await setPrimaryVideo(c, track);
+    const secondaryOk = camera ? await setSecondaryVideo(c, camera) : false;
+    if (!primaryOk || !secondaryOk) {
       screen.getTracks().forEach((item) => { try { item.stop(); } catch {} });
+      if (camera) await setPrimaryVideo(c, camera);
+      await setSecondaryVideo(c, null);
+      c.screenPending = false;
+      setStatus(c.remoteScreen ? 'Screen shared' : 'In call');
+      renderControls();
       toast('Could not start screen sharing.');
       return;
     }
+    if (call !== c || requestId !== c.screenRequest || !c.screenPending) {
+      screen.getTracks().forEach((item) => { try { item.stop(); } catch {} });
+      if (camera) await setPrimaryVideo(c, camera);
+      await setSecondaryVideo(c, null);
+      return;
+    }
+    c.screenPending = false;
     c.screenStream = screen;
     c.screenSharing = true;
-    setCallFocus(c, false);
+    setCallFocus(c, '');
     track.onended = () => { stopScreenShare(); };
-    if (els && els.localVideo) {
-      els.localVideo.srcObject = screen;
+    if (els && els.localScreenVideo) {
+      els.localScreenVideo.srcObject = screen;
+      els.localScreenVideo.play().catch(() => {});
+    }
+    if (els && els.localVideo && c.localStream) {
+      els.localVideo.srcObject = c.localStream;
       els.localVideo.play().catch(() => {});
     }
     applyRemoteScreenMode(c);
@@ -777,6 +985,306 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     }
   }
 
+  function sendControl(c, message) {
+    if (!c || !c.dc || c.dc.readyState !== 'open') return false;
+    if (c.dc.bufferedAmount > 1024 * 1024) return false;
+    try {
+      c.dc.send(JSON.stringify(message));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function setupDataChannel(c, channel) {
+    if (!channel) return;
+    c.dc = channel;
+    channel.onopen = () => {
+      if (call === c) {
+        renderControls();
+        updateControlBanner(c);
+      }
+    };
+    channel.onclose = () => {
+      if (c.dc === channel) c.dc = null;
+      if (c.supportHost && c.controlGranted) {
+        c.controlGranted = false;
+        c.controlRequested = false;
+        remoteControlApi()?.enable(false).catch?.(() => {});
+        updateControlBanner(c);
+        renderControls();
+      }
+    };
+    channel.onmessage = (event) => {
+      let message = null;
+      try { message = JSON.parse(event.data); } catch { return; }
+      handleControlPacket(c, message);
+    };
+  }
+
+  function handleControlPacket(c, message) {
+    if (!c || !message || !c.support) return;
+    const type = String(message.type || '');
+    if (c.supportHost) {
+      if (type === 'control-request') {
+        c.controlRequested = true;
+        c.revealControls?.();
+        updateControlBanner(c);
+        renderControls();
+        toast('Remote control requested. Allow only if you trust the other person.');
+      } else if (type === 'control-released') {
+        revokeControl(c);
+      } else if (type === 'control-input') {
+        if (c.controlGranted) {
+          const control = remoteControlApi();
+          if (control) control.inject(message.event);
+        }
+      }
+    } else if (c.supportController) {
+      if (type === 'control-granted') {
+        c.controlGranted = true;
+        c.controlRequested = false;
+        updateControlBanner(c);
+        renderControls();
+        c.revealControls?.();
+        toast('Remote control enabled. Click the shared screen to control it.');
+      } else if (type === 'control-denied') {
+        c.controlRequested = false;
+        c.controlGranted = false;
+        updateControlBanner(c);
+        renderControls();
+        toast('The other person denied remote control.');
+      } else if (type === 'control-revoked') {
+        c.controlGranted = false;
+        c.controlRequested = false;
+        updateControlBanner(c);
+        renderControls();
+        toast('Remote control was stopped.');
+      }
+    }
+  }
+
+  function updateControlBanner(c) {
+    if (!els || !els.consent) return;
+    let visible = false;
+    let message = '';
+    let allowVisible = false;
+    let denyVisible = false;
+    let denyText = 'Deny';
+    if (c && c.supportHost) {
+      if (c.controlGranted) {
+        visible = true;
+        message = 'Remote control is active. You can stop it at any time.';
+        denyVisible = true;
+        denyText = 'Stop control';
+      } else if (c.controlRequested) {
+        visible = true;
+        message = (c.fromName || 'The other person') + ' wants to control this device. Only allow if you trust them.';
+        allowVisible = true;
+        denyVisible = true;
+      }
+    } else if (c && c.supportController) {
+      if (c.controlGranted) {
+        visible = true;
+        message = 'You have remote control. Click and type on the shared screen.';
+        denyVisible = true;
+        denyText = 'Release control';
+      } else if (c.controlRequested) {
+        visible = true;
+        message = 'Waiting for the other person to allow remote control.';
+        denyVisible = true;
+        denyText = 'Cancel';
+      }
+    }
+    els.consent.classList.toggle('dm-hidden', !visible);
+    els.consentText.textContent = message;
+    els.consentAllow.classList.toggle('dm-hidden', !allowVisible);
+    els.consentDeny.classList.toggle('dm-hidden', !denyVisible);
+    els.consentDeny.textContent = denyText;
+  }
+
+  function requestControl(c) {
+    if (!c || !c.supportController || c.controlGranted) return;
+    if (!c.dc || c.dc.readyState !== 'open') {
+      toast('Wait for the call to connect, then try again.');
+      return;
+    }
+    c.controlRequested = true;
+    if (!sendControl(c, { type: 'control-request' })) {
+      c.controlRequested = false;
+      toast('Could not request remote control.');
+      return;
+    }
+    updateControlBanner(c);
+    renderControls();
+  }
+
+  async function grantControl(c) {
+    if (!c || !c.supportHost) return;
+    const control = remoteControlApi();
+    if (!control) {
+      toast('Remote control works in the Windows and macOS apps.');
+      return;
+    }
+    const result = await control.enable(true).catch(() => null);
+    if (!result || !result.ok) {
+      toast(result?.error || 'Could not enable remote control. Check system permissions and try again.');
+      return;
+    }
+    c.controlGranted = true;
+    c.controlRequested = false;
+    sendControl(c, { type: 'control-granted' });
+    updateControlBanner(c);
+    renderControls();
+    c.revealControls?.();
+    toast('Remote control enabled');
+  }
+
+  function denyControl(c) {
+    if (!c) return;
+    c.controlRequested = false;
+    c.controlGranted = false;
+    sendControl(c, { type: 'control-denied' });
+    remoteControlApi()?.enable(false).catch?.(() => {});
+    updateControlBanner(c);
+    renderControls();
+  }
+
+  async function revokeControl(c) {
+    if (!c) return;
+    const wasGranted = c.controlGranted;
+    c.controlGranted = false;
+    c.controlRequested = false;
+    sendControl(c, { type: 'control-revoked' });
+    if (wasGranted) await remoteControlApi()?.enable(false).catch?.(() => {});
+    updateControlBanner(c);
+    renderControls();
+    if (wasGranted) toast('Remote control stopped');
+  }
+
+  function releaseControl(c) {
+    if (!c) return;
+    c.controlGranted = false;
+    c.controlRequested = false;
+    sendControl(c, { type: 'control-released' });
+    updateControlBanner(c);
+    renderControls();
+  }
+
+  function controlActive(c) {
+    return !!(c && c.supportController && c.controlGranted && c.remoteScreen && c.pc && c.pc.connectionState === 'connected');
+  }
+
+  function normalizedPoint(c, event) {
+    if (!els || !els.remoteVideo) return null;
+    const video = els.remoteVideo;
+    const rect = video.getBoundingClientRect();
+    const vw = video.videoWidth || 16;
+    const vh = video.videoHeight || 9;
+    if (!rect.width || !rect.height) return null;
+    const scale = Math.min(rect.width / vw, rect.height / vh);
+    const width = vw * scale;
+    const height = vh * scale;
+    const left = rect.left + (rect.width - width) / 2;
+    const top = rect.top + (rect.height - height) / 2;
+    const x = (event.clientX - left) / width;
+    const y = (event.clientY - top) / height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+    return { x, y };
+  }
+
+  function sendInput(c, payload) {
+    if (!controlActive(c)) return false;
+    if (payload.type === 'move') {
+      const now = performance.now();
+      if (c.lastMoveAt && now - c.lastMoveAt < 16) return false;
+      c.lastMoveAt = now;
+    }
+    return sendControl(c, { type: 'control-input', event: payload });
+  }
+
+  function vkFor(event) {
+    const keyCode = Number(event.keyCode);
+    if (Number.isInteger(keyCode) && keyCode > 0 && keyCode < 256) return keyCode;
+    const map = {
+      Enter: 13, Tab: 9, Escape: 27, Backspace: 8, Delete: 46,
+      ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40,
+      Home: 36, End: 35, PageUp: 33, PageDown: 34, Insert: 45,
+      Shift: 16, Control: 17, Alt: 18, Meta: 91, CapsLock: 20,
+      ' ': 32, Spacebar: 32
+    };
+    return map[event.key] || 0;
+  }
+
+  function installRemoteInput(c) {
+    if (!overlay || !els || !els.remote) return;
+    const remote = els.remote;
+    c.inputHandlers = [];
+    const add = (target, name, handler, options) => {
+      target.addEventListener(name, handler, options);
+      c.inputHandlers.push(() => target.removeEventListener(name, handler, options));
+    };
+    add(remote, 'pointermove', (event) => {
+      if (!controlActive(c)) return;
+      const point = normalizedPoint(c, event);
+      if (!point) return;
+      sendInput(c, { type: 'move', x: point.x, y: point.y });
+    });
+    add(remote, 'pointerdown', (event) => {
+      if (!controlActive(c)) return;
+      const point = normalizedPoint(c, event);
+      if (!point) return;
+      event.preventDefault();
+      try { remote.setPointerCapture(event.pointerId); } catch {}
+      sendInput(c, { type: 'move', x: point.x, y: point.y });
+      sendInput(c, { type: 'down', button: event.button });
+    });
+    add(remote, 'pointerup', (event) => {
+      if (!controlActive(c)) return;
+      event.preventDefault();
+      try { remote.releasePointerCapture(event.pointerId); } catch {}
+      sendInput(c, { type: 'up', button: event.button });
+    });
+    add(remote, 'pointercancel', () => {
+      if (!controlActive(c)) return;
+      sendInput(c, { type: 'up', button: 0 });
+    });
+    add(remote, 'wheel', (event) => {
+      if (!controlActive(c)) return;
+      const point = normalizedPoint(c, event);
+      if (!point) return;
+      event.preventDefault();
+      sendInput(c, { type: 'move', x: point.x, y: point.y });
+      sendInput(c, { type: 'wheel', delta: Math.max(-1200, Math.min(1200, -event.deltaY || 0)) });
+    }, { passive: false });
+    add(window, 'keydown', (event) => {
+      if (!controlActive(c)) return;
+      const target = event.target;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+      const printable = typeof event.key === 'string' && Array.from(event.key).length === 1 && event.key >= ' ' && !event.ctrlKey && !event.metaKey && !event.altKey;
+      if (printable) {
+        event.preventDefault();
+        sendInput(c, { type: 'char', text: event.key });
+        return;
+      }
+      const vk = vkFor(event);
+      if (!vk) return;
+      event.preventDefault();
+      sendInput(c, { type: 'key', action: 'down', vk });
+    }, true);
+    add(window, 'keyup', (event) => {
+      if (!controlActive(c)) return;
+      const target = event.target;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+      const printable = typeof event.key === 'string' && Array.from(event.key).length === 1 && event.key >= ' ' && !event.ctrlKey && !event.metaKey && !event.altKey;
+      if (printable) return;
+      const vk = vkFor(event);
+      if (!vk) return;
+      event.preventDefault();
+      sendInput(c, { type: 'key', action: 'up', vk });
+    }, true);
+  }
+
   function ensurePeer(c) {
     if (c.pc) return c.pc;
     const pc = new RTCPeerConnection({ iceServers, iceCandidatePoolSize: 4, bundlePolicy: 'max-bundle' });
@@ -785,7 +1293,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     stream.getTracks().forEach((track) => pc.addTrack(track, stream));
     const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'video');
     if (sender) {
-      c.videoSender = sender;
+      c.primaryVideoSender = sender;
       try {
         const params = sender.getParameters();
         params.encodings = params.encodings && params.encodings.length ? params.encodings : [{}];
@@ -794,28 +1302,57 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
         sender.setParameters(params).catch(() => {});
       } catch {}
     }
+    try {
+      const screenTransceiver = pc.addTransceiver('video', { direction: 'sendrecv' });
+      c.secondaryVideoSender = screenTransceiver.sender;
+    } catch {}
+    if (c.support && c.from === role) {
+      try { setupDataChannel(c, pc.createDataChannel('nexatech-control', { ordered: true })); } catch {}
+    }
+    pc.ondatachannel = (event) => {
+      if (c.support) setupDataChannel(c, event.channel);
+    };
     pc.ontrack = (event) => {
-      if (event.streams && event.streams.length) {
-        c.remoteStream = event.streams[0];
-      } else {
-        if (!c.remoteStream) c.remoteStream = new MediaStream();
-        c.remoteStream.addTrack(event.track);
-      }
-      if (els && els.remoteVideo) els.remoteVideo.srcObject = c.remoteStream;
-      if (els && els.remoteAudio) els.remoteAudio.srcObject = c.remoteStream;
-      if (overlay && c.mode === 'video' && event.track && event.track.kind === 'video') overlay.classList.add('dm-call-video');
-      if (event.track && event.track.kind === 'video') {
-        c.remoteCameraOff = false;
-        event.track.onmute = () => {
+      const track = event.track;
+      const videoTransceivers = pc.getTransceivers().filter((t) => t.receiver && t.receiver.track && t.receiver.track.kind === 'video');
+      const videoIndex = track && track.kind === 'video' ? videoTransceivers.indexOf(event.transceiver) : -1;
+      if (track && track.kind === 'audio') {
+        if (!c.remoteStream) c.remoteStream = event.streams?.[0] || new MediaStream();
+        if (!c.remoteStream.getTracks().some((item) => item.id === track.id)) c.remoteStream.addTrack(track);
+        if (els && els.remoteAudio) els.remoteAudio.srcObject = c.remoteStream;
+      } else if (track && track.kind === 'video' && videoIndex === 1) {
+        c.remoteCameraStream = event.streams?.[0] || new MediaStream([track]);
+        if (els && els.remoteCamVideo) {
+          els.remoteCamVideo.srcObject = c.remoteCameraStream;
+          els.remoteCamVideo.play().catch(() => {});
+        }
+        track.onmute = () => {
           c.remoteCameraOff = true;
           applyRemoteVideoState(c);
         };
-        event.track.onunmute = () => {
+        track.onunmute = () => {
           c.remoteCameraOff = false;
           applyRemoteVideoState(c);
         };
-        applyRemoteVideoState(c);
+      } else if (track && track.kind === 'video') {
+        if (!c.remoteStream) c.remoteStream = event.streams?.[0] || new MediaStream();
+        if (!c.remoteStream.getTracks().some((item) => item.id === track.id)) c.remoteStream.addTrack(track);
+        c.remotePrimaryVideoTrack = track;
+        if (els && els.remoteVideo) els.remoteVideo.srcObject = c.remoteStream;
+        if (!c.remoteScreen) {
+          track.onmute = () => {
+            c.remoteCameraOff = true;
+            applyRemoteVideoState(c);
+          };
+          track.onunmute = () => {
+            c.remoteCameraOff = false;
+            applyRemoteVideoState(c);
+          };
+        }
       }
+      if (els && els.remoteAudio) els.remoteAudio.srcObject = c.remoteStream;
+      if (overlay && c.mode === 'video' && track && track.kind === 'video') overlay.classList.add('dm-call-video');
+      applyCallLayout(c);
       playRemote();
       if (call === c) {
         setStatus('In call');
@@ -837,6 +1374,10 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
         startDuration(c);
         playRemote();
         applyRemoteScreenMode(c);
+        if (c.support) {
+          renderControls();
+          updateControlBanner(c);
+        }
         maybeStartAutoScreenShare(c);
       } else if (state === 'failed') {
         attemptReconnect(c, true);
@@ -931,12 +1472,20 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
         const active = !!(packet.data && packet.data.active);
         if (active && (c.screenSharing || c.screenPending || c.nativeScreenRequested)) return;
         c.remoteScreen = active;
-        if (active) c.focusCamera = false;
+        if (active) {
+          if (c.focusTile) setCallFocus(c, '');
+        } else if (c.supportHost && c.controlGranted) {
+          revokeControl(c);
+        }
         applyRemoteScreenMode(c);
+        updateControlBanner(c);
         renderControls();
       } else if (packet.type === 'camera') {
         c.remoteCameraOff = !(packet.data && packet.data.active);
         applyRemoteVideoState(c);
+        if (els && els.remoteCamVideo) els.remoteCamVideo.play().catch(() => {});
+      } else if (packet.type === 'control') {
+        handleControlPacket(c, packet.data || {});
       }
     } catch (e) {
       console.error('call signal failed', e);
@@ -966,10 +1515,17 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     clearTimeout(c.reconnectTimer);
     clearInterval(c.durationTimer);
     clearInterval(c.pollTimer);
+    clearTimeout(c.controlsTimer);
+    if (c.controlGranted || c.supportHost) {
+      try { remoteControlApi()?.enable(false).catch?.(() => {}); } catch {}
+    }
+    try { if (c.dc) c.dc.close(); } catch {}
+    (c.inputHandlers || []).forEach((off) => { try { off(); } catch {} });
     try { if (c.pc) c.pc.close(); } catch {}
     (c.screenStream ? c.screenStream.getTracks() : []).forEach((track) => { try { track.stop(); } catch {} });
     (c.localStream ? c.localStream.getTracks() : []).forEach((track) => { try { track.stop(); } catch {} });
     (c.remoteStream ? c.remoteStream.getTracks() : []).forEach((track) => { try { track.stop(); } catch {} });
+    (c.remoteCameraStream ? c.remoteCameraStream.getTracks() : []).forEach((track) => { try { track.stop(); } catch {} });
     closeOverlay();
     if (message) toast(message);
   }
@@ -999,6 +1555,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       toast('You are already in a call.');
       return;
     }
+    closeSupportModal();
     const autoShare = !!(options && options.share);
     const spec = typeof startPath === 'function' ? startPath(mode, options) : startPath;
     if (!spec) {
@@ -1062,11 +1619,19 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       screenStream: null,
       remoteScreen: false,
       remoteCameraOff: true,
-      focusCamera: false,
-      videoSender: null,
+      remoteCameraStream: null,
+      focusTile: '',
+      primaryVideoSender: null,
+      secondaryVideoSender: null,
       nativeScreenRequested: false,
       nativeScreen: null,
-      nativeScreenActivating: false
+      nativeScreenActivating: false,
+      support: !!info.support,
+      supportHost: info.support_host === role,
+      supportController: !!info.support && info.from === role,
+      controlRequested: false,
+      controlGranted: false,
+      dc: null
     };
     buildOverlay(call);
     attachLocalVideo(call);
@@ -1079,7 +1644,239 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
     }, RING_MS + 5000);
   }
 
+  function closeSupportModal() {
+    if (!supportModal) return;
+    try { supportModal.remove(); } catch {}
+    supportModal = null;
+  }
+
+  function supportModalNode() {
+    const modal = document.createElement('div');
+    modal.className = 'dm-modal dm-support-modal';
+    const card = document.createElement('div');
+    card.className = 'dm-modal-card dm-support-card';
+    const head = document.createElement('div');
+    head.className = 'dm-modal-head';
+    const titleWrap = document.createElement('div');
+    const title = document.createElement('b');
+    title.textContent = 'Remote support';
+    const sub = document.createElement('small');
+    sub.textContent = 'Create a 6-digit code on the device that needs help, then enter it on the other device.';
+    titleWrap.append(title, sub);
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'dm-icon-btn';
+    close.setAttribute('aria-label', 'Close');
+    close.textContent = '\u00d7';
+    close.addEventListener('click', closeSupportModal);
+    head.append(titleWrap, close);
+
+    const body = document.createElement('div');
+    body.className = 'dm-modal-body';
+    const codeBox = document.createElement('div');
+    codeBox.className = 'dm-support-code-box';
+    const codeLabel = document.createElement('span');
+    codeLabel.textContent = 'Your support code';
+    const codeValue = document.createElement('b');
+    codeValue.className = 'dm-support-code';
+    codeValue.textContent = '------';
+    const codeHint = document.createElement('small');
+    codeHint.textContent = 'Codes expire after 10 minutes and work once.';
+    codeBox.append(codeLabel, codeValue, codeHint);
+
+    const create = document.createElement('button');
+    create.type = 'button';
+    create.className = 'dm-btn dm-btn-primary';
+    create.textContent = 'Create support code';
+    create.addEventListener('click', async () => {
+      const convId = typeof getConversationId === 'function' ? getConversationId() : null;
+      if (!convId) {
+        toast('Select a conversation first.');
+        return;
+      }
+      create.disabled = true;
+      create.textContent = 'Creating...';
+      try {
+        const payload = await api(basePath + 'support/code', {
+          method: 'POST',
+          body: JSON.stringify(role === 'owner' ? { conversation_id: convId } : {})
+        });
+        codeValue.textContent = String(payload.code || '').replace(/(\d{3})(\d{3})/, '$1 $2');
+        codeHint.textContent = 'Give this code to the other person. It expires ' + new Date(payload.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.';
+        toast('Support code created');
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        create.disabled = false;
+        create.textContent = 'Create support code';
+      }
+    });
+
+    const divider = document.createElement('div');
+    divider.className = 'dm-support-divider';
+    divider.textContent = 'or connect to another device';
+
+    const input = document.createElement('input');
+    input.className = 'dm-input dm-support-input';
+    input.type = 'text';
+    input.inputMode = 'numeric';
+    input.autocomplete = 'one-time-code';
+    input.maxLength = 7;
+    input.placeholder = 'Enter 6-digit code';
+    input.setAttribute('aria-label', 'Enter support code');
+    input.addEventListener('input', () => {
+      const digits = input.value.replace(/\D/g, '').slice(0, 6);
+      input.value = digits.length > 3 ? digits.slice(0, 3) + ' ' + digits.slice(3) : digits;
+    });
+
+    const connect = document.createElement('button');
+    connect.type = 'button';
+    connect.className = 'dm-btn dm-btn-primary';
+    connect.textContent = 'Connect';
+    connect.addEventListener('click', async () => {
+      const code = input.value.replace(/\D/g, '');
+      if (code.length !== 6) {
+        toast('Enter the 6-digit support code.');
+        input.focus();
+        return;
+      }
+      connect.disabled = true;
+      connect.textContent = 'Connecting...';
+      const started = await joinSupport(code);
+      if (!started) {
+        connect.disabled = false;
+        connect.textContent = 'Connect';
+      }
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        connect.click();
+      }
+    });
+
+    const note = document.createElement('small');
+    note.className = 'dm-support-note';
+    note.textContent = 'Remote control must be allowed on the device being controlled. You can stop control at any time.';
+
+    body.append(codeBox, create, divider, input, connect, note);
+    card.append(head, body);
+    modal.appendChild(card);
+    modal.addEventListener('click', (event) => {
+      if (event.target === modal) closeSupportModal();
+    });
+    modal.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeSupportModal();
+    });
+    document.body.appendChild(modal);
+    return { modal, input };
+  }
+
+  function openSupport() {
+    if (call) {
+      toast('Finish the current call before starting remote support.');
+      return;
+    }
+    if (!remoteControlApi()) {
+      toast('Remote support works in the installed Windows and macOS apps.');
+      return;
+    }
+    if (supportModal) {
+      const input = supportModal.querySelector('.dm-support-input');
+      if (input) input.focus();
+      return;
+    }
+    supportModal = supportModalNode().modal;
+    const input = supportModal.querySelector('.dm-support-input');
+    if (input) setTimeout(() => input.focus(), 40);
+  }
+
+  async function joinSupport(code) {
+    if (call) {
+      toast('Finish the current call before starting remote support.');
+      return false;
+    }
+    let stream;
+    try {
+      stream = await getUserMedia('video');
+    } catch {
+      toast(await mediaPermissionMessage('video'));
+      return false;
+    }
+    await loadIce(true);
+    if (call) {
+      stream.getTracks().forEach((track) => track.stop());
+      toast('You already have a call in progress.');
+      return false;
+    }
+    let data;
+    try {
+      data = await api(basePath + 'support/claim', {
+        method: 'POST',
+        body: JSON.stringify({ code: String(code || '').replace(/\D/g, '').slice(0, 6) })
+      });
+    } catch (e) {
+      stream.getTracks().forEach((track) => track.stop());
+      toast(e.message);
+      return false;
+    }
+    const info = data.call || {};
+    closeSupportModal();
+    call = {
+      id: info.id,
+      mode: 'video',
+      from: info.from || role,
+      fromName: info.from_name,
+      status: 'ringing',
+      incoming: false,
+      autoScreenShare: false,
+      localStream: stream,
+      remoteStream: null,
+      pc: null,
+      seq: 0,
+      seen: new Set(),
+      pendingIce: [],
+      durationTimer: null,
+      pollTimer: null,
+      ringTimer: null,
+      reconnectTimer: null,
+      startedAt: 0,
+      muted: false,
+      cameraOff: false,
+      facing: 'user',
+      iceRestarted: false,
+      screenSharing: false,
+      screenPending: false,
+      screenStream: null,
+      remoteScreen: false,
+      remoteCameraOff: true,
+      remoteCameraStream: null,
+      focusTile: '',
+      primaryVideoSender: null,
+      secondaryVideoSender: null,
+      nativeScreenRequested: false,
+      nativeScreen: null,
+      nativeScreenActivating: false,
+      support: true,
+      supportHost: false,
+      supportController: true,
+      controlRequested: false,
+      controlGranted: false,
+      dc: null
+    };
+    buildOverlay(call);
+    attachLocalVideo(call);
+    setStatus('Ringing for remote support.');
+    startRingtone('ringback');
+    startPolling();
+    call.ringTimer = setTimeout(() => {
+      if (call && call.status === 'ringing') hangup('No answer');
+    }, RING_MS + 5000);
+    return true;
+  }
+
   function beginIncoming(info) {
+    closeSupportModal();
     call = {
       id: info.id,
       mode: info.mode || 'video',
@@ -1087,7 +1884,7 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       fromName: info.from_name,
       status: 'ringing',
       incoming: true,
-      autoScreenShare: false,
+      autoScreenShare: !!info.share_from && info.share_from === role,
       localStream: null,
       remoteStream: null,
       pc: null,
@@ -1108,15 +1905,23 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
       screenStream: null,
       remoteScreen: false,
       remoteCameraOff: true,
-      focusCamera: false,
-      videoSender: null,
+      remoteCameraStream: null,
+      focusTile: '',
+      primaryVideoSender: null,
+      secondaryVideoSender: null,
       nativeScreenRequested: false,
       nativeScreen: null,
-      nativeScreenActivating: false
+      nativeScreenActivating: false,
+      support: !!info.support,
+      supportHost: info.support_host === role,
+      supportController: !!info.support && info.from === role,
+      controlRequested: false,
+      controlGranted: false,
+      dc: null
     };
     buildOverlay(call);
     attachLocalVideo(call);
-    setStatus('Incoming ' + (call.mode === 'voice' ? 'voice' : 'video') + ' call');
+    setStatus(call.support ? 'Incoming remote support request' : ('Incoming ' + (call.mode === 'voice' ? 'voice' : 'video') + ' call'));
     startRingtone('ring');
     vibrate();
     startPolling();
@@ -1260,6 +2065,8 @@ export function createCallController({ role, api, toast, startPath, basePath }) 
 
   return {
     start,
+    openSupport,
+    joinSupport,
     onEvent,
     accept,
     decline,

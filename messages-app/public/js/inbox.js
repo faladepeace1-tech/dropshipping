@@ -147,6 +147,7 @@ const calls = createCallController({
   api,
   toast,
   basePath: '/api/dm/owner/calls/',
+  getConversationId: () => state.activeId,
   startPath: (mode, options = {}) => {
     const convId = state.activeId;
     if (!convId) return null;
@@ -1773,6 +1774,13 @@ function bind() {
   $('#inbox-call-btn')?.addEventListener('click', () => startCall('voice'));
   $('#inbox-video-btn')?.addEventListener('click', () => startCall('video'));
   $('#inbox-share-btn')?.addEventListener('click', () => startCall('video', { share: true }));
+  $('#inbox-support-btn')?.addEventListener('click', () => {
+    if (!state.activeId) {
+      toast('Select a conversation first.');
+      return;
+    }
+    calls.openSupport();
+  });
   els.attachBtn?.addEventListener('click', (event) => {
     event.stopPropagation();
     toggleAttachMenu();

@@ -4993,6 +4993,56 @@ function dmOfferPayload(body){
 // --- Native in-page calls: ring -> answer -> live WebRTC audio/video ---
 const dmCalls = new Map(); // callId -> call state
 const DM_CALL_RING_MS = Math.max(5000, parseInt(process.env.DM_CALL_RING_MS, 10) || 120000);
+const dmSupportSessions = new Map(); // 6-digit code -> short-lived support session
+const dmSupportAttempts = new Map(); // rate-limit bucket -> attempt timestamps
+const DM_SUPPORT_TTL_MS = Math.max(60000, parseInt(process.env.DM_SUPPORT_TTL_MS, 10) || 10 * 60 * 1000);
+const DM_SUPPORT_MAX_ATTEMPTS = Math.max(1, parseInt(process.env.DM_SUPPORT_MAX_ATTEMPTS, 10) || 8);
+const DM_SUPPORT_ATTEMPT_WINDOW_MS = 5 * 60 * 1000;
+function dmSupportLog(event, data){
+  try{ console.log('[dm-support] ' + event + ' ' + JSON.stringify({ ...(data || {}), at: new Date().toISOString() })); }catch{}
+}
+function dmSupportPrune(){
+  const now = Date.now();
+  for(const [code, session] of dmSupportSessions){
+    if(session.expiresAt <= now || session.callId) dmSupportSessions.delete(code);
+  }
+  for(const [key, attempts] of dmSupportAttempts){
+    const kept = attempts.filter((at) => now - at < DM_SUPPORT_ATTEMPT_WINDOW_MS);
+    if(kept.length) dmSupportAttempts.set(key, kept);
+    else dmSupportAttempts.delete(key);
+  }
+}
+function dmSupportCanAttempt(key){
+  const now = Date.now();
+  const attempts = (dmSupportAttempts.get(key) || []).filter((at) => now - at < DM_SUPPORT_ATTEMPT_WINDOW_MS);
+  if(attempts.length >= DM_SUPPORT_MAX_ATTEMPTS) return false;
+  attempts.push(now);
+  dmSupportAttempts.set(key, attempts);
+  return true;
+}
+function dmSupportNewCode(convId, hostRole, hostName){
+  dmSupportPrune();
+  for(const [code, session] of dmSupportSessions){
+    if(Number(session.conversationId) === Number(convId) && session.hostRole === hostRole){
+      dmSupportSessions.delete(code);
+    }
+  }
+  let code = '';
+  do{ code = String(crypto.randomInt(0, 1000000)).padStart(6, '0'); }while(dmSupportSessions.has(code));
+  const session = {
+    code,
+    conversationId: Number(convId),
+    hostRole,
+    hostName: String(hostName || (hostRole === 'owner' ? 'Nexatech' : 'Client')).slice(0, 120),
+    createdAt: Date.now(),
+    expiresAt: Date.now() + DM_SUPPORT_TTL_MS,
+    claimedAt: null,
+    claimedRole: null,
+    callId: null
+  };
+  dmSupportSessions.set(code, session);
+  return session;
+}
 function dmCallOut(call){
   return {
     id: call.id,
@@ -5005,6 +5055,8 @@ function dmCallOut(call){
     share_from: call.shareFrom || null,
     screen_active: !!call.screenActive,
     screen_from: call.screenFrom || null,
+    support: !!call.support,
+    support_host: call.support ? call.support.hostRole : null,
     created_at: new Date(call.createdAt).toISOString(),
     answered_at: call.answeredAt ? new Date(call.answeredAt).toISOString() : null,
     ended_at: call.endedAt ? new Date(call.endedAt).toISOString() : null
@@ -5061,8 +5113,12 @@ function dmCallFinish(call, status, event){
     fromName: call.fromName, answeredAt: call.answeredAt, endedAt: call.endedAt
   }, status).catch(()=>{}); });
   call.cleanupTimer = setTimeout(()=>{ dmCalls.delete(call.id); dmCallRecorded.delete(call.id); }, 10 * 60 * 1000);
+  if(call.support && call.support.code){
+    dmSupportSessions.delete(String(call.support.code));
+    dmSupportLog('session_end', { conversation_id: call.conversationId, call_id: call.id, code: call.support.code, host_role: call.support.hostRole, status });
+  }
 }
-function dmCreateCall(conv, from, mode, fromName, share){
+function dmCreateCall(conv, from, mode, fromName, share, shareFrom){
   for(const existing of dmCalls.values()){
     if(Number(existing.conversationId) === Number(conv.id) && ['ringing','accepted'].includes(existing.status)){
       dmCallFinish(existing, 'ended', 'call_ended');
@@ -5076,7 +5132,7 @@ function dmCreateCall(conv, from, mode, fromName, share){
     from,
     fromName,
     status: 'ringing',
-    shareFrom: share && callMode === 'video' ? from : null,
+    shareFrom: share && callMode === 'video' ? (shareFrom || from) : null,
     screenActive: false,
     screenFrom: null,
     createdAt: Date.now(),
@@ -5099,6 +5155,7 @@ function dmCallAnswer(call){
   call.status = 'accepted';
   call.answeredAt = Date.now();
   dmCallBroadcast(call, 'call_answered');
+  if(call.support) dmSupportLog('call_accepted', { conversation_id: call.conversationId, call_id: call.id, code: call.support.code, host_role: call.support.hostRole });
   return { ok: true };
 }
 function dmCallDecline(call){
@@ -5112,7 +5169,7 @@ function dmCallHangup(call){
   return { ok: true };
 }
 function dmCallSignal(call, from, type, data){
-  if(!['offer','answer','ice','screen','camera'].includes(type)) return { error: 'Invalid call signal.', status: 400 };
+  if(!['offer','answer','ice','screen','camera','control'].includes(type)) return { error: 'Invalid call signal.', status: 400 };
   if(call.status !== 'accepted') return { error: 'This call is not connected yet.', status: 409 };
   if(type === 'screen'){
     const active = !!(data && data.active);
@@ -5183,6 +5240,74 @@ app.get('/api/dm/ice', (req, res) => {
 function dmCallRoutes(role){
   const auth = role === 'owner' ? requireDmOwner : requireDmUser;
   const base = role === 'owner' ? '/api/dm/owner/calls' : '/api/dm/calls';
+  app.post(base + '/support/code', auth, dmSameOrigin, async (req, res) => {
+    try{
+      let conv;
+      if(role === 'user'){
+        conv = await dmGetConversationForUser(req.dmUser.id);
+      }else{
+        const id = Number(req.body && req.body.conversation_id);
+        conv = id ? await db.prepare('SELECT * FROM dm_conversations WHERE id=?').get(id) : null;
+      }
+      if(!conv) return res.status(404).json({ error: 'Select a client conversation first.' });
+      if(conv.status !== 'open') return res.status(403).json({ error: 'This conversation is closed.' });
+      const hostName = role === 'owner' ? 'Nexatech' : (req.dmUser.name || 'Client');
+      const session = dmSupportNewCode(conv.id, role, hostName);
+      dmSupportLog('code_created', { conversation_id: conv.id, code: session.code, host_role: role });
+      res.json({ ok: true, code: session.code, expires_at: new Date(session.expiresAt).toISOString(), host_role: role, conversation_id: conv.id });
+    }catch(e){
+      console.error('dm support code failed:', e.message);
+      res.status(500).json({ error: 'Could not create a support code.' });
+    }
+  });
+  app.post(base + '/support/claim', auth, dmSameOrigin, async (req, res) => {
+    try{
+      const code = String(req.body && req.body.code || '').replace(/[^\d]/g, '').slice(0, 6);
+      if(code.length !== 6) return res.status(400).json({ error: 'Enter the 6-digit support code.' });
+      const actorId = role === 'owner' ? 'owner' : ('user:' + req.dmUser.id);
+      const bucket = actorId + ':' + String(req.ip || req.socket?.remoteAddress || '');
+      if(!dmSupportCanAttempt(bucket)){
+        dmSupportLog('claim_rate_limited', { actor: actorId, code });
+        return res.status(429).json({ error: 'Too many support code attempts. Wait a few minutes and try again.' });
+      }
+      dmSupportPrune();
+      const session = dmSupportSessions.get(code);
+      if(!session) return res.status(404).json({ error: 'That support code is invalid or has expired.' });
+      if(session.claimedAt) return res.status(409).json({ error: 'That support code has already been used.' });
+      if(session.hostRole === role) return res.status(403).json({ error: 'Use this code in the other Nexatech app.' });
+      let conv;
+      if(role === 'user'){
+        const own = await dmGetConversationForUser(req.dmUser.id);
+        if(Number(own.id) !== Number(session.conversationId)) return res.status(403).json({ error: 'This support code is for a different conversation.' });
+        conv = own;
+      }else{
+        conv = await db.prepare('SELECT * FROM dm_conversations WHERE id=?').get(session.conversationId);
+      }
+      if(!conv || conv.status !== 'open') return res.status(404).json({ error: 'This support code is no longer available.' });
+      const active = [...dmCalls.values()].find((c) => Number(c.conversationId) === Number(conv.id) && ['ringing','accepted'].includes(c.status));
+      if(active) return res.status(409).json({ error: 'A call is already in progress. End it before starting remote support.' });
+      session.claimedAt = Date.now();
+      session.claimedRole = role;
+      const callerName = role === 'owner' ? 'Nexatech' : (req.dmUser.name || 'Client');
+      const call = dmCreateCall(conv, role, 'video', callerName, true, session.hostRole);
+      call.support = { code: session.code, hostRole: session.hostRole, controllerRole: role };
+      session.callId = call.id;
+      dmSupportSessions.delete(code);
+      dmCallBroadcast(call, 'call_ring');
+      dmSupportLog('code_claimed', { conversation_id: conv.id, call_id: call.id, code: session.code, host_role: session.hostRole, controller_role: role });
+      try{
+        if(session.hostRole === 'owner'){
+          dmPushOwner({ title:'Remote support request', body:'A client entered your support code. Open the inbox to allow screen sharing.', url:'/inbox', tag:'dm-support-' + call.id });
+        }else{
+          dmPushUser(conv.user_id, { title:'Remote support request', body:'Nexatech entered your support code. Open Messages to allow screen sharing.', url:'/messages', tag:'dm-support-' + call.id });
+        }
+      }catch{}
+      res.json({ ok: true, call: dmCallOut(call) });
+    }catch(e){
+      console.error('dm support claim failed:', e.message);
+      res.status(500).json({ error: 'Could not start remote support.' });
+    }
+  });
   app.get(base + '/active', auth, async (req, res) => {
     try{
       let call = null;
