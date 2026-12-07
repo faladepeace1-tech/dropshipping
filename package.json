@@ -11,7 +11,7 @@
     "electron:dev": "electron electron-main.cjs --dev",
     "electron:build": "electron-builder --win --x64",
     "electron:build:dir": "electron-builder --win --x64 --dir",
-    "electron:build:mac": "electron-builder --mac --x64 --arm64",
+    "electron:build:mac": "electron-builder --mac",
     "cap:build": "npm run build:web && npx cap sync android",
     "cap:build:apk": "npm run build:web && npx cap sync android && cd android && ./gradlew assembleRelease",
     "cap:open": "npx cap open android",
@@ -85,12 +85,6 @@
           "arch": [
             "x64"
           ]
-        },
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
         }
       ],
       "icon": "public/icons/icon-512.png",
@@ -102,15 +96,7 @@
         {
           "target": "dmg",
           "arch": [
-            "x64",
-            "arm64"
-          ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "x64",
-            "arm64"
+            "universal"
           ]
         }
       ],
@@ -134,9 +120,6 @@
       "shortcutName": "Nexatech Inbox",
       "uninstallDisplayName": "Nexatech Inbox",
       "license": "build-resources/license.txt"
-    },
-    "portable": {
-      "artifactName": "Nexatech-Inbox-Portable-${version}.${ext}"
     },
     "asar": false,
     "npmRebuild": false

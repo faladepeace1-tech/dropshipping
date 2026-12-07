@@ -1,0 +1,63 @@
+name: Build macOS DMGs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/macos-dmg.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'messages-app/package.json'
+      - 'messages-app/package-lock.json'
+      - 'messages-app/build-config.json'
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    name: ${{ matrix.name }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Nexatech Inbox
+            app: inbox
+            workdir: .
+          - name: Nexatech Messages
+            app: messages
+            workdir: messages-app
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ matrix.workdir }}/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ${{ matrix.workdir }}
+        run: npm ci
+
+      - name: Build DMG
+        working-directory: ${{ matrix.workdir }}
+        run: npm run electron:build:mac
+
+      - name: Verify DMG
+        working-directory: ${{ matrix.workdir }}
+        run: |
+          test -n "$(find dist-electron -maxdepth 1 -name '*.dmg' -print -quit)"
+          shasum -a 256 dist-electron/*.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nexatech-${{ matrix.app }}-macOS-DMG
+          path: ${{ matrix.workdir }}/dist-electron/*.dmg
+          if-no-files-found: error
+          retention-days: 30

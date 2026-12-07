@@ -7,7 +7,7 @@
     "electron:dev": "electron electron-main.cjs --dev",
     "electron:build": "electron-builder --win --x64 --config build-config.json",
     "electron:build:dir": "electron-builder --win --x64 --dir --config build-config.json",
-    "electron:build:mac": "electron-builder --mac --x64 --arm64 --config build-config.json",
+    "electron:build:mac": "electron-builder --mac --config build-config.json",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

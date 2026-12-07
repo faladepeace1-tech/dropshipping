@@ -7,8 +7,7 @@
   "mac": {
     "category": "public.app-category.business",
     "target": [
-      { "target": "dmg", "arch": ["x64", "arm64"] },
-      { "target": "zip", "arch": ["x64", "arm64"] }
+      { "target": "dmg", "arch": ["universal"] }
     ],
     "icon": "public/icons/icon-512.png",
     "artifactName": "Nexatech-Messages-${version}-${arch}.${ext}",
@@ -23,12 +22,11 @@
     }
   },
   "win": {
-    "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }],
+    "target": [{ "target": "nsis", "arch": ["x64"] }],
     "icon": "public/icons/icon-512.png",
     "artifactName": "Nexatech-Messages-Setup-${version}.${ext}"
   },
   "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "Nexatech Messages" },
-  "portable": { "artifactName": "Nexatech-Messages-Portable-${version}.${ext}" },
   "asar": false,
   "npmRebuild": false
 }
