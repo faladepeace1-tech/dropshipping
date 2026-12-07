@@ -11,7 +11,7 @@
     "electron:dev": "electron electron-main.cjs --dev",
     "electron:build": "electron-builder --win --x64",
     "electron:build:dir": "electron-builder --win --x64 --dir",
-    "electron:build:mac": "electron-builder --mac",
+    "electron:build:mac": "electron-builder --mac --publish never",
     "cap:build": "npm run build:web && npx cap sync android",
     "cap:build:apk": "npm run build:web && npx cap sync android && cd android && ./gradlew assembleRelease",
     "cap:open": "npx cap open android",
