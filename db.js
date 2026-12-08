@@ -1491,6 +1491,21 @@ export async function initDb() {
     await ensure('privacy_title','Privacy Policy','text');
     await ensure('privacy_last_updated','September 3, 2026','text');
     await ensure('privacy_content', `<h2>Introduction</h2><p>At Nexatech...</p>`, 'html');
+    try {
+      const page = fs.readFileSync(path.join(__dirname, 'public', 'privacy.html'), 'utf8');
+      const startTag = '<div class="legal-content" id="p-content">';
+      const start = page.indexOf(startTag);
+      const end = start >= 0 ? page.indexOf('</div>', start + startTag.length) : -1;
+      const html = start >= 0 && end > start ? page.slice(start + startTag.length, end).trim() : '';
+      const privacyRow = await db.prepare("SELECT value FROM content WHERE key='privacy_content'").get();
+      const currentPrivacy = String(privacyRow?.value || '');
+      const isOldPrivacy = !currentPrivacy || currentPrivacy.length < 2000 || currentPrivacy.includes('At Nexatech Dropshipping Store, we respect');
+      if (html && isOldPrivacy) {
+        await db.prepare("UPDATE content SET value=?, type='html', updated_at=datetime('now') WHERE key='privacy_content'").run(html);
+        await db.prepare("UPDATE content SET value='December 8, 2026', type='text', updated_at=datetime('now') WHERE key='privacy_last_updated'").run();
+        console.log('Migrated privacy policy content');
+      }
+    } catch(e) { console.error('Privacy policy migration failed:', e.message); }
     await ensure('terms_title','Terms and Conditions','text');
     await ensure('terms_last_updated','September 3, 2026','text');
     await ensure('terms_content', `<h2>1. Services</h2><p>...</p>`, 'html');
