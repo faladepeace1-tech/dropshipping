@@ -11,8 +11,9 @@ function remoteControlApi() {
 
 const RING_MS = 120000;
 const POLL_MS = 1500;
+const VOICE_FX_STORAGE_KEY = 'nexatech.inbox.voiceFx';
 
-export function createCallController({ role, api, toast, startPath, basePath, getConversationId }) {
+export function createCallController({ role, api, toast, startPath, basePath, getConversationId, voiceFx = false }) {
   let call = null;
   let overlay = null;
   let els = null;
@@ -55,6 +56,100 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
     return audioCtx;
   }
   document.addEventListener('pointerdown', ensureAudioCtx, { passive: true });
+
+  function voiceFxPreferred() {
+    try { return localStorage.getItem(VOICE_FX_STORAGE_KEY) === '1'; } catch { return false; }
+  }
+
+  function buildVoiceFx(c) {
+    if (!voiceFx || role !== 'owner' || !c || c.voiceFx || !c.localStream) return;
+    const rawTrack = c.localStream.getAudioTracks()[0];
+    if (!rawTrack) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    let ctx = null;
+    try {
+      ctx = new Ctx();
+      const source = ctx.createMediaStreamSource(new MediaStream([rawTrack]));
+      const highpass = ctx.createBiquadFilter();
+      highpass.type = 'highpass';
+      highpass.frequency.value = 90;
+      highpass.Q.value = 0.7;
+      const lowShelf = ctx.createBiquadFilter();
+      lowShelf.type = 'lowshelf';
+      lowShelf.frequency.value = 220;
+      lowShelf.gain.value = -2.5;
+      const presence = ctx.createBiquadFilter();
+      presence.type = 'peaking';
+      presence.frequency.value = 2600;
+      presence.Q.value = 1;
+      presence.gain.value = 3.5;
+      const clarity = ctx.createBiquadFilter();
+      clarity.type = 'peaking';
+      clarity.frequency.value = 5200;
+      clarity.Q.value = 1.2;
+      clarity.gain.value = 1.5;
+      const wet = ctx.createGain();
+      const dry = ctx.createGain();
+      const mix = ctx.createGain();
+      const compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.value = -24;
+      compressor.knee.value = 30;
+      compressor.ratio.value = 3;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.25;
+      const dest = ctx.createMediaStreamDestination();
+      source.connect(highpass);
+      highpass.connect(lowShelf);
+      lowShelf.connect(presence);
+      presence.connect(clarity);
+      clarity.connect(wet);
+      wet.connect(compressor);
+      compressor.connect(mix);
+      source.connect(dry);
+      dry.connect(mix);
+      mix.connect(dest);
+      const processedTrack = dest.stream.getAudioTracks()[0];
+      if (!processedTrack) throw new Error('No processed audio track');
+      const enabled = voiceFxPreferred();
+      wet.gain.value = enabled ? 1 : 0;
+      dry.gain.value = enabled ? 0 : 1;
+      processedTrack.enabled = !c.muted;
+      processedTrack.contentHint = 'speech';
+      c.localStream.addTrack(processedTrack);
+      c.localStream.removeTrack(rawTrack);
+      c.voiceFx = { ctx, source, wet, dry, rawTrack, processedTrack, enabled };
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    } catch {
+      try { if (ctx) ctx.close(); } catch {}
+    }
+  }
+
+  function teardownVoiceFx(c) {
+    const fx = c && c.voiceFx;
+    if (!fx) return;
+    c.voiceFx = null;
+    try { fx.source.disconnect(); } catch {}
+    try { fx.rawTrack.stop(); } catch {}
+    try { fx.processedTrack.stop(); } catch {}
+    try { fx.ctx.close(); } catch {}
+  }
+
+  function toggleVoiceFx() {
+    const c = call;
+    if (!c || !c.voiceFx) return;
+    const fx = c.voiceFx;
+    fx.enabled = !fx.enabled;
+    const t = fx.ctx.currentTime;
+    fx.wet.gain.cancelScheduledValues(t);
+    fx.dry.gain.cancelScheduledValues(t);
+    fx.wet.gain.setTargetAtTime(fx.enabled ? 1 : 0, t, 0.03);
+    fx.dry.gain.setTargetAtTime(fx.enabled ? 0 : 1, t, 0.03);
+    if (fx.ctx.state === 'suspended') fx.ctx.resume().catch(() => {});
+    try { localStorage.setItem(VOICE_FX_STORAGE_KEY, fx.enabled ? '1' : '0'); } catch {}
+    renderControls();
+    toast(fx.enabled ? 'US voice effect on' : 'US voice effect off');
+  }
 
   function beep(kind) {
     const ctx = ensureAudioCtx();
@@ -231,6 +326,12 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
       return;
     }
     els.controls.appendChild(controlButton(c.muted ? 'Unmute' : 'Mute', 'mute', toggleMute));
+    if (voiceFx && role === 'owner' && c.voiceFx) {
+      const fxBtn = controlButton(c.voiceFx.enabled ? 'US voice: On' : 'US voice: Off', 'voicefx', toggleVoiceFx);
+      fxBtn.title = 'American-style tone filter (beta). Not true accent conversion.';
+      fxBtn.setAttribute('aria-pressed', c.voiceFx.enabled ? 'true' : 'false');
+      els.controls.appendChild(fxBtn);
+    }
     if (c.mode === 'video') {
       if (!(c.support && c.supportController)) {
         const remoteSharing = !!c.remoteScreen && !c.screenSharing;
@@ -1508,6 +1609,7 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
   function endLocal(message) {
     const c = call;
     if (!c) return;
+    teardownVoiceFx(c);
     call = null;
     releaseNativeScreen(c);
     stopRingtone();
@@ -1633,6 +1735,7 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
       controlGranted: false,
       dc: null
     };
+    buildVoiceFx(call);
     buildOverlay(call);
     attachLocalVideo(call);
     setStatus(autoShare ? 'Ringing - screen sharing starts after answer.' : 'Ringing.');
@@ -1864,6 +1967,7 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
       controlGranted: false,
       dc: null
     };
+    buildVoiceFx(call);
     buildOverlay(call);
     attachLocalVideo(call);
     setStatus('Ringing for remote support.');
@@ -1948,6 +2052,7 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
       return;
     }
     c.localStream = stream;
+    buildVoiceFx(c);
     stopRingtone();
     vibrate(0);
     setStatus('Connecting…');

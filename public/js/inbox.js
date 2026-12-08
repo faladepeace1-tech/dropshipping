@@ -1,5 +1,5 @@
 import { setupDmPush, clearDmPush } from './push.js';
-import { createCallController } from './call.js';
+import { createCallController } from './call.js?v=voicefx1';
 import { setupTheme } from './theme.js';
 import { setupQuickReplies } from './quick-replies.js';
 import { attachmentNode, locationNode, uploadDmAttachment, shareDmLocation } from './dm-attachments.js';
@@ -146,6 +146,7 @@ const calls = createCallController({
   role: 'owner',
   api,
   toast,
+  voiceFx: true,
   basePath: '/api/dm/owner/calls/',
   getConversationId: () => state.activeId,
   startPath: (mode, options = {}) => {
