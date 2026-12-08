@@ -12,6 +12,7 @@ function remoteControlApi() {
 const RING_MS = 120000;
 const POLL_MS = 1500;
 const VOICE_FX_STORAGE_KEY = 'nexatech.inbox.voiceFx';
+const NOISE_FILTER_STORAGE_KEY = 'nexatech.inbox.noiseFilter';
 
 export function createCallController({ role, api, toast, startPath, basePath, getConversationId, voiceFx = false }) {
   let call = null;
@@ -61,6 +62,13 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
     try { return localStorage.getItem(VOICE_FX_STORAGE_KEY) === '1'; } catch { return false; }
   }
 
+  function noiseFilterPreferred() {
+    try {
+      const saved = localStorage.getItem(NOISE_FILTER_STORAGE_KEY);
+      return saved === null ? true : saved === '1';
+    } catch { return true; }
+  }
+
   function buildVoiceFx(c) {
     if (!voiceFx || role !== 'owner' || !c || c.voiceFx || !c.localStream) return;
     const rawTrack = c.localStream.getAudioTracks()[0];
@@ -71,6 +79,15 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
     try {
       ctx = new Ctx();
       const source = ctx.createMediaStreamSource(new MediaStream([rawTrack]));
+      const noiseHighpass = ctx.createBiquadFilter();
+      noiseHighpass.type = 'highpass';
+      noiseHighpass.frequency.value = 100;
+      noiseHighpass.Q.value = 0.7;
+      const gate = ctx.createGain();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      const analyserSink = ctx.createGain();
+      analyserSink.gain.value = 0;
       const highpass = ctx.createBiquadFilter();
       highpass.type = 'highpass';
       highpass.frequency.value = 90;
@@ -99,35 +116,96 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
       compressor.attack.value = 0.003;
       compressor.release.value = 0.25;
       const dest = ctx.createMediaStreamDestination();
-      source.connect(highpass);
+      source.connect(noiseHighpass);
+      noiseHighpass.connect(analyser);
+      analyser.connect(analyserSink);
+      analyserSink.connect(dest);
+      noiseHighpass.connect(gate);
+      gate.connect(highpass);
       highpass.connect(lowShelf);
       lowShelf.connect(presence);
       presence.connect(clarity);
       clarity.connect(wet);
       wet.connect(compressor);
       compressor.connect(mix);
-      source.connect(dry);
+      gate.connect(dry);
       dry.connect(mix);
       mix.connect(dest);
       const processedTrack = dest.stream.getAudioTracks()[0];
       if (!processedTrack) throw new Error('No processed audio track');
       const enabled = voiceFxPreferred();
+      const noiseFilterEnabled = noiseFilterPreferred();
+      noiseHighpass.frequency.value = noiseFilterEnabled ? 100 : 20;
       wet.gain.value = enabled ? 1 : 0;
       dry.gain.value = enabled ? 0 : 1;
       processedTrack.enabled = !c.muted;
       processedTrack.contentHint = 'speech';
       c.localStream.addTrack(processedTrack);
       c.localStream.removeTrack(rawTrack);
-      c.voiceFx = { ctx, source, wet, dry, rawTrack, processedTrack, enabled };
+      c.voiceFx = {
+        ctx, source, noiseHighpass, gate, analyser, wet, dry, rawTrack, processedTrack,
+        enabled, noiseFilterEnabled, noiseOpen: false, noiseTimer: null
+      };
+      if (noiseFilterEnabled) startNoiseGate(c);
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     } catch {
       try { if (ctx) ctx.close(); } catch {}
     }
   }
 
+  function startNoiseGate(c) {
+    const fx = c && c.voiceFx;
+    if (!fx || fx.noiseTimer) return;
+    const data = new Uint8Array(fx.analyser.fftSize);
+    const tick = () => {
+      if (!c.voiceFx || c.voiceFx !== fx || !fx.noiseFilterEnabled) return;
+      fx.analyser.getByteTimeDomainData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) {
+        const v = (data[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / data.length);
+      const open = fx.noiseOpen ? rms > 0.012 : rms > 0.025;
+      fx.noiseOpen = open;
+      const now = fx.ctx.currentTime;
+      fx.gate.gain.cancelScheduledValues(now);
+      fx.gate.gain.setTargetAtTime(open ? 1 : 0.03, now, open ? 0.01 : 0.12);
+    };
+    fx.noiseTimer = setInterval(tick, 40);
+    tick();
+  }
+
+  function stopNoiseGate(fx) {
+    if (!fx || !fx.noiseTimer) return;
+    clearInterval(fx.noiseTimer);
+    fx.noiseTimer = null;
+  }
+
+  function toggleNoiseFilter() {
+    const c = call;
+    if (!c || !c.voiceFx) return;
+    const fx = c.voiceFx;
+    fx.noiseFilterEnabled = !fx.noiseFilterEnabled;
+    const now = fx.ctx.currentTime;
+    fx.noiseHighpass.frequency.setTargetAtTime(fx.noiseFilterEnabled ? 100 : 20, now, 0.02);
+    if (fx.noiseFilterEnabled) {
+      fx.noiseOpen = false;
+      startNoiseGate(c);
+    } else {
+      stopNoiseGate(fx);
+      fx.gate.gain.cancelScheduledValues(now);
+      fx.gate.gain.setTargetAtTime(1, now, 0.02);
+    }
+    try { localStorage.setItem(NOISE_FILTER_STORAGE_KEY, fx.noiseFilterEnabled ? '1' : '0'); } catch {}
+    renderControls();
+    toast(fx.noiseFilterEnabled ? 'Noise filter on' : 'Noise filter off');
+  }
+
   function teardownVoiceFx(c) {
     const fx = c && c.voiceFx;
     if (!fx) return;
+    stopNoiseGate(fx);
     c.voiceFx = null;
     try { fx.source.disconnect(); } catch {}
     try { fx.rawTrack.stop(); } catch {}
@@ -327,6 +405,10 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
     }
     els.controls.appendChild(controlButton(c.muted ? 'Unmute' : 'Mute', 'mute', toggleMute));
     if (voiceFx && role === 'owner' && c.voiceFx) {
+      const noiseBtn = controlButton(c.voiceFx.noiseFilterEnabled ? 'Noise filter: On' : 'Noise filter: Off', 'noise', toggleNoiseFilter);
+      noiseBtn.title = 'Reduces steady background noise. May cut very quiet speech.';
+      noiseBtn.setAttribute('aria-pressed', c.voiceFx.noiseFilterEnabled ? 'true' : 'false');
+      els.controls.appendChild(noiseBtn);
       const fxBtn = controlButton(c.voiceFx.enabled ? 'US voice: On' : 'US voice: Off', 'voicefx', toggleVoiceFx);
       fxBtn.title = 'American-style tone filter (beta). Not true accent conversion.';
       fxBtn.setAttribute('aria-pressed', c.voiceFx.enabled ? 'true' : 'false');

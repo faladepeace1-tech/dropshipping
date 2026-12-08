@@ -1,5 +1,5 @@
 import { setupDmPush, clearDmPush } from './push.js';
-import { createCallController } from './call.js?v=voicefx1';
+import { createCallController } from './call.js?v=voicefx2';
 import { setupTheme } from './theme.js';
 import { setupQuickReplies } from './quick-replies.js';
 import { attachmentNode, locationNode, uploadDmAttachment, shareDmLocation } from './dm-attachments.js';
