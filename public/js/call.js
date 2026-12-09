@@ -13,6 +13,7 @@ const RING_MS = 120000;
 const POLL_MS = 1500;
 const VOICE_FX_STORAGE_KEY = 'nexatech.inbox.voiceFx';
 const NOISE_FILTER_STORAGE_KEY = 'nexatech.inbox.noiseFilter';
+const AUDIO_OUTPUT_STORAGE_KEY = 'nexatech.call.audioOutput';
 
 export function createCallController({ role, api, toast, startPath, basePath, getConversationId, voiceFx = false }) {
   let call = null;
@@ -57,6 +58,7 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
     return audioCtx;
   }
   document.addEventListener('pointerdown', ensureAudioCtx, { passive: true });
+  document.addEventListener('keydown', ensureAudioCtx, { passive: true });
 
   function voiceFxPreferred() {
     try { return localStorage.getItem(VOICE_FX_STORAGE_KEY) === '1'; } catch { return false; }
@@ -73,12 +75,12 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
     if (!voiceFx || role !== 'owner' || !c || c.voiceFx || !c.localStream) return;
     const rawTrack = c.localStream.getAudioTracks()[0];
     if (!rawTrack) return;
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    let ctx = null;
+    const ctx = ensureAudioCtx();
+    if (!ctx) return;
+    let source = null;
+    let processedTrack = null;
     try {
-      ctx = new Ctx();
-      const source = ctx.createMediaStreamSource(new MediaStream([rawTrack]));
+      source = ctx.createMediaStreamSource(new MediaStream([rawTrack]));
       const noiseHighpass = ctx.createBiquadFilter();
       noiseHighpass.type = 'highpass';
       noiseHighpass.frequency.value = 100;
@@ -86,8 +88,6 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
       const gate = ctx.createGain();
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 1024;
-      const analyserSink = ctx.createGain();
-      analyserSink.gain.value = 0;
       const highpass = ctx.createBiquadFilter();
       highpass.type = 'highpass';
       highpass.frequency.value = 90;
@@ -118,9 +118,7 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
       const dest = ctx.createMediaStreamDestination();
       source.connect(noiseHighpass);
       noiseHighpass.connect(analyser);
-      analyser.connect(analyserSink);
-      analyserSink.connect(dest);
-      noiseHighpass.connect(gate);
+      analyser.connect(gate);
       gate.connect(highpass);
       highpass.connect(lowShelf);
       lowShelf.connect(presence);
@@ -131,7 +129,7 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
       gate.connect(dry);
       dry.connect(mix);
       mix.connect(dest);
-      const processedTrack = dest.stream.getAudioTracks()[0];
+      processedTrack = dest.stream.getAudioTracks()[0];
       if (!processedTrack) throw new Error('No processed audio track');
       const enabled = voiceFxPreferred();
       const noiseFilterEnabled = noiseFilterPreferred();
@@ -144,12 +142,19 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
       c.localStream.removeTrack(rawTrack);
       c.voiceFx = {
         ctx, source, noiseHighpass, gate, analyser, wet, dry, rawTrack, processedTrack,
-        enabled, noiseFilterEnabled, noiseOpen: false, noiseTimer: null
+        enabled, noiseFilterEnabled, noiseOpen: false, noiseZeroTicks: 0, noiseTimer: null,
+        nodes: [source, noiseHighpass, analyser, gate, highpass, lowShelf, presence, clarity, wet, dry, mix, compressor, dest]
       };
       if (noiseFilterEnabled) startNoiseGate(c);
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     } catch {
-      try { if (ctx) ctx.close(); } catch {}
+      c.voiceFx = null;
+      if (processedTrack) {
+        try { c.localStream.removeTrack(processedTrack); } catch {}
+        try { processedTrack.stop(); } catch {}
+      }
+      if (source) { try { source.disconnect(); } catch {} }
+      try { c.localStream.addTrack(rawTrack); } catch {}
     }
   }
 
@@ -166,11 +171,21 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
         sum += v * v;
       }
       const rms = Math.sqrt(sum / data.length);
-      const open = fx.noiseOpen ? rms > 0.012 : rms > 0.025;
-      fx.noiseOpen = open;
       const now = fx.ctx.currentTime;
+      if (rms === 0) {
+        fx.noiseZeroTicks = (fx.noiseZeroTicks || 0) + 1;
+        if (fx.noiseZeroTicks > 50) {
+          fx.gate.gain.cancelScheduledValues(now);
+          fx.gate.gain.setTargetAtTime(1, now, 0.03);
+          return;
+        }
+      } else {
+        fx.noiseZeroTicks = 0;
+      }
+      const open = fx.noiseOpen ? rms > 0.004 : rms > 0.008;
+      fx.noiseOpen = open;
       fx.gate.gain.cancelScheduledValues(now);
-      fx.gate.gain.setTargetAtTime(open ? 1 : 0.03, now, open ? 0.01 : 0.12);
+      fx.gate.gain.setTargetAtTime(open ? 1 : 0.12, now, open ? 0.01 : 0.08);
     };
     fx.noiseTimer = setInterval(tick, 40);
     tick();
@@ -191,6 +206,7 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
     fx.noiseHighpass.frequency.setTargetAtTime(fx.noiseFilterEnabled ? 100 : 20, now, 0.02);
     if (fx.noiseFilterEnabled) {
       fx.noiseOpen = false;
+      fx.noiseZeroTicks = 0;
       startNoiseGate(c);
     } else {
       stopNoiseGate(fx);
@@ -207,10 +223,12 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
     if (!fx) return;
     stopNoiseGate(fx);
     c.voiceFx = null;
+    for (const node of fx.nodes || []) {
+      try { node.disconnect(); } catch {}
+    }
     try { fx.source.disconnect(); } catch {}
     try { fx.rawTrack.stop(); } catch {}
     try { fx.processedTrack.stop(); } catch {}
-    try { fx.ctx.close(); } catch {}
   }
 
   function toggleVoiceFx() {
@@ -292,6 +310,75 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
     btn.disabled = !!disabled;
     btn.addEventListener('click', handler);
     return btn;
+  }
+
+  function audioOutputLabel(c) {
+    const outputs = (c && c.audioOutputs) || [];
+    const index = outputs.findIndex((device) => device.deviceId === c.outputDeviceId);
+    const current = outputs[index];
+    let label = current && current.label ? current.label : (index >= 0 ? 'Output ' + (index + 1) : 'Default');
+    if (label.length > 18) label = label.slice(0, 17) + '\u2026';
+    return label;
+  }
+
+  async function applyAudioOutput(c, deviceId, silent = false) {
+    const audio = els && els.remoteAudio;
+    if (!audio || typeof audio.setSinkId !== 'function') {
+      if (!silent) toast('This browser cannot switch audio output.');
+      return false;
+    }
+    try {
+      await audio.setSinkId(deviceId || '');
+      c.outputDeviceId = deviceId || '';
+      try { localStorage.setItem(AUDIO_OUTPUT_STORAGE_KEY, c.outputDeviceId); } catch {}
+      if (!silent) {
+        renderControls();
+        toast('Audio output: ' + audioOutputLabel(c));
+      }
+      return true;
+    } catch {
+      if (!silent) toast('Could not switch audio output.');
+      return false;
+    }
+  }
+
+  function loadAudioOutputs(c) {
+    const media = navigator.mediaDevices;
+    if (!c || !media || typeof media.enumerateDevices !== 'function') return;
+    media.enumerateDevices().then((devices) => {
+      if (call !== c) return;
+      const outputs = devices.filter((device) => device.kind === 'audiooutput');
+      outputs.sort((a, b) => (a.deviceId === 'default' ? -1 : b.deviceId === 'default' ? 1 : 0));
+      if (!outputs.length) outputs.push({ deviceId: '', label: 'Default', kind: 'audiooutput' });
+      c.audioOutputs = outputs;
+      let saved = '';
+      try { saved = localStorage.getItem(AUDIO_OUTPUT_STORAGE_KEY) || ''; } catch {}
+      const current = outputs.find((device) => device.deviceId === c.outputDeviceId)
+        || outputs.find((device) => device.deviceId === saved)
+        || outputs[0];
+      c.outputDeviceId = current.deviceId || '';
+      if (els && els.remoteAudio) applyAudioOutput(c, c.outputDeviceId, true).catch(() => {});
+      renderControls();
+    }).catch(() => {});
+  }
+
+  function cycleAudioOutput() {
+    const c = call;
+    if (!c) return;
+    const outputs = c.audioOutputs || [];
+    if (outputs.length <= 1) {
+      toast('Only one audio output was found. Connect a headset or earpiece and try again.');
+      return;
+    }
+    const index = outputs.findIndex((device) => device.deviceId === c.outputDeviceId);
+    const next = outputs[(index + 1) % outputs.length] || outputs[0];
+    applyAudioOutput(c, next.deviceId);
+  }
+
+  if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
+    navigator.mediaDevices.addEventListener('devicechange', () => {
+      if (call) loadAudioOutputs(call);
+    });
   }
 
   function primaryVideoSender(c) {
@@ -402,6 +489,11 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
         els.controls.appendChild(controlButton('Accept', 'accept', () => accept()));
       }
       return;
+    }
+    if (els.remoteAudio && typeof els.remoteAudio.setSinkId === 'function') {
+      const outputBtn = controlButton('Audio: ' + audioOutputLabel(c), 'speaker', cycleAudioOutput);
+      outputBtn.title = 'Switch between speaker, headset, and earpiece';
+      els.controls.appendChild(outputBtn);
     }
     els.controls.appendChild(controlButton(c.muted ? 'Unmute' : 'Mute', 'mute', toggleMute));
     if (voiceFx && role === 'owner' && c.voiceFx) {
@@ -588,6 +680,7 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
     applyRemoteVideoState(c);
     applyCallLayout(c);
     if (c.from === role) name.textContent = role === 'owner' ? 'Client' : 'Nexatech';
+    loadAudioOutputs(c);
   }
 
   function pipGrip() {
@@ -2135,6 +2228,7 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
     }
     c.localStream = stream;
     buildVoiceFx(c);
+    loadAudioOutputs(c);
     stopRingtone();
     vibrate(0);
     setStatus('Connecting…');
