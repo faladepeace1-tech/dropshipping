@@ -530,6 +530,13 @@ export async function initDb() {
         last_seen TIMESTAMP
       );
       CREATE INDEX IF NOT EXISTS idx_dm_device_tokens_role ON dm_device_tokens(role, user_id);
+      CREATE TABLE IF NOT EXISTS dm_login_codes (
+        email TEXT PRIMARY KEY,
+        code_hash TEXT NOT NULL,
+        expires_at BIGINT NOT NULL,
+        attempts INTEGER DEFAULT 0,
+        sent_at BIGINT NOT NULL
+      );
     `);
   } else {
     db.exec(`
@@ -884,6 +891,13 @@ export async function initDb() {
       last_seen TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_dm_device_tokens_role ON dm_device_tokens(role, user_id);
+    CREATE TABLE IF NOT EXISTS dm_login_codes (
+      email TEXT PRIMARY KEY,
+      code_hash TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      attempts INTEGER DEFAULT 0,
+      sent_at INTEGER NOT NULL
+    );
   `);
   }
   try{ await db.prepare("ALTER TABLE dm_push_subscriptions ADD COLUMN role TEXT DEFAULT 'user'").run(); }catch{}

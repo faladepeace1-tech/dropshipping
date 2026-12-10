@@ -34,7 +34,10 @@ const state = {
   orders: [],
   orderFilter: '',
   ordersLoaded: false,
-  ordersLoading: false
+  ordersLoading: false,
+  pendingEmail: '',
+  resendUntil: 0,
+  resendTimer: null
 };
 
 try {
@@ -49,6 +52,13 @@ const els = {
   emailInput: $('#dm-email'),
   emailError: $('#dm-email-error'),
   emailSubmit: $('#dm-email-submit'),
+  codeForm: $('#dm-code-form'),
+  codeInput: $('#dm-code'),
+  codeError: $('#dm-code-error'),
+  codeSubmit: $('#dm-code-submit'),
+  codeResend: $('#dm-code-resend'),
+  codeBack: $('#dm-code-back'),
+  codeEmail: $('#dm-code-email'),
   thread: $('#dm-thread'),
   empty: $('#dm-empty'),
   form: $('#dm-form'),
@@ -155,6 +165,7 @@ async function api(path, opts = {}) {
   if (!res.ok) {
     const err = new Error(data.error || 'Something went wrong. Please try again.');
     err.status = res.status;
+    err.data = data;
     throw err;
   }
   return data;
@@ -195,11 +206,17 @@ window.NexatechHandleBack = () => {
 
 function showAuth(message) {
   state.me = null;
+  state.pendingEmail = '';
+  clearInterval(state.resendTimer);
   setHidden(els.auth, false);
   setHidden(els.chat, true);
+  setHidden(els.codeForm, true);
+  setHidden(els.emailForm, false);
   calls.stopWatching?.();
   disconnectStream();
   clearInterval(state.pollTimer);
+  if (els.codeError) els.codeError.textContent = '';
+  if (els.codeInput) els.codeInput.value = '';
   if (message && els.emailError) els.emailError.textContent = message;
   const saved = localStorage.getItem('dm_user_email') || '';
   if (els.emailInput && !els.emailInput.value) els.emailInput.value = saved;
@@ -243,6 +260,8 @@ async function startChat() {
 }
 
 async function enterChat(data) {
+  clearInterval(state.resendTimer);
+  state.pendingEmail = '';
   if (data.token) saveToken(data.token);
   state.messages.clear();
   state.lastId = 0;
@@ -261,6 +280,69 @@ async function enterChat(data) {
   });
 }
 
+function showCodeStep(email) {
+  state.pendingEmail = email;
+  if (els.codeEmail) els.codeEmail.textContent = email;
+  if (els.codeError) els.codeError.textContent = '';
+  if (els.emailError) els.emailError.textContent = '';
+  setHidden(els.emailForm, true);
+  setHidden(els.codeForm, false);
+  if (els.codeInput) {
+    els.codeInput.value = '';
+    setTimeout(() => els.codeInput?.focus(), 80);
+  }
+}
+
+function showEmailStep() {
+  state.pendingEmail = '';
+  clearInterval(state.resendTimer);
+  if (els.emailError) els.emailError.textContent = '';
+  if (els.codeError) els.codeError.textContent = '';
+  if (els.codeInput) els.codeInput.value = '';
+  setHidden(els.codeForm, true);
+  setHidden(els.emailForm, false);
+  setTimeout(() => els.emailInput?.focus(), 80);
+}
+
+function startResendCooldown(seconds) {
+  clearInterval(state.resendTimer);
+  state.resendUntil = Date.now() + Math.max(0, Number(seconds) || 0) * 1000;
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((state.resendUntil - Date.now()) / 1000));
+    if (els.codeResend) {
+      els.codeResend.disabled = left > 0;
+      els.codeResend.textContent = left > 0 ? `Resend code in ${left}s` : 'Resend code';
+    }
+    if (left <= 0) clearInterval(state.resendTimer);
+  };
+  tick();
+  if (state.resendUntil > Date.now()) state.resendTimer = setInterval(tick, 1000);
+}
+
+async function requestCode(email, { resend = false } = {}) {
+  const errorEl = resend ? els.codeError : els.emailError;
+  const button = resend ? els.codeResend : els.emailSubmit;
+  if (errorEl) errorEl.textContent = '';
+  if (button) {
+    button.disabled = true;
+    button.textContent = resend ? 'Sending...' : 'Sending code...';
+  }
+  try {
+    const data = await api('/api/dm/email', { method: 'POST', body: JSON.stringify({ email }) });
+    localStorage.setItem('dm_user_email', email);
+    showCodeStep(email);
+    startResendCooldown(data.resend_in ?? 60);
+  } catch (e) {
+    if (errorEl) errorEl.textContent = e.message;
+    if (e.data?.retry_after) startResendCooldown(e.data.retry_after);
+  } finally {
+    if (button && !(resend && state.resendUntil > Date.now())) {
+      button.disabled = false;
+      button.textContent = resend ? 'Resend code' : 'Email me a code';
+    }
+  }
+}
+
 async function submitEmail() {
   const email = String(els.emailInput?.value || '').trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -268,18 +350,33 @@ async function submitEmail() {
     els.emailInput?.focus();
     return;
   }
-  els.emailError.textContent = '';
-  els.emailSubmit.disabled = true;
-  els.emailSubmit.textContent = 'Opening chat...';
+  await requestCode(email);
+}
+
+async function submitCode() {
+  const email = state.pendingEmail || String(els.emailInput?.value || '').trim().toLowerCase();
+  const code = String(els.codeInput?.value || '').replace(/\D/g, '').slice(0, 6);
+  if (code.length !== 6) {
+    els.codeError.textContent = 'Enter the 6-digit code from your email.';
+    els.codeInput?.focus();
+    return;
+  }
+  els.codeError.textContent = '';
+  els.codeSubmit.disabled = true;
+  els.codeSubmit.textContent = 'Verifying...';
   try {
-    const data = await api('/api/dm/email', { method: 'POST', body: JSON.stringify({ email }) });
-    localStorage.setItem('dm_user_email', email);
+    const data = await api('/api/dm/email/verify', { method: 'POST', body: JSON.stringify({ email, code }) });
     await enterChat(data);
   } catch (e) {
-    els.emailError.textContent = e.message;
+    els.codeError.textContent = e.message;
+    if (els.codeInput) {
+      els.codeInput.value = '';
+      els.codeInput.focus();
+    }
+    if (e.data?.retry_after) startResendCooldown(e.data.retry_after);
   } finally {
-    els.emailSubmit.disabled = false;
-    els.emailSubmit.textContent = 'Continue to chat';
+    els.codeSubmit.disabled = false;
+    els.codeSubmit.textContent = 'Verify and open chat';
   }
 }
 
@@ -1156,6 +1253,18 @@ function bind() {
     e.preventDefault();
     submitEmail();
   });
+  els.codeForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitCode();
+  });
+  els.codeResend?.addEventListener('click', () => {
+    const email = state.pendingEmail || String(els.emailInput?.value || '').trim().toLowerCase();
+    if (email) requestCode(email, { resend: true });
+  });
+  els.codeBack?.addEventListener('click', showEmailStep);
+  els.codeInput?.addEventListener('input', () => {
+    els.codeInput.value = els.codeInput.value.replace(/\D/g, '').slice(0, 6);
+  });
 
   $('#dm-call-btn')?.addEventListener('click', () => startCall('voice'));
   $('#dm-video-btn')?.addEventListener('click', () => startCall('video'));
@@ -1260,6 +1369,8 @@ function bind() {
     els.logout.disabled = true;
     try { await api('/api/dm/logout', { method: 'POST', body: '{}' }); } catch {}
     await clearDmPush('user');
+    clearInterval(state.resendTimer);
+    state.pendingEmail = '';
     clearToken();
     try { sessionStorage.removeItem('dm_tab'); } catch {}
     try { localStorage.removeItem('dm_user_email'); } catch {}
@@ -1300,13 +1411,6 @@ async function boot() {
     await enterChat(data);
     return;
   } catch (e) {
-    if (e.status === 401 && savedEmail) {
-      try {
-        const data = await api('/api/dm/email', { method: 'POST', body: JSON.stringify({ email: savedEmail }) });
-        await enterChat(data);
-        return;
-      } catch {}
-    }
     showAuth();
     if (e.status && e.status !== 401) toast(e.message);
   }

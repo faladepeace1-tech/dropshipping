@@ -4501,7 +4501,7 @@ function dmCookieSecure(req){
   return !!(req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
 }
 function dmSetUserCookie(req, res, token){
-  res.cookie('dm_token', token, { httpOnly:true, sameSite:'lax', secure: dmCookieSecure(req), maxAge: 365*24*60*60*1000, path:'/' });
+  res.cookie('dm_token', token, { httpOnly:true, sameSite:'lax', secure: dmCookieSecure(req), maxAge: 30*24*60*60*1000, path:'/' });
 }
 function dmSetOwnerCookie(req, res, token){
   res.cookie('dm_owner_token', token, { httpOnly:true, sameSite:'lax', secure: dmCookieSecure(req), maxAge: 365*24*60*60*1000, path:'/' });
@@ -4526,8 +4526,8 @@ function dmTokenFrom(req, name){
   return req.cookies?.[name] || query || (auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '');
 }
 async function verifyDmToken(token, secretFn, legacySecret){
-  try{ return jwt.verify(token, await secretFn()); }
-  catch{ return jwt.verify(token, legacySecret); }
+  try{ return jwt.verify(token, await secretFn(), { algorithms:['HS256'] }); }
+  catch{ return jwt.verify(token, legacySecret, { algorithms:['HS256'] }); }
 }
 async function requireDmUser(req, res, next){
   try{
@@ -5620,6 +5620,40 @@ function dmOwnerAlert(user, conv, body){
 }
 
 // --- Client auth ---
+const DM_LOGIN_CODE_TTL_MS = 10 * 60 * 1000;
+const DM_LOGIN_CODE_RESEND_MS = 60 * 1000;
+const DM_LOGIN_CODE_MAX_ATTEMPTS = 5;
+const DM_USER_TOKEN_TTL = '30d';
+
+async function dmLoginCodeHash(email, code){
+  return crypto.createHmac('sha256', await dmUserSecret()).update(String(email) + ':' + String(code)).digest('hex');
+}
+function dmLoginCodeMatches(expected, actual){
+  try{
+    const a = Buffer.from(String(expected));
+    const b = Buffer.from(String(actual));
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }catch{ return false; }
+}
+async function dmFindOrCreateUserByEmail(email){
+  let row = await db.prepare('SELECT * FROM dm_users WHERE email=?').get(email);
+  let created = false;
+  if(!row){
+    const display = email.split('@')[0].replace(/[._-]+/g, ' ').trim().replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 120) || 'Client';
+    const placeholder = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 10);
+    try{
+      const info = await db.prepare('INSERT INTO dm_users (name,email,password_hash,whatsapp) VALUES (?,?,?,?)').run(display, email, placeholder, '');
+      row = await db.prepare('SELECT * FROM dm_users WHERE id=?').get(info.lastInsertRowid);
+      created = true;
+    }catch(e){
+      if(/unique|duplicate/i.test(e.message || '')) row = await db.prepare('SELECT * FROM dm_users WHERE email=?').get(email);
+      else throw e;
+    }
+  }
+  if(!row) throw new Error('user row missing');
+  return { row, created };
+}
+
 app.post('/api/dm/signup', dmAuthLimiter, dmSameOrigin, async (req, res) => {
   try{
     const name = String(req.body?.name || '').trim().slice(0, 120);
@@ -5646,7 +5680,7 @@ app.post('/api/dm/signup', dmAuthLimiter, dmSameOrigin, async (req, res) => {
     const welcome = `Welcome to Nexatech, ${name.split(/\s+/)[0]}. Send a message here and Nexatech will reply from the Nexatech Inbox app.`;
     await db.prepare("INSERT INTO dm_messages (conversation_id,sender,kind,body) VALUES (?,?,?,?)").run(conv.id, 'system', 'system', welcome);
     await dmTouchConversation(conv.id, 'system', welcome, null);
-    const token = jwt.sign({ kind:'dm_user', id:user.id, email:user.email }, await dmUserSecret(), { expiresIn:'365d' });
+    const token = jwt.sign({ kind:'dm_user', id:user.id, email:user.email }, await dmUserSecret(), { expiresIn:DM_USER_TOKEN_TTL });
     dmSetUserCookie(req, res, token);
     notifyOwner({
       subject: 'New client account: ' + name,
@@ -5671,7 +5705,7 @@ app.post('/api/dm/login', dmAuthLimiter, dmSameOrigin, async (req, res) => {
     if(!ok) return res.status(401).json({ error: 'Invalid email or password.' });
     await db.prepare("UPDATE dm_users SET last_login=datetime('now') WHERE id=?").run(row.id);
     const conv = await dmGetConversationForUser(row.id);
-    const token = jwt.sign({ kind:'dm_user', id:row.id, email:row.email }, await dmUserSecret(), { expiresIn:'365d' });
+    const token = jwt.sign({ kind:'dm_user', id:row.id, email:row.email }, await dmUserSecret(), { expiresIn:DM_USER_TOKEN_TTL });
     dmSetUserCookie(req, res, token);
     res.json({ ok:true, token, user:{ id:row.id, name:row.name, email:row.email, whatsapp:row.whatsapp }, conversation:{ id:conv.id, status:conv.status } });
   }catch(e){
@@ -5685,28 +5719,82 @@ app.post('/api/dm/logout', dmSameOrigin, (req, res) => {
   res.json({ ok:true });
 });
 
-// Email-only sign-in for the client portal: no password and no separate sign-up step.
+// Passwordless client sign-in: email a short-lived code, then verify it before
+// creating or authenticating the account. This prevents anyone from taking over
+// an account by submitting another person's email address.
 app.post('/api/dm/email', dmAuthLimiter, dmSameOrigin, async (req, res) => {
   try{
     const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 254);
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Please enter a valid email address.' });
-    let row = await db.prepare('SELECT * FROM dm_users WHERE email=?').get(email);
-    let created = false;
-    if(!row){
-      const display = email.split('@')[0].replace(/[._-]+/g, ' ').trim().replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 120) || 'Client';
-      const placeholder = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 10);
-      try{
-        const info = await db.prepare('INSERT INTO dm_users (name,email,password_hash,whatsapp) VALUES (?,?,?,?)').run(display, email, placeholder, '');
-        row = await db.prepare('SELECT * FROM dm_users WHERE id=?').get(info.lastInsertRowid);
-        created = true;
-      }catch(e){
-        if(/unique|duplicate/i.test(e.message || '')) row = await db.prepare('SELECT * FROM dm_users WHERE email=?').get(email);
-        else throw e;
-      }
+
+    try{ await db.prepare('DELETE FROM dm_login_codes WHERE expires_at < ?').run(Date.now() - 24*60*60*1000); }catch{}
+    const existing = await db.prepare('SELECT sent_at FROM dm_login_codes WHERE email=?').get(email);
+    if(existing && Number(existing.sent_at) > Date.now() - DM_LOGIN_CODE_RESEND_MS){
+      const retryAfter = Math.max(1, Math.ceil((Number(existing.sent_at) + DM_LOGIN_CODE_RESEND_MS - Date.now()) / 1000));
+      return res.status(429).json({ error: `Please wait ${retryAfter}s before requesting another code.`, retry_after: retryAfter });
     }
-    if(!row) throw new Error('user row missing');
-    await db.prepare("UPDATE dm_users SET last_login=datetime('now') WHERE id=?").run(row.id);
-    const conv = await dmGetConversationForUser(row.id);
+
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    const codeHash = await dmLoginCodeHash(email, code);
+    const expiresAt = Date.now() + DM_LOGIN_CODE_TTL_MS;
+    await db.prepare(`INSERT INTO dm_login_codes (email,code_hash,expires_at,attempts,sent_at) VALUES (?,?,?,0,?)
+      ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at, attempts=0, sent_at=excluded.sent_at`)
+      .run(email, codeHash, expiresAt, Date.now());
+
+    try{
+      await sendGmailRaw({
+        to: email,
+        subject: 'Your Nexatech sign-in code',
+        fromName: 'Nexatech',
+        html: `<div style="font-family:Inter,Arial,sans-serif;line-height:1.6;color:#0F183D;max-width:520px;margin:0 auto;padding:28px">
+          <h2 style="margin:0 0 10px;font-size:22px">Your Nexatech sign-in code</h2>
+          <p style="margin:0 0 18px;color:#4A5674">Enter this code in Nexatech Messages to open your private chat.</p>
+          <div style="font-size:34px;font-weight:800;letter-spacing:8px;padding:16px 20px;border:1px solid #E3E8F2;border-radius:14px;background:#F7F9FD;text-align:center">${code}</div>
+          <p style="margin:18px 0 0;color:#4A5674">This code expires in 10 minutes. If you didn't request it, you can safely ignore this email.</p>
+        </div>`,
+        text: `Your Nexatech sign-in code is ${code}. It expires in 10 minutes. If you didn't request it, ignore this email.`
+      });
+    }catch(e){
+      try{ await db.prepare('DELETE FROM dm_login_codes WHERE email=?').run(email); }catch{}
+      console.error('dm email code send failed:', e.message);
+      return res.status(503).json({ error: 'Email sign-in is temporarily unavailable. Please use WhatsApp or try again shortly.' });
+    }
+
+    res.json({ ok:true, sent:true, expires_in: Math.floor(DM_LOGIN_CODE_TTL_MS / 1000), resend_in: Math.floor(DM_LOGIN_CODE_RESEND_MS / 1000) });
+  }catch(e){
+    console.error('dm email code request failed:', e.message);
+    res.status(500).json({ error: 'Could not send a sign-in code. Please try again.' });
+  }
+});
+
+app.post('/api/dm/email/verify', dmAuthLimiter, dmSameOrigin, async (req, res) => {
+  try{
+    const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 254);
+    const code = String(req.body?.code || '').replace(/\D/g, '').slice(0, 6);
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || code.length !== 6){
+      return res.status(400).json({ error: 'Enter the 6-digit code from your email.' });
+    }
+    const row = await db.prepare('SELECT * FROM dm_login_codes WHERE email=?').get(email);
+    if(!row || Number(row.expires_at) < Date.now()){
+      if(row) await db.prepare('DELETE FROM dm_login_codes WHERE email=?').run(email);
+      return res.status(400).json({ error: 'That code is invalid or has expired. Request a new code.' });
+    }
+    if(Number(row.attempts) >= DM_LOGIN_CODE_MAX_ATTEMPTS){
+      await db.prepare('DELETE FROM dm_login_codes WHERE email=?').run(email);
+      return res.status(400).json({ error: 'That code is invalid or has expired. Request a new code.' });
+    }
+    const expected = await dmLoginCodeHash(email, code);
+    if(!dmLoginCodeMatches(expected, row.code_hash)){
+      const attempts = Number(row.attempts || 0) + 1;
+      if(attempts >= DM_LOGIN_CODE_MAX_ATTEMPTS) await db.prepare('DELETE FROM dm_login_codes WHERE email=?').run(email);
+      else await db.prepare('UPDATE dm_login_codes SET attempts=? WHERE email=?').run(attempts, email);
+      return res.status(400).json({ error: 'That code is invalid or has expired. Request a new code.' });
+    }
+    await db.prepare('DELETE FROM dm_login_codes WHERE email=?').run(email);
+
+    const { row: user, created } = await dmFindOrCreateUserByEmail(email);
+    await db.prepare("UPDATE dm_users SET last_login=datetime('now') WHERE id=?").run(user.id);
+    const conv = await dmGetConversationForUser(user.id);
     if(created){
       const welcome = 'Welcome to Nexatech! Send a message here and Nexatech will reply from the Nexatech Inbox app.';
       await db.prepare("INSERT INTO dm_messages (conversation_id,sender,kind,body) VALUES (?,?,?,?)").run(conv.id, 'system', 'system', welcome);
@@ -5717,11 +5805,11 @@ app.post('/api/dm/email', dmAuthLimiter, dmSameOrigin, async (req, res) => {
         text: `New client signed in: ${email}. Open /inbox to reply.`
       });
     }
-    const token = jwt.sign({ kind:'dm_user', id:row.id, email:row.email }, await dmUserSecret(), { expiresIn:'365d' });
+    const token = jwt.sign({ kind:'dm_user', id:user.id, email:user.email }, await dmUserSecret(), { expiresIn:DM_USER_TOKEN_TTL });
     dmSetUserCookie(req, res, token);
-    res.json({ ok:true, token, user:{ id:row.id, name:row.name, email:row.email, whatsapp:row.whatsapp }, conversation:{ id:conv.id, status:conv.status } });
+    res.json({ ok:true, token, user:{ id:user.id, name:user.name, email:user.email, whatsapp:user.whatsapp }, conversation:{ id:conv.id, status:conv.status } });
   }catch(e){
-    console.error('dm email sign-in failed:', e.message);
+    console.error('dm email code verify failed:', e.message);
     res.status(500).json({ error: 'Could not sign you in. Please try again.' });
   }
 });
@@ -5729,7 +5817,7 @@ app.post('/api/dm/email', dmAuthLimiter, dmSameOrigin, async (req, res) => {
 app.get('/api/dm/me', requireDmUser, async (req, res) => {
   try{
     const conv = await dmGetConversationForUser(req.dmUser.id);
-    const token = jwt.sign({ kind:'dm_user', id:req.dmUser.id, email:req.dmUser.email }, await dmUserSecret(), { expiresIn:'365d' });
+    const token = jwt.sign({ kind:'dm_user', id:req.dmUser.id, email:req.dmUser.email }, await dmUserSecret(), { expiresIn:DM_USER_TOKEN_TTL });
     dmSetUserCookie(req, res, token);
     res.json({ ok:true, token, user:req.dmUser, conversation:{ id:conv.id, status:conv.status, room_token:conv.room_token || '', user_unread:conv.user_unread || 0 } });
   }catch(e){ res.status(500).json({ error: 'Could not load your conversation.' }); }

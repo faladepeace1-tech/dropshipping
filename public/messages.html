@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>Messages - Nexatech</title>
 <script>try{if(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())document.documentElement.classList.add('native-app')}catch(e){}</script>
-<meta name="description" content="Message Nexatech privately. Enter your email, chat directly with Nexatech, receive custom offers and pay securely.">
+<meta name="description" content="Message Nexatech privately. Verify your email with a secure sign-in code, chat directly with Nexatech, receive custom offers and pay securely.">
 <meta property="og:title" content="Messages - Nexatech">
 <meta property="og:description" content="Private messaging with Nexatech. Chat directly and receive custom offers in one place.">
 <meta property="og:type" content="website">
@@ -63,7 +63,7 @@
 
       <span class="dm-auth-step">Secure sign in</span>
       <h1 class="dm-auth-title">Chat with Nexatech</h1>
-      <p class="dm-auth-sub">Enter your email to open your private thread. No password and no account setup - you go straight to the chat.</p>
+      <p class="dm-auth-sub">Enter your email and we'll send a 6-digit sign-in code. No password to remember.</p>
 
       <form class="dm-form" id="dm-email-form" novalidate>
         <div class="dm-field">
@@ -71,7 +71,19 @@
           <input id="dm-email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required>
         </div>
         <div class="dm-error" id="dm-email-error" role="alert"></div>
-        <button type="submit" class="dm-btn dm-btn-primary" id="dm-email-submit">Continue to chat</button>
+        <button type="submit" class="dm-btn dm-btn-primary" id="dm-email-submit">Email me a code</button>
+      </form>
+
+      <form class="dm-form dm-hidden" id="dm-code-form" novalidate>
+        <div class="dm-field">
+          <label for="dm-code">6-digit code</label>
+          <input id="dm-code" name="code" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="000000" required>
+        </div>
+        <p class="dm-auth-sub" id="dm-code-sent" style="margin:0">We sent a code to <b id="dm-code-email"></b>. It expires in 10 minutes.</p>
+        <div class="dm-error" id="dm-code-error" role="alert"></div>
+        <button type="submit" class="dm-btn dm-btn-primary" id="dm-code-submit">Verify and open chat</button>
+        <button type="button" class="dm-btn dm-btn-ghost" id="dm-code-resend" disabled>Resend code</button>
+        <button type="button" class="dm-btn dm-btn-ghost" id="dm-code-back">Use a different email</button>
       </form>
 
       <div class="dm-auth-divider"><span>or</span></div>
@@ -84,7 +96,7 @@
         Get the Windows app
       </a>
 
-      <div class="dm-auth-foot">Your email is saved on this device. You will not be asked to sign in again.</div>
+      <div class="dm-auth-foot">Your email is remembered on this device. We'll email a secure code only when you need to sign in.</div>
       <div class="dm-secure-note">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
         Private &amp; secure - only you and Nexatech can read this chat
