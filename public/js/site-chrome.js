@@ -123,6 +123,20 @@
           rss.parentNode.insertBefore(document.createTextNode(' · '), rss);
         }
       }
+      if(!foot.querySelector('a[href="/nexatech-message"]')){
+        const appLink = document.createElement('a');
+        appLink.href = '/nexatech-message';
+        appLink.textContent = 'Windows App';
+        const rss = foot.querySelector('a[href="/rss.xml"]');
+        if(rss && rss.parentNode){
+          rss.parentNode.insertBefore(appLink, rss);
+          rss.parentNode.insertBefore(document.createTextNode(' · '), rss);
+        } else {
+          const target = foot.querySelector('span:last-child') || foot;
+          target.appendChild(document.createTextNode(' · '));
+          target.appendChild(appLink);
+        }
+      }
     }
     const favicon = String(c.favicon_url || '').trim();
     if(favicon){

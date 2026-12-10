@@ -51,4 +51,29 @@ body.nx-page{margin:0;background:var(--page-bg);color:#0F183D;font-family:Inter,
 .nx-foot-inner{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .nx-tag{display:inline-block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:800;color:#C8323E;background:rgba(200,50,62,.1);border:1px solid rgba(200,50,62,.25);padding:4px 9px;border-radius:999px}
 .nx-price{font-size:34px;font-weight:900;color:#0F183D;margin:6px 0}
+.nx-app-hero{position:relative;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.65fr);gap:clamp(24px,5vw,56px);align-items:center;background:linear-gradient(135deg,#0F183D,#1B2A5A);color:#FFFFFF;border-radius:22px;padding:clamp(26px,5vw,54px);overflow:hidden}
+.nx-app-hero::after{content:"";position:absolute;right:-90px;top:-110px;width:360px;height:360px;border-radius:50%;background:radial-gradient(circle,rgba(200,50,62,.42),rgba(200,50,62,0) 68%);pointer-events:none}
+.nx-app-copy{position:relative;z-index:1}
+.nx-app-hero .nx-kicker{color:#F3A6AD}
+.nx-app-hero .nx-h1{color:#FFFFFF}
+.nx-app-hero .nx-lead{color:rgba(255,255,255,.82);max-width:60ch}
+.nx-app-cta{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:24px}
+.nx-app-badge{display:inline-block;line-height:0;border-radius:5px;box-shadow:0 10px 24px rgba(0,0,0,.2)}
+.nx-app-badge img{display:block;width:161px;height:44px}
+.nx-app-hero .nx-btn-ghost{color:#FFFFFF!important;border-color:rgba(255,255,255,.4);background:rgba(255,255,255,.06)}
+.nx-app-hero .nx-btn-ghost:hover{background:#FFFFFF!important;color:#0F183D!important;text-decoration:none}
+.nx-app-meta{margin:16px 0 0;color:rgba(255,255,255,.62);font-size:12.5px;letter-spacing:.02em}
+.nx-app-visual{position:relative;z-index:1;display:flex;justify-content:center}
+.nx-app-icon{width:clamp(110px,20vw,178px);height:auto;border-radius:34px;box-shadow:0 28px 70px rgba(0,0,0,.34);background:#FFFFFF}
+.nx-app-note{background:rgba(200,50,62,.06);border-color:rgba(200,50,62,.2);color:#3A4666}
+.nx-app-steps .nx-app-step{position:relative;padding-top:52px}
+.nx-app-step-num{position:absolute;top:18px;left:22px;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#C8323E;color:#FFFFFF;font-size:12px;font-weight:800}
+.nx-app-final{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-top:40px;border-color:rgba(15,24,61,.18);box-shadow:0 18px 50px rgba(15,24,61,.08)}
+.nx-app-final .nx-app-cta{gap:10px}
+@media(max-width:720px){
+  .nx-app-hero{grid-template-columns:1fr;gap:28px;padding:24px 20px;border-radius:18px}
+  .nx-app-visual{order:-1;justify-content:flex-start}
+  .nx-app-icon{width:96px;border-radius:22px}
+  .nx-app-final{align-items:flex-start}
+}
 @media(max-width:640px){.nx-main{padding:28px 0 50px}.nx-nav{gap:12px;font-size:13px}}

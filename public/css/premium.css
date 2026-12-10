@@ -190,6 +190,10 @@ body.nx-home .footer::after{content:"";position:absolute;width:560px;height:560p
 .dm-page .dm-auth-wa{display:flex;align-items:center;justify-content:center;gap:9px;min-height:48px;border:1px solid var(--nx-line);border-radius:15px;background:#fff;color:var(--nx-ink)!important;font-size:12.5px;font-weight:800;text-decoration:none!important;transition:border-color .2s,background .2s,transform .2s}
 .dm-page .dm-auth-wa:hover{border-color:var(--nx-red);background:rgba(200,50,62,.035);transform:translateY(-1px)}
 .dm-page .dm-auth-wa svg{width:16px;height:16px}
+.dm-page .dm-auth-app{display:flex;align-items:center;justify-content:center;gap:9px;min-height:48px;margin-top:10px;border:1px solid #0F183D;border-radius:15px;background:linear-gradient(135deg,#0F183D,#1B2A5A);color:#FFFFFF!important;font-size:12.5px;font-weight:800;text-decoration:none!important;transition:transform .2s,box-shadow .2s}
+.dm-page .dm-auth-app:hover{transform:translateY(-1px);box-shadow:0 12px 26px rgba(15,24,61,.18)}
+.dm-page .dm-auth-app img{width:18px;height:18px;border-radius:5px}
+body.dm-page.dm-dark .dm-auth-app{background:#18233F;border-color:var(--dm-line)}
 .dm-page .dm-auth-card .dm-auth-foot{margin-top:18px;font-size:11px;line-height:1.6}
 .dm-page .dm-auth-card .dm-secure-note{margin-top:16px;padding-top:16px;border-top:1px solid var(--nx-line);font-size:10px;justify-content:flex-start;text-align:left}
 .dm-page .dm-auth-card .dm-secure-note svg{color:var(--nx-red)}

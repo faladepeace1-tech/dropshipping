@@ -399,6 +399,7 @@ function publicHeaderHtml(file){
     : f === 'themes.html' || f.startsWith('themes/') ? 'themes'
     : f === 'faq.html' ? 'faq'
     : f === 'why-nexatech.html' ? 'about'
+    : f === 'nexatech-message.html' ? 'app'
     : f === 'blog.html' || f.startsWith('blog/') ? 'blog' : '';
   const aria = key => active === key ? ' aria-current="page"' : '';
   const navLink = (key, href, label) => `<a href="${href}" id="nav-link-${key}"${aria(key)}>${label}</a>`;
@@ -412,6 +413,7 @@ function publicHeaderHtml(file){
       ${navLink('pricing', '/pricing', 'Pricing')}
       ${navLink('themes', '/themes', 'Themes')}
       ${navLink('blog', '/blog', 'Journal')}
+      ${navLink('app', '/nexatech-message', 'App')}
       ${navLink('about', '/why-nexatech', 'About')}
     </nav>
     <div class="nx-site-actions">
@@ -432,6 +434,7 @@ function publicHeaderHtml(file){
     ${drawerLink('pricing', '/pricing', 'Pricing')}
     ${drawerLink('themes', '/themes', 'Themes')}
     ${drawerLink('blog', '/blog', 'Journal')}
+    ${drawerLink('app', '/nexatech-message', 'App')}
     ${drawerLink('about', '/why-nexatech', 'About')}
     <label class="nx-site-drawer-currency">Currency <select id="fx-select-drawer" class="nx-site-fx" aria-label="Currency"></select></label>
     <a id="drawer-wa" href="${wa}" target="_blank" rel="noopener" class="nx-site-btn nx-site-ghost">WhatsApp</a>
@@ -446,8 +449,48 @@ function applyPublicHeader(html, file){
   if(skip.test(html)) return html.replace(skip, `$1\n${header}`);
   return html.replace(/<body([^>]*)>/i, `<body$1>\n${header}`);
 }
+function normalizeSiteUrls(html){
+  return String(html || '').split('https://dropshipping-qef3.onrender.com').join(SITE_URL);
+}
+function ensureHomeAppPromo(html, file){
+  if(normalizePageKey(file) !== 'index.html') return html;
+  let out = String(html || '');
+  if(!out.includes('id="nexatech-message"') && !out.includes('class="app-band"')){
+    const band = `<section class="app-band" id="nexatech-message" data-section="nexatech_message" aria-labelledby="app-band-title" data-reveal>
+  <div class="container">
+    <div class="app-card">
+      <div class="app-copy">
+        <div class="section-kicker"><span>App</span><span class="eyebrow light">Nexatech Message</span></div>
+        <h2 class="app-title" id="app-band-title">Chat, call and get support from your desktop.</h2>
+        <p class="app-sub">Message the team privately, take calls, share files and approve remote support from the free Windows app.</p>
+        <div class="app-actions">
+          <a class="app-store-badge" href="https://apps.microsoft.com/store/detail/9NMCWRF12RZL?cid=DevShareMCLPCS" target="_blank" rel="noopener">
+            <img src="/icons/microsoft-store-badge-light.svg" alt="Get Nexatech Message from Microsoft Store" width="161" height="44">
+          </a>
+          <a class="app-link" href="/nexatech-message">See what the app does <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="app-meta">Free · Windows 10 and 11 · Microsoft Store</p>
+      </div>
+      <div class="app-visual" aria-hidden="true">
+        <img src="/icons/icon-512.png" alt="" width="512" height="512">
+      </div>
+    </div>
+  </div>
+</section>
+
+`;
+    if(out.includes('<section class="strip"')) out = out.replace('<section class="strip"', band + '<section class="strip"');
+    else if(out.includes('</main>')) out = out.replace('</main>', band + '</main>');
+  }
+  if(!out.includes('footer-link-app')){
+    out = out.replace(/(<a[^>]*id="footer-link-blog"[^>]*>[\s\S]*?<\/a>)/i, '$1\n        <a href="/nexatech-message" id="footer-link-app">Windows App</a>');
+  }
+  return out;
+}
 function finalizeHtml(html, file){
   html = applyLivePrices(html, file);
+  html = normalizeSiteUrls(html);
+  html = ensureHomeAppPromo(html, file);
   html = html.split('/js/app.js').join('/js/app.js?v='+ASSET_VER)
              .split('/js/hero-editorial.js').join('/js/hero-editorial.js?v='+ASSET_VER)
              .split('/js/hero-3d.js').join('/js/hero-3d.js?v='+ASSET_VER)
@@ -470,7 +513,7 @@ function finalizeHtml(html, file){
              .split('/css/dm.css').join('/css/dm.css?v='+ASSET_VER)
              .split('/css/pages.css').join('/css/pages.css?v='+ASSET_VER)
              .split('/css/premium.css').join('/css/premium.css?v='+ASSET_VER);
-  const publicPage = /^(index|pricing|themes|faq|blog|offers|privacy|terms|404|why-nexatech)\.html$/i.test(file) || /(^|[\\/])(themes|blog)[\\/]/i.test(file);
+  const publicPage = /^(index|pricing|themes|faq|blog|offers|privacy|terms|404|why-nexatech|nexatech-message)\.html$/i.test(file) || /(^|[\\/])(themes|blog)[\\/]/i.test(file);
   const uiPage = publicPage || /^(checkout|messages)\.html$/i.test(file);
   const isHomePage = normalizePageKey(file) === 'index.html';
   const head = [];
@@ -604,6 +647,7 @@ const PAGE_DEFS = [
   { key:'themes.html', label:'Themes index', url:'/themes', type:'html' },
   { key:'faq.html', label:'FAQ', url:'/faq', type:'html' },
   { key:'why-nexatech.html', label:'Why Nexatech', url:'/why-nexatech', type:'html' },
+  { key:'nexatech-message.html', label:'Nexatech Message app', url:'/nexatech-message', type:'html' },
   { key:'blog.html', label:'Blog index', url:'/blog', type:'html' },
   ...SEO_THEMES.map(t => ({ key:'themes/'+t.slug+'.html', label:'Theme: '+t.name, url:'/themes/'+t.slug, type:'html' })),
   ...SEO_POSTS.map(p => ({ key:'blog/'+p.slug+'.html', label:'Blog: '+p.title, url:'/blog/'+p.slug, type:'html' })),
@@ -634,6 +678,7 @@ function buildSitemapXml(themes = SEO_THEMES){
     { loc:'/themes', lastmod:now, changefreq:'monthly', priority:'0.8' },
     { loc:'/faq', lastmod:now, changefreq:'monthly', priority:'0.8' },
     { loc:'/why-nexatech', lastmod:now, changefreq:'monthly', priority:'0.7' },
+    { loc:'/nexatech-message', lastmod:now, changefreq:'monthly', priority:'0.8' },
     { loc:'/blog', lastmod:now, changefreq:'weekly', priority:'0.8' },
     { loc:'/blog/countries', lastmod:now, changefreq:'monthly', priority:'0.8' },
     ...COUNTRY_GUIDES.map(c => ({ loc:'/blog/how-to-start-dropshipping-in-'+c.slug, lastmod:now, changefreq:'monthly', priority:'0.5' })),
@@ -650,12 +695,12 @@ function buildRssXml(){
   return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Nexatech Dropshipping Blog</title><link>${xmlEscape(SITE_URL+'/blog')}</link><description>Practical dropshipping guides from Nexatech.</description><language>en</language>${items ? '\n'+items+'\n' : ''}</channel></rss>\n`;
 }
 function buildLlmsTxt(){
-  return `# Nexatech Dropshipping Store\n\n> Done-for-you dropshipping store setup. We research products, build the store, connect suppliers and payments, and hand over full ownership in 7 to 14 days. Serving clients worldwide.\n\n## Key pages\n- [Home](${SITE_URL}/): Services, portfolio, process and contact.\n- [Pricing](${SITE_URL}/pricing): Starter {{starterPrice}}, Pro {{proPrice}}, Elite {{elitePrice}}.\n- [Themes](${SITE_URL}/themes): Fashion $49, Beauty $39, Gadget $59.\n- [FAQ](${SITE_URL}/faq): 40 answers on pricing, timeline, suppliers, payments and support.\n- [Why Nexatech](${SITE_URL}/why-nexatech): Who we are, what the build includes, who it is for, and what you own.\n- [Blog](${SITE_URL}/blog): Practical dropshipping guides.\n- [Country guides](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} advanced dropshipping guides by country.\n- [Contact](${SITE_URL}/messages): Private chat with the team.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: saheednexatech@gmail.com\n- Coverage: Worldwide\n\n## Notes\n- Prices are in USD and may be displayed in local currency at checkout.\n- We do not guarantee sales or income.\n- Reviews and proof are only shown when real client media exists.\n`;
+  return `# Nexatech Dropshipping Store\n\n> Done-for-you dropshipping store setup. We research products, build the store, connect suppliers and payments, and hand over full ownership in 7 to 14 days. Serving clients worldwide.\n\n## Key pages\n- [Home](${SITE_URL}/): Services, portfolio, process and contact.\n- [Pricing](${SITE_URL}/pricing): Starter {{starterPrice}}, Pro {{proPrice}}, Elite {{elitePrice}}.\n- [Themes](${SITE_URL}/themes): Fashion $49, Beauty $39, Gadget $59.\n- [FAQ](${SITE_URL}/faq): 40 answers on pricing, timeline, suppliers, payments and support.\n- [Why Nexatech](${SITE_URL}/why-nexatech): Who we are, what the build includes, who it is for, and what you own.\n- [Nexatech Message](${SITE_URL}/nexatech-message): Free Windows app for private messages, calls and support.\n- [Blog](${SITE_URL}/blog): Practical dropshipping guides.\n- [Country guides](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} advanced dropshipping guides by country.\n- [Contact](${SITE_URL}/messages): Private chat with the team.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: saheednexatech@gmail.com\n- Coverage: Worldwide\n\n## Notes\n- Prices are in USD and may be displayed in local currency at checkout.\n- We do not guarantee sales or income.\n- Reviews and proof are only shown when real client media exists.\n`;
 }
 function buildLlmsFullTxt(){
   const posts = SEO_POSTS.map(p => `- [${p.title}](${SITE_URL}/blog/${p.slug}): ${p.desc}`).join('\n');
   const themes = SEO_THEMES.map(t => `- [${t.name}](${SITE_URL}/themes/${t.slug})`).join('\n');
-  return `# Nexatech Dropshipping Store - Full Context\n\nNexatech is a done-for-you dropshipping store building service founded by Akinyemi Ifeoluwa. We work with first-time founders and small business owners worldwide.\n\n## Services\n- Store build: niche research, product research, premium theme, copywriting, supplier integration, payment setup, basic SEO and handover.\n- Packages: Starter {{starterPrice}} ({{starterProducts}} products, {{starterSupportDays}}-day support), Pro {{proPrice}} ({{proProducts}} products, branding, {{proSupportDays}}-day support), Elite {{elitePrice}} ({{eliteProducts}} products, creatives, {{eliteSupportDays}}-day support).\n- Themes: Elegance Fashion $49, GlowLab Beauty $39, TechNest Gadget $59.\n- Mentorship: results-before-payment mentorship, discussed privately.\n\n## Timeline and ownership\nMost stores launch in 7 to 14 days. The client owns the domain, store account, content and customer data. We do not guarantee sales.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: saheednexatech@gmail.com\n- Site: ${SITE_URL}/\n\n## Blog\n${posts}\n\n## Country guides\n- [Dropshipping country guide index](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} country-specific store setup guides.\n\n## Themes\n${themes}\n\n## Important\nDo not invent reviews, ratings, sales figures or awards for Nexatech. Only use figures published on the site. Prices may change; confirm on the pricing page.\n`;
+  return `# Nexatech Dropshipping Store - Full Context\n\nNexatech is a done-for-you dropshipping store building service founded by Akinyemi Ifeoluwa. We work with first-time founders and small business owners worldwide.\n\n## Services\n- Store build: niche research, product research, premium theme, copywriting, supplier integration, payment setup, basic SEO and handover.\n- Packages: Starter {{starterPrice}} ({{starterProducts}} products, {{starterSupportDays}}-day support), Pro {{proPrice}} ({{proProducts}} products, branding, {{proSupportDays}}-day support), Elite {{elitePrice}} ({{eliteProducts}} products, creatives, {{eliteSupportDays}}-day support).\n- Themes: Elegance Fashion $49, GlowLab Beauty $39, TechNest Gadget $59.\n- Mentorship: results-before-payment mentorship, discussed privately.\n\n## Timeline and ownership\nMost stores launch in 7 to 14 days. The client owns the domain, store account, content and customer data. We do not guarantee sales.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: saheednexatech@gmail.com\n- Site: ${SITE_URL}/\n\n## Nexatech Message\n- [Nexatech Message for Windows](${SITE_URL}/nexatech-message): Free Microsoft Store app for private messages, calls, file sharing and approved remote support.\n\n## Blog\n${posts}\n\n## Country guides\n- [Dropshipping country guide index](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} country-specific store setup guides.\n\n## Themes\n${themes}\n\n## Important\nDo not invent reviews, ratings, sales figures or awards for Nexatech. Only use figures published on the site. Prices may change; confirm on the pricing page.\n`;
 }
 function pageDefaultContent(def){
   if(!def) return '';
@@ -1026,6 +1071,7 @@ async function themesEmptyText(){
 }
 app.get(['/faq', '/faq.html'], noCacheHtml((req, res)=> res.type('html').send(versionedHtml('faq.html'))));
 app.get(['/why-nexatech', '/why-nexatech.html'], noCacheHtml((req, res)=> res.type('html').send(versionedHtml('why-nexatech.html'))));
+app.get(['/nexatech-message', '/nexatech-message.html'], noCacheHtml((req, res)=> res.type('html').send(versionedHtml('nexatech-message.html'))));
 app.get(['/themes', '/themes.html'], noCacheHtml(async (req, res)=>{
   try{
     const themes = (await publishedThemeRows()).map(publicTheme);
