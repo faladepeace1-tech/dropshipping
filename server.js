@@ -379,7 +379,7 @@ app.use('/api/', generalLimiter);
 // browsers and CDNs can never serve stale code after you publish backend edits.
 const ASSET_VER = (()=>{ try{
   const h = crypto.createHash('md5');
-  for(const f of ['public/js/app.js','public/js/admin.js','public/js/checkout.js','public/js/offers.js','public/js/pricing.js','public/js/messages.js','public/js/inbox.js','public/js/call.js','public/js/dm-attachments.js','public/js/site-chrome.js','public/js/premium.js','public/js/hero-store.js','public/js/hero-3d.js','public/js/hero-editorial.js','public/js/theme-links.js','public/css/tokens.css','public/css/style.css','public/css/inner.css','public/css/pages.css','public/css/premium.css','public/css/admin.css','public/css/dm.css','public/css/site-header.css','public/index.html','public/admin.html','public/checkout.html','public/offers.html','public/pricing.html','public/messages.html','public/inbox.html','public/themes.html']){
+  for(const f of ['public/js/app.js','public/js/admin.js','public/js/checkout.js','public/js/offers.js','public/js/pricing.js','public/js/messages.js','public/js/inbox.js','public/js/call.js','public/js/dm-attachments.js','public/js/site-chrome.js','public/js/premium.js','public/js/hero-store.js','public/js/hero-ripple.js','public/js/hero-3d.js','public/js/hero-editorial.js','public/js/theme-links.js','public/css/tokens.css','public/css/style.css','public/css/inner.css','public/css/pages.css','public/css/premium.css','public/css/admin.css','public/css/dm.css','public/css/site-header.css','public/index.html','public/admin.html','public/checkout.html','public/offers.html','public/pricing.html','public/messages.html','public/inbox.html','public/themes.html']){
     try{ const st = fs.statSync(path.join(__dirname, f)); h.update(f + ':' + st.mtimeMs + ':' + st.size); }catch{}
   }
   return h.digest('hex').slice(0,8);
@@ -460,6 +460,7 @@ function finalizeHtml(html, file){
              .split('/js/call.js').join('/js/call.js?v='+ASSET_VER)
              .split('/js/dm-attachments.js').join('/js/dm-attachments.js?v='+ASSET_VER)
              .split('/js/hero-store.js').join('/js/hero-store.js?v='+ASSET_VER)
+             .split('/js/hero-ripple.js').join('/js/hero-ripple.js?v='+ASSET_VER)
              .split('/js/theme-links.js').join('/js/theme-links.js?v='+ASSET_VER)
              .split('/js/premium.js').join('/js/premium.js?v='+ASSET_VER)
              .split('/css/tokens.css').join('/css/tokens.css?v='+ASSET_VER)
