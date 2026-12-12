@@ -3,7 +3,7 @@
   "productName": "Nexatech Messages",
   "copyright": "Copyright © 2026 Nexatech",
   "directories": { "output": "dist-electron", "buildResources": "build-resources" },
-  "files": ["electron-main.cjs", "electron-preload.cjs", "electron-tray.cjs", "electron-remote-input.cjs", "electron-remote-transfer.cjs", "electron-call-remote.cjs", "electron-call-remote-inject.js", "electron-attachment.cjs", "electron-attachment-inject.js", "remote-input/**/*", "public/**/*", "package.json"],
+  "files": ["electron-main.cjs", "electron-preload.cjs", "electron-tray.cjs", "electron-remote-input.cjs", "electron-remote-transfer.cjs", "electron-call-remote.cjs", "electron-call-remote-inject.js", "electron-attachment.cjs", "electron-attachment-inject.js", "remote-input/**/*", "public/**/*", "!public/**/*.bak", "!node_modules/@capacitor/android/**/*", "!node_modules/@capacitor/push-notifications/android/**/*", "package.json"],
   "mac": {
     "category": "public.app-category.business",
     "target": [
@@ -24,9 +24,23 @@
   "win": {
     "target": [{ "target": "nsis", "arch": ["x64"] }],
     "icon": "public/icons/icon-512.png",
+    "executableName": "NexatechMessage",
     "artifactName": "Nexatech-Messages-Setup-${version}.${ext}"
   },
   "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "Nexatech Messages" },
+  "appx": {
+    "applicationId": "NexatechMessage",
+    "identityName": "NexatechServices.NexatechMessage",
+    "publisher": "CN=8277CA07-4688-4FBB-8EFF-928BC4DB1ECD",
+    "publisherDisplayName": "Nexatech Services",
+    "displayName": "Nexatech Message",
+    "languages": ["en-US"],
+    "capabilities": ["runFullTrust", "internetClient", "privateNetworkClientServer", "webcam", "microphone"],
+    "backgroundColor": "#102A4C",
+    "showNameOnTiles": true,
+    "minVersion": "10.0.17763.0",
+    "maxVersionTested": "10.0.26100.0"
+  },
   "asar": false,
   "npmRebuild": false
 }
