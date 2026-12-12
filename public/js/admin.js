@@ -130,7 +130,6 @@ $$('.side-nav button').forEach(b=> b.addEventListener('click', ()=>{
   if(tab==='messages') loadDmStatus();
   if(tab==='overview') loadOverview();
   if(tab==='themes'){ loadThemesAdmin(); }
-  if(tab==='offers'){ fillOffersTexts(); loadOffersAdmin(); }
   if(tab==='orders'){ loadOrdersSection(); }
   if(tab==='settings'){ fillPaymentsForm(); fillNotifyForm(); }
 }));
@@ -173,7 +172,6 @@ const CONTENT_SCHEMA = {
     {key:'nav_link_themes', label:'Nav Link: Themes'},
     {key:'nav_link_faq', label:'Nav Link: FAQ'},
     {key:'nav_link_blog', label:'Nav Link: Blog'},
-    {key:'nav_link_offers', label:'Nav Link: Custom Offers'},
     {key:'nav_link_messages', label:'Nav Link: Messages'},
     {key:'nav_whatsapp_label', label:'Nav WhatsApp Button Label'},
     {key:'nav_book_label', label:'Nav Chat Button Label'},
@@ -2603,6 +2601,16 @@ async function loadFollowupStatus(){
     const fi2=$('#fu-idle'); if(fi2) fi2.value = s.chatIdleMinutes||10;
     const fn=$('#fu-fromname'); if(fn) fn.value = s.fromName||'';
     const mh=$('#followup-max-hint'); if(mh) mh.textContent = s.maxDays||7;
+    const ia = j.inboxAi || {};
+    const ie=$('#fu-inbox-enabled'); if(ie) ie.checked = !!ia.enabled;
+    const imd=$('#fu-inbox-maxdays'); if(imd) imd.value = ia.maxDays||7;
+    const imh=$('#fu-inbox-minhours'); if(imh) imh.value = ia.minHours||20;
+    const imc=$('#fu-inbox-maxconsecutive'); if(imc) imc.value = ia.maxConsecutive||7;
+    const ias=$('#inbox-ai-status');
+    if(ias){
+      ias.textContent = `${ia.enabled?'ON':'OFF'} - sent ${j.counts?.inboxAiTotal||0} (${j.counts?.inboxAiToday||0} today) - active ${ia.maxDays||7}d / ${ia.minHours||20}h / max ${ia.maxConsecutive||7}`;
+      ias.style.color = ia.enabled ? '#0F6B49' : '#92400E';
+    }
     const pill=$('#followup-status-pill');
     if(pill){
       const on = s.enabled ? (s.instantEnabled||s.dailyEnabled) : false;
@@ -2692,7 +2700,11 @@ $('#btn-save-followup')?.addEventListener('click', async()=>{
       followup_daily_enabled: $('#fu-daily')?.checked,
       followup_max_days: $('#fu-maxdays')?.value,
       followup_chat_idle_minutes: $('#fu-idle')?.value,
-      followup_from_name: $('#fu-fromname')?.value
+      followup_from_name: $('#fu-fromname')?.value,
+      dm_ai_followup_enabled: $('#fu-inbox-enabled')?.checked,
+      dm_ai_followup_max_days: $('#fu-inbox-maxdays')?.value,
+      dm_ai_followup_min_hours: $('#fu-inbox-minhours')?.value,
+      dm_ai_followup_max_consecutive: $('#fu-inbox-maxconsecutive')?.value
     };
     const r = await fetch('/api/admin/followups/settings', { method:'PUT', headers:{'Content-Type':'application/json', ...authHeaders()}, body: JSON.stringify(body) });
     const j = await r.json();
@@ -2725,6 +2737,21 @@ $('#btn-run-daily')?.addEventListener('click', async()=>{
       else msg.innerHTML=`<span style="color:#0F6B49">Daily run done ✓ sent ${j.sent}, failed ${j.failed}, skipped ${j.skipped} (total ${j.total}). See Logs + Outbox.</span>`;
     }
     loadFollowupLogs(); loadFollowupStatus();
+  }catch(e){ if(msg) msg.textContent='Error: '+e.message; }
+});
+$('#btn-run-inbox-ai')?.addEventListener('click', async()=>{
+  const msg=$('#inbox-ai-msg');
+  const dry = !confirm('Run inbox AI follow-ups NOW?\n\nOK = actually SEND to due conversations\nCancel = dry-run preview only (no send)');
+  if(msg) msg.textContent = dry ? 'Previewing inbox conversations...' : 'Sending inbox AI follow-ups...';
+  try{
+    const r = await fetch('/api/admin/followups/run-inbox-ai', { method:'POST', headers:{'Content-Type':'application/json', ...authHeaders()}, body: JSON.stringify({ dryRun: dry, limit: 25 }) });
+    const j = await r.json();
+    if(!r.ok) throw new Error(j.error||'Run failed');
+    if(msg){
+      if(j.dryRun) msg.innerHTML=`<span style="color:#64748B">Dry run: would send <b>${j.total||0}</b> inbox follow-up(s), skipped ${j.skipped||0}. ${(j.candidates||[]).slice(0,5).map(c=>c.email).join(', ')||''}</span>`;
+      else msg.innerHTML=`<span style="color:#0F6B49">Inbox AI run done - sent ${j.sent||0}, failed ${j.failed||0}, skipped ${j.skipped||0} (total ${j.total||0}).</span>`;
+    }
+    loadFollowupStatus();
   }catch(e){ if(msg) msg.textContent='Error: '+e.message; }
 });
 $('#btn-refresh-followup')?.addEventListener('click', ()=>{ loadFollowupStatus(); loadFollowupLogs(); });
@@ -3200,157 +3227,6 @@ $('#theme-form')?.addEventListener('submit', (e) => {
   };
   xhr.onerror = () => { btn.disabled = false; pwrap.style.display = 'none'; msg.textContent = 'Upload failed - check connection and retry.'; msg.style.color = '#B4232F'; };
   xhr.send(fd);
-});
-// ================= CUSTOM OFFERS (Fiverr-style) =================
-let OFFERS_ADMIN = [], EDITING_OFFER_ID = null;
-function fillOffersTexts(){
-  const g = (id, key) => { const el = $(id); if(el && (el.value === '' || el.dataset.filled !== '1')){ el.value = CONTENT[key] || ''; el.dataset.filled = '1'; } };
-  g('#offers-eyebrow', 'offers_eyebrow'); g('#offers-title', 'offers_title');
-  g('#offers-subtitle', 'offers_subtitle'); g('#offers-empty', 'offers_empty');
-  g('#offers-cta', 'offers_cta_label');
-}
-$('#btn-save-offers-texts')?.addEventListener('click', async () => {
-  const msg = $('#offers-texts-msg');
-  const payload = {
-    offers_eyebrow: $('#offers-eyebrow').value, offers_title: $('#offers-title').value,
-    offers_subtitle: $('#offers-subtitle').value, offers_empty: $('#offers-empty').value,
-    offers_cta_label: $('#offers-cta').value
-  };
-  try{
-    const r = await fetch('/api/content', { method: 'PUT', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(payload) });
-    if(!r.ok) throw new Error('HTTP ' + r.status);
-    Object.assign(CONTENT, payload);
-    msg.textContent = 'Saved ✓'; msg.style.color = '#0F6B49';
-  }catch(e){ msg.textContent = 'Save failed: ' + e.message; msg.style.color = '#B4232F'; }
-});
-function offerMoney(cents, cur){
-  const c = String(cur || 'USD').toUpperCase();
-  const sym = c === 'USD' ? '$' : c + ' ';
-  try{ return sym + fmtMoney(cents, c); }
-  catch{
-    const v = (Number(cents) || 0) / 100;
-    return sym + (Number.isInteger(v) ? v.toLocaleString('en-US') : v.toFixed(2));
-  }
-}
-async function loadOffersAdmin(){
-  const list = $('#offers-list');
-  try{
-    const r = await fetch('/api/admin/offers', { headers: authHeaders() });
-    OFFERS_ADMIN = await r.json();
-    if(!list) return;
-    list.innerHTML = '';
-    if(!OFFERS_ADMIN.length){ list.innerHTML = '<p style="color:#64748B;font-size:13px">No custom offers yet - add your first one above.</p>'; return; }
-    OFFERS_ADMIN.forEach(o => {
-      const d = document.createElement('div');
-      d.style.cssText = 'border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;background:#fff;position:relative';
-      d.innerHTML =
-        `<input type="checkbox" class="offer-check" value="${o.id}" title="Select for bulk action" style="position:absolute;left:8px;top:8px;width:18px;height:18px;accent-color:var(--accent);cursor:pointer;z-index:2">` +
-        (o.image_url ? `<img src="${escAttr(o.image_url)}" style="width:100%;aspect-ratio:16/10;object-fit:cover" loading="lazy" onerror="this.style.display='none'">` : '') +
-        `<div style="padding:10px"><b>${escAttr(o.title)}</b><br>` +
-        `<small style="color:#64748B">/${escAttr(o.slug)} · ${escAttr(offerMoney(o.price_cents, o.currency))} · ${o.published ? '<span style="color:#0F6B49">LIVE</span>' : '<span style="color:#92400E">DRAFT</span>'}</small><br>` +
-        (o.delivery_label ? `<small style="color:#64748B">⏱ ${escAttr(o.delivery_label)}</small><br>` : '') +
-        `<small style="color:#64748B">🔗 /checkout?kind=offer&item=${escAttr(o.slug)}</small>` +
-        `<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">` +
-        `<button class="btn btn-ghost" data-act="edit" style="padding:5px 10px;font-size:11px">Edit</button>` +
-        `<button class="btn btn-ghost" data-act="toggle" style="padding:5px 10px;font-size:11px">${o.published ? 'Unpublish' : 'Publish'}</button>` +
-        `<button class="btn btn-ghost" data-act="del" style="padding:5px 10px;font-size:11px;color:#B4232F">Delete</button>` +
-        `</div></div>`;
-      d.querySelector('[data-act="edit"]').addEventListener('click', () => editOfferAdmin(o.id));
-      d.querySelector('[data-act="toggle"]').addEventListener('click', async () => {
-        await fetch('/api/admin/offers/' + o.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ published: o.published ? 0 : 1 }) });
-        loadOffersAdmin();
-      });
-      d.querySelector('[data-act="del"]').addEventListener('click', async () => {
-        if(!confirm('Delete "' + o.title + '"? Buyers with pending orders keep their links, but no new orders can start.')) return;
-        await fetch('/api/admin/offers/' + o.id, { method: 'DELETE', headers: authHeaders() });
-        loadOffersAdmin();
-      });
-      list.appendChild(d);
-    });
-    list.querySelectorAll('.offer-check').forEach(c => c.addEventListener('change', updateOffersBulk));
-    updateOffersBulk();
-    const osa = $('#offers-select-all');
-    if(osa && !osa.dataset.bound){ osa.dataset.bound = '1'; osa.addEventListener('change', () => { list.querySelectorAll('.offer-check').forEach(c => { c.checked = osa.checked; }); updateOffersBulk(); }); }
-  }catch(e){ if(list) list.innerHTML = '<p style="color:#B4232F">Failed to load offers: ' + escAttr(e.message) + '</p>'; }
-}
-function selectedOfferIds(){
-  return [...document.querySelectorAll('.offer-check:checked')].map(c => parseInt(c.value, 10)).filter(Number.isFinite);
-}
-function updateOffersBulk(){
-  const n = selectedOfferIds().length;
-  const bar = $('#offers-bulkbar');
-  if(bar) bar.style.display = n ? 'flex' : 'none';
-  const c = $('#offers-bulkcount');
-  if(c) c.textContent = n + ' selected';
-  const all = $('#offers-select-all'), boxes = [...document.querySelectorAll('.offer-check')];
-  if(all) all.checked = boxes.length > 0 && boxes.every(b => b.checked);
-}
-document.querySelectorAll('[data-obulk]').forEach(b => b.addEventListener('click', async () => {
-  const ids = selectedOfferIds();
-  if(!ids.length) return;
-  const action = b.dataset.obulk;
-  if(action === 'delete' && !confirm(`Delete ${ids.length} offer(s)? This cannot be undone.`)) return;
-  b.disabled = true;
-  try{ const j = await bulkPost('/api/admin/offers/bulk', action, ids); alert(`${action}: ${j.done}/${j.total}`); }
-  catch(e){ alert('Bulk action failed: ' + e.message); }
-  b.disabled = false;
-  loadOffersAdmin();
-}));
-function editOfferAdmin(id){
-  const o = OFFERS_ADMIN.find(x => x.id === id);
-  if(!o) return;
-  EDITING_OFFER_ID = id;
-  $('#offer-id').value = id;
-  $('#offer-title').value = o.title || '';
-  $('#offer-slug').value = o.slug || '';
-  $('#offer-price').value = ((Number(o.price_cents) || 0) / 100).toFixed(2).replace(/\.00$/, '');
-  $('#offer-currency').value = o.currency || 'USD';
-  $('#offer-delivery').value = o.delivery_label || '';
-  $('#offer-desc').value = o.description || '';
-  $('#offer-image').value = o.image_url || '';
-  $('#offer-published').checked = !!o.published;
-  $('#offer-form-title').innerHTML = 'Edit Custom Offer <small style="font-weight:500;color:#64748B">/' + escAttr(o.slug) + '</small>';
-  $('#offer-submit-btn').textContent = 'Update Offer';
-  $('#offer-cancel-btn')?.classList.remove('hidden');
-  document.querySelector('[data-panel="offers"]')?.scrollIntoView({ behavior: 'smooth' });
-}
-function resetOfferForm(){
-  EDITING_OFFER_ID = null;
-  $('#offer-form')?.reset();
-  $('#offer-id').value = '';
-  $('#offer-currency').value = 'USD';
-  $('#offer-published').checked = true;
-  $('#offer-form-title').innerHTML = 'Add Custom Offer <small style="font-weight:500;color:#64748B">custom price + description - buyers order it like a Fiverr offer</small>';
-  $('#offer-submit-btn').textContent = 'Save Offer';
-  $('#offer-cancel-btn')?.classList.add('hidden');
-}
-$('#offer-cancel-btn')?.addEventListener('click', resetOfferForm);
-$('#offer-form')?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const msg = $('#offer-msg'), btn = $('#offer-submit-btn');
-  msg.textContent = ''; msg.style.color = '#64748B';
-  const title = $('#offer-title').value.trim();
-  const price = $('#offer-price').value.trim();
-  if(!title){ msg.textContent = 'Offer title is required.'; msg.style.color = '#B4232F'; return; }
-  if(price === '' || !(parseFloat(price) >= 0)){ msg.textContent = 'Price (USD) must be 0 or more (0 = free/test).'; msg.style.color = '#B4232F'; return; }
-  const payload = {
-    title, slug: $('#offer-slug').value.trim(), price,
-    currency: $('#offer-currency').value.trim() || 'USD',
-    delivery_label: $('#offer-delivery').value.trim(),
-    description: $('#offer-desc').value,
-    image_url: $('#offer-image').value.trim(),
-    published: $('#offer-published').checked ? 1 : 0
-  };
-  btn.disabled = true; btn.textContent = 'Saving...';
-  try{
-    const url = EDITING_OFFER_ID ? '/api/admin/offers/' + EDITING_OFFER_ID : '/api/admin/offers';
-    const r = await fetch(url, { method: EDITING_OFFER_ID ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(payload) });
-    const j = await r.json().catch(() => ({}));
-    if(!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-    msg.textContent = 'Saved ✓ - live on the homepage after Mentorship.'; msg.style.color = '#0F6B49';
-    resetOfferForm(); loadOffersAdmin();
-  }catch(err){ msg.textContent = 'Error: ' + err.message; msg.style.color = '#B4232F'; }
-  btn.disabled = false; btn.textContent = EDITING_OFFER_ID ? 'Update Offer' : 'Save Offer';
 });
 // ================= ORDERS MANAGEMENT =================
 let ORDERS_ROWS = [];

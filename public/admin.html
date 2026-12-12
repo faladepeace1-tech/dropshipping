@@ -30,7 +30,6 @@
       <button data-tab="pages">Page Editor</button>
       <button data-tab="media">Media Manager</button>
       <button data-tab="themes">Themes / Shop</button>
-      <button data-tab="offers">Custom Offers</button>
       <button data-tab="orders">Orders 💰</button>
       <button data-tab="team">Experts (Team)</button>
       <button data-tab="sections">Sections & Layout</button>
@@ -297,61 +296,6 @@
         </div>
       </section>
 
-      <!-- Custom Offers (Fiverr-style: you set a custom price, buyers order in one click) -->
-      <section data-panel="offers" class="hidden">
-        <div class="card">
-          <h3>Section Texts <small style="font-weight:500;color:#64748B">heading shown on the homepage after Mentorship</small></h3>
-          <div style="display:grid;gap:10px">
-            <div style="display:flex;gap:10px;flex-wrap:wrap">
-              <label style="flex:1;min-width:160px">Eyebrow<input id="offers-eyebrow" placeholder="Custom Offers"></label>
-              <label style="flex:2;min-width:200px">Title<input id="offers-title" placeholder="Need Something Custom?"></label>
-            </div>
-            <label>Subtitle<textarea id="offers-subtitle" rows="2" placeholder="Pick a tailored package below and order in one click..."></textarea></label>
-            <div style="display:flex;gap:10px;flex-wrap:wrap">
-              <label style="flex:2;min-width:200px">Empty message<input id="offers-empty" placeholder="No custom offers right now..."></label>
-              <label style="flex:1;min-width:140px">Button label<input id="offers-cta" placeholder="Order Now"></label>
-            </div>
-            <div><button class="btn btn-primary" type="button" id="btn-save-offers-texts">Save Section Texts</button> <span id="offers-texts-msg" style="font-size:13px"></span></div>
-          </div>
-        </div>
-        <div class="card">
-          <h3 id="offer-form-title">Add Custom Offer <small style="font-weight:500;color:#64748B">custom price + description - buyers order it like a Fiverr offer</small></h3>
-          <form id="offer-form" style="display:grid;gap:10px">
-            <input type="hidden" id="offer-id">
-            <div style="display:flex;gap:10px;flex-wrap:wrap">
-              <label style="flex:2;min-width:200px">Offer Title *<input id="offer-title" required placeholder="e.g. Extra 10 Winning Products"></label>
-              <label style="flex:1;min-width:140px">Slug (auto if empty)<input id="offer-slug" placeholder="extra-10-products"></label>
-            </div>
-            <div style="display:flex;gap:10px;flex-wrap:wrap">
-              <label style="flex:1;min-width:120px">Price (USD) * - 0 = free/test<input id="offer-price" type="number" min="0" step="0.01" required placeholder="99"></label>
-              <label style="flex:1;min-width:120px">Currency<input id="offer-currency" placeholder="USD" value="USD"></label>
-              <label style="flex:1;min-width:140px">Delivery time<input id="offer-delivery" placeholder="e.g. 3 days"></label>
-              <label style="align-self:end"><input type="checkbox" id="offer-published" checked> Published (visible on site)</label>
-            </div>
-            <label>Description<textarea id="offer-desc" rows="3" placeholder="Exactly what the buyer gets..."></textarea></label>
-            <label>Image URL (optional)<input id="offer-image" placeholder="https://..."></label>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button class="btn btn-primary" type="submit" id="offer-submit-btn">Save Offer</button>
-              <button class="btn btn-ghost hidden" type="button" id="offer-cancel-btn">Cancel Edit</button>
-            </div>
-            <div id="offer-msg" style="font-size:13px;min-height:18px"></div>
-          </form>
-        </div>
-        <div class="card">
-          <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">
-            <h3 style="margin:0">Custom Offers <small style="color:#64748B"> edit, publish/unpublish, delete</small></h3>
-            <label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" id="offers-select-all"> Select all</label>
-          </div>
-          <div id="offers-bulkbar" style="display:none;gap:8px;align-items:center;margin:10px 0;flex-wrap:wrap;background:#FBE9EB;border:1px solid #E8BFC3;border-radius:10px;padding:8px 10px">
-            <b id="offers-bulkcount" style="font-size:12px">0 selected</b>
-            <button class="btn btn-ghost" data-obulk="publish" style="padding:5px 10px;font-size:11px">Publish</button>
-            <button class="btn btn-ghost" data-obulk="unpublish" style="padding:5px 10px;font-size:11px">Unpublish</button>
-            <button class="btn btn-ghost" data-obulk="delete" style="padding:5px 10px;font-size:11px;color:#B4232F">Delete</button>
-          </div>
-          <div id="offers-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px"></div>
-        </div>
-      </section>
-
       <!-- Orders -->
       <section data-panel="orders" class="hidden">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:10px" id="orders-stats"></div>
@@ -483,6 +427,23 @@
             <button class="btn btn-ghost" id="btn-clear-followup" style="padding:8px 12px;font-size:12px;color:#B4232F;border-color:#E7B6B6">Clear All Logs</button>
           </div>
           <div id="followup-msg" style="font-size:12px;margin-top:8px;color:#64748B"></div>
+          <div style="margin-top:10px;border-top:1px dashed #CBD5E1;padding-top:10px">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+              <strong style="font-size:13px">Inbox AI daily follow-ups</strong>
+              <span id="inbox-ai-status" style="font-size:11px;color:#5A6685">Checking...</span>
+            </div>
+            <div style="font-size:11px;color:#64748B;margin-top:4px">Reads owner-inbox DM conversations, recent messages, orders and offers, then sends at most one AI nudge per conversation per day while the chat is active. Stop/opt-out requests are respected.</div>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;align-items:center">
+              <label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" id="fu-inbox-enabled"> Inbox AI ON</label>
+              <label style="font-size:12px">Active days <input id="fu-inbox-maxdays" type="number" min="1" max="30" value="7" style="width:64px;padding:6px 8px;border-radius:8px;border:1px solid #E2E8F0"></label>
+              <label style="font-size:12px">Min hours <input id="fu-inbox-minhours" type="number" min="1" max="72" value="20" style="width:64px;padding:6px 8px;border-radius:8px;border:1px solid #E2E8F0"></label>
+              <label style="font-size:12px">Max nudges <input id="fu-inbox-maxconsecutive" type="number" min="1" max="30" value="7" style="width:64px;padding:6px 8px;border-radius:8px;border:1px solid #E2E8F0"></label>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">
+              <button class="btn btn-ghost" id="btn-run-inbox-ai" style="padding:7px 12px;font-size:12px;border-color:#0F6B49;color:#0F6B49">Run Inbox AI Now (preview / send)</button>
+              <span id="inbox-ai-msg" style="font-size:11px;color:#64748B"></span>
+            </div>
+          </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">
             <input id="followup-search" placeholder="Search email / subject..." style="padding:6px 10px;border:1px solid #E2E8F0;border-radius:8px;flex:1;min-width:160px">
             <select id="followup-kind" style="padding:6px 8px;border-radius:8px;border:1px solid #E2E8F0"><option value="">All kinds</option><option value="form_instant">form_instant</option><option value="chat_instant">chat_instant</option><option value="daily">daily</option></select>

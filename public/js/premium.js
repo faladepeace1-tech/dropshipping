@@ -71,10 +71,8 @@
       '.nx-page .nx-post > h2',
       '.nx-page .nx-post > blockquote',
       '#pricing-main .price-card',
-      '#offers-main .price-card',
       '#pricing-main .mentorship',
       '#pricing-main .faq-item',
-      '#offers-main .ds-step',
       '.co-wrap > .eyebrow',
       '.co-wrap > .h2',
       '.co-wrap > .sub',
@@ -132,7 +130,7 @@
   }
 
   if(fine && !reduce){
-    doc.querySelectorAll('#pricing-main .price-card, #offers-main .price-card, .nx-page .nx-main > .container > .nx-card').forEach(card => {
+    doc.querySelectorAll('#pricing-main .price-card, .nx-page .nx-main > .container > .nx-card').forEach(card => {
       card.addEventListener('pointermove', event => {
         const rect = card.getBoundingClientRect();
         const x = (event.clientX - rect.left) / rect.width - .5;

@@ -537,6 +537,19 @@ export async function initDb() {
         attempts INTEGER DEFAULT 0,
         sent_at BIGINT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS dm_ai_followups (
+        id SERIAL PRIMARY KEY,
+        conversation_id INTEGER NOT NULL,
+        user_id INTEGER,
+        message_id INTEGER,
+        day_key TEXT NOT NULL,
+        status TEXT DEFAULT 'sent',
+        model TEXT DEFAULT '',
+        error TEXT DEFAULT '',
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_dm_ai_followups_day ON dm_ai_followups(conversation_id, day_key);
+      CREATE INDEX IF NOT EXISTS idx_dm_ai_followups_created ON dm_ai_followups(created_at);
     `);
   } else {
     db.exec(`
@@ -898,6 +911,19 @@ export async function initDb() {
       attempts INTEGER DEFAULT 0,
       sent_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS dm_ai_followups (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      conversation_id INTEGER NOT NULL,
+      user_id INTEGER,
+      message_id INTEGER,
+      day_key TEXT NOT NULL,
+      status TEXT DEFAULT 'sent',
+      model TEXT DEFAULT '',
+      error TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_dm_ai_followups_day ON dm_ai_followups(conversation_id, day_key);
+    CREATE INDEX IF NOT EXISTS idx_dm_ai_followups_created ON dm_ai_followups(created_at);
   `);
   }
   try{ await db.prepare("ALTER TABLE dm_push_subscriptions ADD COLUMN role TEXT DEFAULT 'user'").run(); }catch{}
@@ -953,11 +979,6 @@ export async function initDb() {
       ['mentorship_subtitle', 'Make sales before paying for mentorship. We prove it first.', 'text'],
       ['mentorship_price', 'Pay After Results', 'text'],
       ['mentorship_bullets', '["Weekly 1:1 strategy calls until first sale","Ad account setup & first campaign launch together","Product testing framework & kill/scale rules","Store CRO audits & A/B tests"]', 'json'],
-      ['offers_eyebrow', 'Custom Offers', 'text'],
-      ['offers_title', 'Need Something Custom?', 'text'],
-      ['offers_subtitle', 'Like a Fiverr custom offer: pick a tailored package below, set price agreed with us, and order in one click.', 'text'],
-      ['offers_empty', 'No custom offers right now - chat with us and we will create one for you.', 'text'],
-      ['offers_cta_label', 'Order Now', 'text'],
       ['testimonials_title', 'What Clients Say', 'text'],
       ['testimonials_subtitle', 'Honest feedback from store owners.', 'text'],
       ['reviews_title', 'Proof You Can See Reviews & Video Testimonials', 'text'],
@@ -1080,7 +1101,6 @@ export async function initDb() {
       ['nav_link_faq', 'FAQ', 'text'],
       ['nav_link_blog', 'Journal', 'text'],
       ['nav_link_about', 'About', 'text'],
-      ['nav_link_offers', 'Offers', 'text'],
       ['nav_link_messages', 'Messages', 'text'],
       ['nav_whatsapp_label', 'WhatsApp', 'text'],
       ['nav_book_label', 'Start a Chat', 'text'],
@@ -1325,7 +1345,6 @@ export async function initDb() {
       ['pricing', 1, 9, 1],
       ['themes', 1, 10, 1],
       ['mentorship', 1, 11, 1],
-      ['custom_offers', 1, 12, 1],
       ['testimonials', 1, 13, 1],
       ['reviews', 1, 14, 1],
       ['certificates', 1, 15, 1],
@@ -1570,7 +1589,6 @@ export async function initDb() {
         ['nav_link_portfolio', 'Portfolio', 'Work'],
         ['nav_link_blog', 'Blog', 'Journal'],
         ['footer_blog_label', 'Blog', 'Journal'],
-        ['nav_link_offers', 'Custom Offers', 'Offers'],
         ['nav_whatsapp_label', 'WhatsApp Us', 'WhatsApp'],
         ['color_primary', '#0B1220', '#14130F'],
         ['color_primary_light', '#132238', '#2C2922'],

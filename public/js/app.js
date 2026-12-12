@@ -472,7 +472,6 @@ function applyMicroCopy(){
   setText('nav-link-portfolio', T('nav_link_portfolio','Work'));
   setText('nav-link-proof', T('nav_link_proof','Proof'));
   setText('nav-link-pricing', T('nav_link_pricing','Pricing'));
-  setText('nav-link-offers', T('nav_link_offers','Offers'));
   setText('nav-link-messages', T('nav_link_messages','Messages'));
   setText('nav-link-themes', T('nav_link_themes','Themes'));
   setText('nav-link-faq', T('nav_link_faq','FAQ'));
@@ -480,7 +479,6 @@ function applyMicroCopy(){
   setText('drawer-link-portfolio', T('nav_link_portfolio','Work'));
   setText('drawer-link-proof', T('nav_link_proof','Proof'));
   setText('drawer-link-pricing', T('nav_link_pricing','Pricing'));
-  setText('drawer-link-offers', T('nav_link_offers','Offers'));
   setText('drawer-link-messages', T('nav_link_messages','Messages'));
   setText('drawer-link-themes', T('nav_link_themes','Themes'));
   setText('drawer-link-faq', T('nav_link_faq','FAQ'));
@@ -565,9 +563,6 @@ function applyMicroCopy(){
   setText('themes-title', T('themes_title','Premium Store Themes'));
   setText('themes-subtitle', T('themes_subtitle','Ready-made, high-converting themes. Buy once, download instantly, own forever.'));
   setText('mentorship-eyebrow', T('mentorship_eyebrow','Mentorship'));
-  setText('offers-eyebrow', T('offers_eyebrow','Custom Offers'));
-  setText('offers-title', T('offers_title','Need Something Custom?'));
-  setText('offers-subtitle', T('offers_subtitle','Pick a tailored package below and order in one click - same secure checkout.'));
   setText('testimonials-eyebrow', T('testimonials_eyebrow','Testimonials'));
   setText('reviews-eyebrow', T('reviews_eyebrow','Customer Reviews'));
   setText('certs-eyebrow', T('certs_eyebrow','Awards'));
@@ -695,31 +690,42 @@ function renderMarquee(){
   const row=document.createElement('div'); row.style.display='flex';
   items.forEach(it=>row.appendChild(makeStat(it)));
   const row2=row.cloneNode(true);
+  row2.setAttribute('aria-hidden','true');
   marquee.appendChild(row); marquee.appendChild(row2);
   const strongs=marquee.querySelectorAll('strong');
-  const obs=new IntersectionObserver((entries)=>{
-    entries.forEach(e=>{
-      if(e.isIntersecting){
-        strongs.forEach(s=>{
-          const target=parseInt(s.dataset.count,10);
-          const isFmt=s.dataset.fmt==='1';
-          let cur=0; const step=Math.ceil(target/60);
-          const iv=setInterval(()=>{
-            cur=Math.min(target, cur+step);
-            if(isFmt){
-              const kind=s.dataset.kind||'';
-              if(kind==='m') s.textContent='$'+(cur/1000000).toFixed(1)+'M';
-              else if(kind==='d') s.textContent=cur+' days';
-              else s.textContent=cur;
-            } else s.textContent=cur;
-            if(cur>=target) clearInterval(iv);
-          },20);
-        });
-        obs.disconnect();
-      }
+  let started=false;
+  const animateCounts=()=>{
+    if(started) return;
+    started=true;
+    strongs.forEach(s=>{
+      const target=parseInt(s.dataset.count,10);
+      const isFmt=s.dataset.fmt==='1';
+      let cur=0; const step=Math.ceil(target/60);
+      const iv=setInterval(()=>{
+        cur=Math.min(target, cur+step);
+        if(isFmt){
+          const kind=s.dataset.kind||'';
+          if(kind==='m') s.textContent='$'+(cur/1000000).toFixed(1)+'M';
+          else if(kind==='d') s.textContent=cur+' days';
+          else s.textContent=cur;
+        } else s.textContent=cur;
+        if(cur>=target) clearInterval(iv);
+      },20);
     });
-  },{threshold:.3});
-  obs.observe(marquee);
+  };
+  const track=marquee.closest('.strip') || marquee;
+  const obs=new IntersectionObserver((entries)=>{
+    if(entries.some(e=>e.isIntersecting)){
+      animateCounts();
+      obs.disconnect();
+    }
+  },{threshold:.05});
+  try{ obs.observe(track); }catch{ animateCounts(); }
+  setTimeout(()=>{
+    if(started) return;
+    const r=track.getBoundingClientRect();
+    if(r.top < window.innerHeight && r.bottom > 0) animateCounts();
+  },1200);
 }
 
 // Portfolio
@@ -1064,7 +1070,6 @@ function fillFxSelectors(){
       fillFxSelectors();
       renderPricing();
       renderThemes();
-      try{ if(document.getElementById('offers-grid')) renderOffers(); }catch{}
       track('currency_change', el.value);
     };
   }
@@ -1134,41 +1139,6 @@ function renderThemes(){
     frag.appendChild(card);
   });
   grid.appendChild(frag);
-}
-// ---- Custom offers (Fiverr-style: admin sets a custom price, buyer orders in one click) ----
-let OFFERS=[];
-async function loadOffers(){
-  try{
-    const r=await fetch('/api/offers'); OFFERS=await r.json();
-  }catch{ OFFERS=[]; }
-  renderOffers();
-}
-function offerPrice(o){
-  if(!o || !(Number(o.price_cents) > 0)) return (o && o.price_text) || '';
-  const c = fxConvertFrom(Number(o.price_cents), o.currency || 'USD', FX.currency);
-  return fxFormat(c.amount_cents, c.currency);
-}
-function renderOffers(){
-  const grid=$('#offers-grid'); const empty=$('#offers-empty');
-  if(!grid) return;
-  grid.innerHTML='';
-  if(!OFFERS.length){
-    if(empty){ empty.textContent=T('offers_empty','No custom offers right now - chat with us and we will create one for you.'); empty.classList.remove('hidden'); }
-    return;
-  }
-  if(empty) empty.classList.add('hidden');
-  const cta=T('offers_cta_label','Order Now');
-  OFFERS.forEach((o)=>{
-    const el=document.createElement('div'); el.className='price-card';
-    const disp=offerPrice(o);
-    el.innerHTML=`<div class="eyebrow" style="margin:0">${sanitize(o.title)}</div>`
-      + `<div class="price" title="${sanitize(o.price_text || '')}">${sanitize(disp)}</div>`
-      + (o.delivery_label?`<div class="sub" style="margin:0 0 6px;font-size:12px">⏱ ${sanitize(o.delivery_label)}</div>`:'')
-      + `<p class="sub" style="margin:0 0 10px;font-size:13px">${sanitize((o.description||'').slice(0,220))}</p>`
-      + `<a class="btn btn-primary btn-glow" href="/checkout?kind=offer&item=${encodeURIComponent(o.slug)}&currency=${encodeURIComponent(FX.currency)}" style="margin-top:auto">${sanitize(cta)} →</a>`;
-    el.querySelector('a').addEventListener('click',()=>track('cta_click','offer-'+o.slug,{price:disp}));
-    grid.appendChild(el);
-  });
 }
 function openThemeModal(th){
   const item={ id:'theme-'+th.slug, category:'Theme', caption:th.name,
