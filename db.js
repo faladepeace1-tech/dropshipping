@@ -550,6 +550,21 @@ export async function initDb() {
       );
       CREATE UNIQUE INDEX IF NOT EXISTS idx_dm_ai_followups_day ON dm_ai_followups(conversation_id, day_key);
       CREATE INDEX IF NOT EXISTS idx_dm_ai_followups_created ON dm_ai_followups(created_at);
+      CREATE TABLE IF NOT EXISTS gmail_ai_followups (
+        id SERIAL PRIMARY KEY,
+        inbound_message_id TEXT NOT NULL,
+        thread_id TEXT NOT NULL,
+        email TEXT NOT NULL,
+        subject TEXT DEFAULT '',
+        outbound_message_id TEXT DEFAULT '',
+        status TEXT DEFAULT 'sent',
+        model TEXT DEFAULT '',
+        error TEXT DEFAULT '',
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_gmail_ai_followups_message ON gmail_ai_followups(inbound_message_id);
+      CREATE INDEX IF NOT EXISTS idx_gmail_ai_followups_thread ON gmail_ai_followups(thread_id);
+      CREATE INDEX IF NOT EXISTS idx_gmail_ai_followups_created ON gmail_ai_followups(created_at);
     `);
   } else {
     db.exec(`
@@ -924,6 +939,21 @@ export async function initDb() {
     );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_dm_ai_followups_day ON dm_ai_followups(conversation_id, day_key);
     CREATE INDEX IF NOT EXISTS idx_dm_ai_followups_created ON dm_ai_followups(created_at);
+    CREATE TABLE IF NOT EXISTS gmail_ai_followups (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      inbound_message_id TEXT NOT NULL,
+      thread_id TEXT NOT NULL,
+      email TEXT NOT NULL,
+      subject TEXT DEFAULT '',
+      outbound_message_id TEXT DEFAULT '',
+      status TEXT DEFAULT 'sent',
+      model TEXT DEFAULT '',
+      error TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_gmail_ai_followups_message ON gmail_ai_followups(inbound_message_id);
+    CREATE INDEX IF NOT EXISTS idx_gmail_ai_followups_thread ON gmail_ai_followups(thread_id);
+    CREATE INDEX IF NOT EXISTS idx_gmail_ai_followups_created ON gmail_ai_followups(created_at);
   `);
   }
   try{ await db.prepare("ALTER TABLE dm_push_subscriptions ADD COLUMN role TEXT DEFAULT 'user'").run(); }catch{}

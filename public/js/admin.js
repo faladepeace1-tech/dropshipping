@@ -2611,6 +2611,18 @@ async function loadFollowupStatus(){
       ias.textContent = `${ia.enabled?'ON':'OFF'} - sent ${j.counts?.inboxAiTotal||0} (${j.counts?.inboxAiToday||0} today) - active ${ia.maxDays||7}d / ${ia.minHours||20}h / max ${ia.maxConsecutive||7}`;
       ias.style.color = ia.enabled ? '#0F6B49' : '#92400E';
     }
+    const ga = j.gmailAi || {};
+    const gae=$('#fu-gmail-ai-enabled'); if(gae) gae.checked = !!ga.enabled;
+    const gamd=$('#fu-gmail-ai-maxdays'); if(gamd) gamd.value = ga.maxDays||7;
+    const gamm=$('#fu-gmail-ai-minminutes'); if(gamm) gamm.value = ga.minMinutes||5;
+    const gamc=$('#fu-gmail-ai-maxconsecutive'); if(gamc) gamc.value = ga.maxConsecutive||2;
+    const gamr=$('#fu-gmail-ai-maxperrun'); if(gamr) gamr.value = ga.maxPerRun||10;
+    const gas=$('#gmail-ai-status');
+    if(gas){
+      const last = ga.lastResult ? ` - last: ${ga.lastResult}` : '';
+      gas.textContent = `${ga.enabled?'ON':'OFF'} - sent ${j.counts?.gmailAiTotal||0} (${j.counts?.gmailAiToday||0} today, ${j.counts?.gmailAiFailed||0} failed) - active ${ga.maxDays||7}d / ${ga.minMinutes||5}m / max ${ga.maxConsecutive||2}/thread${last}`;
+      gas.style.color = !j.gmail?.email ? '#92400E' : (ga.enabled ? '#0F6B49' : '#92400E');
+    }
     const pill=$('#followup-status-pill');
     if(pill){
       const on = s.enabled ? (s.instantEnabled||s.dailyEnabled) : false;
@@ -2704,12 +2716,17 @@ $('#btn-save-followup')?.addEventListener('click', async()=>{
       dm_ai_followup_enabled: $('#fu-inbox-enabled')?.checked,
       dm_ai_followup_max_days: $('#fu-inbox-maxdays')?.value,
       dm_ai_followup_min_hours: $('#fu-inbox-minhours')?.value,
-      dm_ai_followup_max_consecutive: $('#fu-inbox-maxconsecutive')?.value
+      dm_ai_followup_max_consecutive: $('#fu-inbox-maxconsecutive')?.value,
+      gmail_ai_followup_enabled: $('#fu-gmail-ai-enabled')?.checked,
+      gmail_ai_followup_max_days: $('#fu-gmail-ai-maxdays')?.value,
+      gmail_ai_followup_min_minutes: $('#fu-gmail-ai-minminutes')?.value,
+      gmail_ai_followup_max_consecutive: $('#fu-gmail-ai-maxconsecutive')?.value,
+      gmail_ai_followup_max_per_run: $('#fu-gmail-ai-maxperrun')?.value
     };
     const r = await fetch('/api/admin/followups/settings', { method:'PUT', headers:{'Content-Type':'application/json', ...authHeaders()}, body: JSON.stringify(body) });
     const j = await r.json();
     if(!r.ok) throw new Error(j.error||'Save failed');
-    if(msg){ msg.innerHTML='<span style="color:#0F6B49">Saved ✓ - instant + daily follow-ups updated.</span>'; }
+    if(msg){ msg.innerHTML='<span style="color:#0F6B49">Saved ✓ - instant, daily, inbox AI and Gmail AI settings updated.</span>'; }
     loadFollowupStatus();
   }catch(e){ if(msg) msg.textContent='Error: '+e.message; }
 });
@@ -2752,6 +2769,22 @@ $('#btn-run-inbox-ai')?.addEventListener('click', async()=>{
       else msg.innerHTML=`<span style="color:#0F6B49">Inbox AI run done - sent ${j.sent||0}, failed ${j.failed||0}, skipped ${j.skipped||0} (total ${j.total||0}).</span>`;
     }
     loadFollowupStatus();
+  }catch(e){ if(msg) msg.textContent='Error: '+e.message; }
+});
+$('#btn-run-gmail-ai')?.addEventListener('click', async()=>{
+  const msg=$('#gmail-ai-msg');
+  const dry = !confirm('Run Gmail inbox AI auto-replies NOW?\n\nOK = actually SEND replies in Gmail\nCancel = dry-run preview only (no send)');
+  if(msg) msg.textContent = dry ? 'Previewing Gmail inbox...' : 'Sending Gmail inbox AI replies...';
+  try{
+    const r = await fetch('/api/admin/followups/run-gmail-ai', { method:'POST', headers:{'Content-Type':'application/json', ...authHeaders()}, body: JSON.stringify({ dryRun: dry, limit: $('#fu-gmail-ai-maxperrun')?.value||10 }) });
+    const j = await r.json();
+    if(!r.ok) throw new Error(j.error||'Run failed');
+    if(j.ok === false) throw new Error(j.error||j.skipped||'Run skipped');
+    if(msg){
+      if(j.dryRun) msg.innerHTML=`<span style="color:#64748B">Dry run: would reply to <b>${j.total||0}</b> Gmail message(s), skipped ${j.skipped||0}. ${(j.candidates||[]).slice(0,5).map(c=>c.email).join(', ')||''}</span>`;
+      else msg.innerHTML=`<span style="color:#0F6B49">Gmail AI run done - sent ${j.sent||0}, failed ${j.failed||0}, skipped ${j.skipped||0} (total ${j.total||0}).</span>`;
+    }
+    loadFollowupStatus(); loadFollowupLogs();
   }catch(e){ if(msg) msg.textContent='Error: '+e.message; }
 });
 $('#btn-refresh-followup')?.addEventListener('click', ()=>{ loadFollowupStatus(); loadFollowupLogs(); });
