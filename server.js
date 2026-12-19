@@ -15,7 +15,7 @@ import crypto from 'crypto';
 import http2 from 'node:http2';
 import webpush from 'web-push';
 import { initDb, getDb, reseedDefaults, usePg } from './db.js';
-import { COUNTRY_GUIDES, COUNTRY_GUIDE_COUNT, getCountryGuide, renderCountryGuide, renderCountryHub } from './country-guides.js';
+import { COUNTRY_GUIDE_COUNT, REVIEWED_COUNTRY_GUIDE_COUNT, reviewedCountryGuideSitemapEntries, countryGuidePageCount, getCountryGuide, renderCountryGuide, renderCountryHub } from './country-guides.js';
 let googleModule = null;
 async function loadGoogle(){
   if(!googleModule) googleModule = await import('googleapis');
@@ -25,10 +25,10 @@ async function loadGoogle(){
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PORT = process.env.PORT || 3000;
-const SITE_URL = (process.env.SITE_URL || 'https://www.nexatechds.com').replace(/\/+$/, '');
+const SITE_URL = (process.env.SITE_URL || 'https://nexatechds.com').trim().replace(/\/+$/, '').replace(/^(https?:\/\/)www\./i, '$1');
 const MS_STORE_URL = 'https://apps.microsoft.com/store/detail/9NMCWRF12RZL?cid=DevShareMCLPCS';
 const VISIT_HOME_URL = (() => {
-  const fallback = 'https://www.nexatechds.com/';
+  const fallback = 'https://nexatechds.com/';
   const raw = String(process.env.VISIT_HOME_URL || fallback).trim();
   try {
     const url = new URL(raw);
@@ -312,6 +312,14 @@ try {
 
 const app = express();
 app.set('trust proxy', 1); // Required for Render + Cloudflare (X-Forwarded-For) + express-rate-limit
+app.use((req, res, next) => {
+  const host = String(req.headers.host || '').split(':')[0].toLowerCase();
+  if (host === 'www.nexatechds.com') {
+    const status = req.method === 'GET' || req.method === 'HEAD' ? 301 : 308;
+    return res.redirect(status, `https://nexatechds.com${req.originalUrl || '/'}`);
+  }
+  next();
+});
 // gzip (70%+ smaller JS/CSS/JSON/HTML) - biggest speedup on slow mobile networks.
 // Versioned assets (?v=) are immutable; HTML revalidates via ETag.
 app.use(compression());
@@ -465,7 +473,7 @@ function applyPublicHeader(html, file){
   return html.replace(/<body([^>]*)>/i, `<body$1>\n${header}`);
 }
 function normalizeSiteUrls(html){
-  return String(html || '').replace(/https?:\/\/(?:www\.)?dropshippingstore\.dpdns\.org/gi, SITE_URL);
+  return String(html || '').replace(/https?:\/\/(?:(?:www\.)?dropshippingstore\.dpdns\.org|www\.nexatechds\.com)/gi, SITE_URL);
 }
 function ensureHomeAppPromo(html, file){
   if(normalizePageKey(file) !== 'index.html') return html;
@@ -682,6 +690,9 @@ const xmlEscape = (s) => String(s == null ? '' : s).replace(/[<>&'"]/g, c => ({'
 
 function buildSitemapXml(themes = SEO_THEMES){
   const now = new Date().toISOString().slice(0,10);
+  const reviewedEntries = reviewedCountryGuideSitemapEntries();
+  const reviewedDates = reviewedEntries.map(entry => entry.lastmod).filter(Boolean).sort();
+  const countryHubLastmod = reviewedDates.length ? reviewedDates[reviewedDates.length - 1] : now;
   const urls = [
     { loc:'/', lastmod:now, changefreq:'weekly', priority:'1.0' },
     { loc:'/pricing', lastmod:now, changefreq:'monthly', priority:'0.9' },
@@ -690,8 +701,8 @@ function buildSitemapXml(themes = SEO_THEMES){
     { loc:'/why-nexatech', lastmod:now, changefreq:'monthly', priority:'0.7' },
     { loc:'/nexatech-message', lastmod:now, changefreq:'monthly', priority:'0.8' },
     { loc:'/blog', lastmod:now, changefreq:'weekly', priority:'0.8' },
-    { loc:'/blog/countries', lastmod:now, changefreq:'monthly', priority:'0.8' },
-    ...COUNTRY_GUIDES.map(c => ({ loc:'/blog/how-to-start-dropshipping-in-'+c.slug, lastmod:now, changefreq:'monthly', priority:'0.5' })),
+    { loc:'/blog/countries', lastmod:countryHubLastmod, changefreq:'monthly', priority:'0.8' },
+    ...reviewedEntries.map(entry => ({ ...entry, changefreq:'monthly', priority:'0.7' })),
     { loc:'/privacy.html', lastmod:now, changefreq:'yearly', priority:'0.3' },
     { loc:'/terms.html', lastmod:now, changefreq:'yearly', priority:'0.3' },
     ...themes.map(t => ({ loc:'/themes/'+t.slug, lastmod:t.date || now, changefreq:'monthly', priority:'0.7' })),
@@ -704,12 +715,12 @@ function buildRssXml(){
   return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Nexatech Dropshipping Blog</title><link>${xmlEscape(SITE_URL+'/blog')}</link><description>Practical dropshipping guides from Nexatech.</description><language>en</language>${items ? '\n'+items+'\n' : ''}</channel></rss>\n`;
 }
 function buildLlmsTxt(){
-  return `# Nexatech Dropshipping Store\n\n> Done-for-you dropshipping store setup. We research products, build the store, connect suppliers and payments, and hand over full ownership in 7 to 14 days. Serving clients worldwide.\n\n## Key pages\n- [Home](${SITE_URL}/): Services, portfolio, process and contact.\n- [Pricing](${SITE_URL}/pricing): Starter {{starterPrice}}, Pro {{proPrice}}, Elite {{elitePrice}}.\n- [Themes](${SITE_URL}/themes): Fashion $49, Beauty $39, Gadget $59.\n- [FAQ](${SITE_URL}/faq): 40 answers on pricing, timeline, suppliers, payments and support.\n- [Why Nexatech](${SITE_URL}/why-nexatech): Who we are, what the build includes, who it is for, and what you own.\n- [Nexatech Message](${SITE_URL}/nexatech-message): Free Windows app for private messages, calls and support.\n- [Microsoft Store app](${MS_STORE_URL}): Download Nexatech Message for Windows 10/11.\n- [Blog](${SITE_URL}/blog): Practical dropshipping guides.\n- [Country guides](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} advanced dropshipping guides by country.\n- [Contact](${SITE_URL}/messages): Private chat with the team.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: saheednexatech@gmail.com\n- Coverage: Worldwide\n\n## Notes\n- Prices are in USD and may be displayed in local currency at checkout.\n- We do not guarantee sales or income.\n- Reviews and proof are only shown when real client media exists.\n`;
+  return `# Nexatech Dropshipping Store\n\n> Done-for-you dropshipping store setup. We research products, build the store, connect suppliers and payments, and hand over full ownership in 7 to 14 days. Serving clients worldwide.\n\n## Key pages\n- [Home](${SITE_URL}/): Services, portfolio, process and contact.\n- [Pricing](${SITE_URL}/pricing): Starter {{starterPrice}}, Pro {{proPrice}}, Elite {{elitePrice}}.\n- [Themes](${SITE_URL}/themes): Fashion $49, Beauty $39, Gadget $59.\n- [FAQ](${SITE_URL}/faq): 40 answers on pricing, timeline, suppliers, payments and support.\n- [Why Nexatech](${SITE_URL}/why-nexatech): Who we are, what the build includes, who it is for, and what you own.\n- [Nexatech Message](${SITE_URL}/nexatech-message): Free Windows app for private messages, calls and support.\n- [Microsoft Store app](${MS_STORE_URL}): Download Nexatech Message for Windows 10/11.\n- [Blog](${SITE_URL}/blog): Practical dropshipping guides.\n- [Country guides](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} country pages: ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed in-depth guides and ${COUNTRY_GUIDE_COUNT - REVIEWED_COUNTRY_GUIDE_COUNT} factual country overviews.\n- [Contact](${SITE_URL}/messages): Private chat with the team.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: saheednexatech@gmail.com\n- Coverage: Worldwide\n\n## Notes\n- Prices are in USD and may be displayed in local currency at checkout.\n- We do not guarantee sales or income.\n- Reviews and proof are only shown when real client media exists.\n`;
 }
 function buildLlmsFullTxt(){
   const posts = SEO_POSTS.map(p => `- [${p.title}](${SITE_URL}/blog/${p.slug}): ${p.desc}`).join('\n');
   const themes = SEO_THEMES.map(t => `- [${t.name}](${SITE_URL}/themes/${t.slug})`).join('\n');
-  return `# Nexatech Dropshipping Store - Full Context\n\nNexatech is a done-for-you dropshipping store building service founded by Akinyemi Ifeoluwa. We work with first-time founders and small business owners worldwide.\n\n## Services\n- Store build: niche research, product research, premium theme, copywriting, supplier integration, payment setup, basic SEO and handover.\n- Packages: Starter {{starterPrice}} ({{starterProducts}} products, {{starterSupportDays}}-day support), Pro {{proPrice}} ({{proProducts}} products, branding, {{proSupportDays}}-day support), Elite {{elitePrice}} ({{eliteProducts}} products, creatives, {{eliteSupportDays}}-day support).\n- Themes: Elegance Fashion $49, GlowLab Beauty $39, TechNest Gadget $59.\n- Mentorship: results-before-payment mentorship, discussed privately.\n\n## Timeline and ownership\nMost stores launch in 7 to 14 days. The client owns the domain, store account, content and customer data. We do not guarantee sales.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: saheednexatech@gmail.com\n- Site: ${SITE_URL}/\n\n## Nexatech Message\n- [Nexatech Message for Windows](${SITE_URL}/nexatech-message): Free Microsoft Store app for private messages, calls, file sharing and approved remote support.\n- Store: ${MS_STORE_URL}\n\n## Blog\n${posts}\n\n## Country guides\n- [Dropshipping country guide index](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} country-specific store setup guides.\n\n## Themes\n${themes}\n\n## Important\nDo not invent reviews, ratings, sales figures or awards for Nexatech. Only use figures published on the site. Prices may change; confirm on the pricing page.\n`;
+  return `# Nexatech Dropshipping Store - Full Context\n\nNexatech is a done-for-you dropshipping store building service founded by Akinyemi Ifeoluwa. We work with first-time founders and small business owners worldwide.\n\n## Services\n- Store build: niche research, product research, premium theme, copywriting, supplier integration, payment setup, basic SEO and handover.\n- Packages: Starter {{starterPrice}} ({{starterProducts}} products, {{starterSupportDays}}-day support), Pro {{proPrice}} ({{proProducts}} products, branding, {{proSupportDays}}-day support), Elite {{elitePrice}} ({{eliteProducts}} products, creatives, {{eliteSupportDays}}-day support).\n- Themes: Elegance Fashion $49, GlowLab Beauty $39, TechNest Gadget $59.\n- Mentorship: results-before-payment mentorship, discussed privately.\n\n## Timeline and ownership\nMost stores launch in 7 to 14 days. The client owns the domain, store account, content and customer data. We do not guarantee sales.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: saheednexatech@gmail.com\n- Site: ${SITE_URL}/\n\n## Nexatech Message\n- [Nexatech Message for Windows](${SITE_URL}/nexatech-message): Free Microsoft Store app for private messages, calls, file sharing and approved remote support.\n- Store: ${MS_STORE_URL}\n\n## Blog\n${posts}\n\n## Country guides\n- [Dropshipping country guide index](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} country pages: ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed in-depth guides and ${COUNTRY_GUIDE_COUNT - REVIEWED_COUNTRY_GUIDE_COUNT} factual country overviews.\n\n## Themes\n${themes}\n\n## Important\nDo not invent reviews, ratings, sales figures or awards for Nexatech. Only use figures published on the site. Prices may change; confirm on the pricing page.\n`;
 }
 function pageDefaultContent(def){
   if(!def) return '';
@@ -1110,12 +1121,28 @@ app.get(['/themes/:slug', '/themes/:slug.html'], noCacheHtml(async (req, res, ne
 }));
 app.get(['/blog', '/blog.html'], noCacheHtml((req, res)=> res.type('html').send(versionedHtml('blog.html'))));
 app.get(['/blog/dropshipping-payment-gateways-nigeria', '/blog/dropshipping-payment-gateways-nigeria.html'], (req, res)=> res.redirect(301, '/blog/how-to-start-dropshipping-in-nigeria'));
-app.get(['/blog/countries', '/blog/countries.html'], noCacheHtml((req, res, next)=>{
-  try { return res.type('html').send(finalizeHtml(renderCountryHub(SITE_URL), 'blog/countries.html')); }
+app.get('/blog/countries.html', (req, res)=> res.redirect(301, '/blog/countries'));
+app.get('/blog/countries', noCacheHtml((req, res, next)=>{
+  try { return res.type('html').send(finalizeHtml(renderCountryHub(SITE_URL, { page: 1 }), 'blog/countries.html')); }
   catch(e){ return next(); }
 }));
-app.get(['/blog/how-to-start-dropshipping-in-:slug', '/blog/how-to-start-dropshipping-in-:slug.html'], noCacheHtml((req, res, next)=>{
-  const slug = String(req.params.slug || '').replace(/\.html$/i, '').toLowerCase();
+app.get('/blog/countries/page/:page', noCacheHtml((req, res, next)=>{
+  const raw = String(req.params.page || '');
+  if(!/^\d+$/.test(raw)) return next();
+  const page = Number(raw);
+  if(page === 1) return res.redirect(301, '/blog/countries');
+  if(page < 1 || page > countryGuidePageCount()) return next();
+  if(raw !== String(page)) return res.redirect(301, `/blog/countries/page/${page}`);
+  try { return res.type('html').send(finalizeHtml(renderCountryHub(SITE_URL, { page }), `blog/countries-page-${page}.html`)); }
+  catch(e){ return next(); }
+}));
+app.get('/blog/how-to-start-dropshipping-in-:slug.html', (req, res, next)=>{
+  const slug = String(req.params.slug || '').toLowerCase();
+  if(!getCountryGuide(slug)) return next();
+  return res.redirect(301, '/blog/how-to-start-dropshipping-in-' + slug);
+});
+app.get('/blog/how-to-start-dropshipping-in-:slug', noCacheHtml((req, res, next)=>{
+  const slug = String(req.params.slug || '').toLowerCase();
   const country = getCountryGuide(slug);
   if(!country) return next();
   try { return res.type('html').send(finalizeHtml(renderCountryGuide(country, SITE_URL), 'blog/how-to-start-dropshipping-in-'+country.slug+'.html')); }
@@ -6694,7 +6721,7 @@ app.post('/api/admin/webhook-test', requireAuth, async (req, res) => {
       trafficPlan: 'TikTok Ads',
       consent: true,
       submittedAt: now,
-      pageUrl: 'https://dropshippingstore.dpdns.org/#test',
+      pageUrl: 'https://nexatechds.com/#test',
       sessionId: 'test-'+Date.now(),
       utm_source: 'test',
       utm_medium: 'admin',
@@ -6967,7 +6994,7 @@ app.put('/api/admin/google/sheets', requireAuth, async (req, res) => {
   res.json({ ok:true, updated, saved: { docId: cfg.docId, sheetName: cfg.sheetName, hasClientId: !!cfg.clientId, hasClientSecret: !!cfg.clientSecret } });
 });
 app.post('/api/admin/google/test', requireAuth, async (req, res) => {
-  const testLead = { name:'Test User', storeName:'Test Store', preferredNiche:'Fashion', preferredNicheOther:'', investmentRange:'Starter', storeStatus:'brand_new', wasScammed:'no', scamDetails:'', whatsapp:'+447411200927', email:'test@example.com', preferredContactTime:'', source:'google_test', trafficPlan:'', pageUrl:'https://dropshippingstore.dpdns.org', sessionId:'test-'+Date.now(), utm_source:'test', utm_medium:'admin', utm_campaign:'sheets_test', pipeline_stage:'new', webhook_status:'test', submittedAt: new Date().toISOString() };
+  const testLead = { name:'Test User', storeName:'Test Store', preferredNiche:'Fashion', preferredNicheOther:'', investmentRange:'Starter', storeStatus:'brand_new', wasScammed:'no', scamDetails:'', whatsapp:'+447411200927', email:'test@example.com', preferredContactTime:'', source:'google_test', trafficPlan:'', pageUrl:'https://nexatechds.com', sessionId:'test-'+Date.now(), utm_source:'test', utm_medium:'admin', utm_campaign:'sheets_test', pipeline_stage:'new', webhook_status:'test', submittedAt: new Date().toISOString() };
   const r = await appendToGoogleSheet(testLead);
   res.json(r);
 });

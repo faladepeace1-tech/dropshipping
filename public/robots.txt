@@ -108,4 +108,4 @@ Disallow: /inbox
 Disallow: /checkout
 Disallow: /uploads/backups/
 
-Sitemap: https://www.nexatechds.com/sitemap.xml
+Sitemap: https://nexatechds.com/sitemap.xml

@@ -1,0 +1,202 @@
+{
+  "slug": "united-states",
+  "status": "reviewed",
+  "title": "How to Start Dropshipping in the United States: 2026 Setup Guide",
+  "seoTitle": "Dropshipping in the US (2026): Setup, Sales Tax & Customs | Nexatech",
+  "description": "A 2026 guide to starting a dropshipping business for US customers, covering entity setup, state sales tax, imports after de minimis changed, FTC rules and payments.",
+  "quickAnswer": "The United States offers the deepest supplier and customer base, but compliance is split across federal, state and marketplace rules. Choose an entity and sales-tax approach before you scale, budget for import duties now that de minimis is suspended, and use clear delivery and return promises to keep chargebacks low.",
+  "reviewer": "Nexatech",
+  "publishedAt": "2026-12-19",
+  "reviewedAt": "2026-12-19",
+  "sections": [
+    {
+      "heading": "Why the US is still the benchmark dropshipping market",
+      "paragraphs": [
+        "US shoppers are comfortable buying from new online brands, card payments are routine and the fulfillment network is dense. That gives a well-run store fast delivery options, English-language marketing reach and a large pool of customers willing to try new products.",
+        "Those advantages also attract competition. Advertising costs are high, consumers expect quick shipping and returns, and established retailers are quick to match winning offers. Your advantage has to come from a sharper product angle, better creative, a reliable supplier and a checkout experience that feels safe on a phone."
+      ],
+      "bullets": [
+        "Prioritise products with a clear demonstration, a defensible brand angle and a repeat-purchase or bundle path.",
+        "Do not launch on price alone; build margin for shipping, returns, payment fees and rising ad costs.",
+        "Validate supplier stock and processing times before you spend on acquisition."
+      ]
+    },
+    {
+      "heading": "Choose an entity and set up federal and state accounts",
+      "paragraphs": [
+        "A sole proprietorship is simple but exposes personal assets. An LLC is the common choice for a small e-commerce business, while some founders choose a corporation for investment or equity reasons. Formation happens at state level, and you will usually need a registered agent, a business bank account and an Employer Identification Number from the IRS if you have employees, file certain returns or want to build business credit.",
+        "Foreign founders should map the whole structure before selling: who owns the US entity, who is the importer of record, where inventory is stored and how payments are withdrawn. A US LLC does not by itself solve visa, banking or tax-residency questions. Get US tax advice early and keep state annual-report and franchise-tax deadlines on a calendar."
+      ],
+      "bullets": [
+        "Compare LLC and corporation treatment, state annual fees and registered-agent costs for your situation.",
+        "Obtain an EIN and open a dedicated business bank account before connecting a store.",
+        "Check state business registration, sales-tax permit and local licences for your warehouse or office.",
+        "Keep ownership, banking and tax records separate from personal accounts."
+      ]
+    },
+    {
+      "heading": "Sales tax, nexus and pricing for US customers",
+      "paragraphs": [
+        "There is no federal VAT in the United States. Sales tax is state and local, and a seller can be required to collect once it has physical presence or economic nexus in a state. Economic-nexus thresholds and marketplace-facilitator rules differ, so a dropshipper with no warehouse can still have collection duties after enough sales into a state.",
+        "Map your sales-tax obligations before launch: which states you sell into, where your inventory or 3PL sits, which platforms facilitate the sale and what your tax software calculates. Taxability also varies by category and state, especially for software, clothing, food and digital goods. Include sales tax in the correct place at checkout and keep exemption certificates where applicable."
+      ],
+      "bullets": [
+        "Review physical presence and economic nexus state by state, not with a single national threshold.",
+        "Use a reputable sales-tax automation tool or adviser once you sell into multiple states.",
+        "Understand whether your marketplace collects and remits tax on your behalf; keep records either way.",
+        "Do not advertise a tax-free price if tax will be added at checkout unless your prices are clearly tax-inclusive."
+      ]
+    },
+    {
+      "heading": "Imports and the end of de minimis relief",
+      "paragraphs": [
+        "US Customs and Border Protection suspended de minimis treatment for all countries effective 29 August 2025. The old assumption that low-value parcels enter duty-free no longer applies. Shipments sent directly to customers can trigger duties, taxes, carrier fees and documentation requirements, and the importer of record must be correctly identified.",
+        "A US fulfillment centre can improve delivery times, but moving stock into the country does not remove customs obligations. Ask your supplier for an accurate product description, material composition, country of origin and HS classification, and check whether additional tariffs apply to your product. Build a safety margin for duties and clearance fees in your pricing."
+      ],
+      "bullets": [
+        "Get a landed-cost estimate before advertising any direct-from-abroad product.",
+        "Confirm who acts as importer of record and who pays duty, brokerage and carrier advance fees.",
+        "Keep supplier invoices and product specifications consistent with customs paperwork.",
+        "Check product-specific agency requirements for food, cosmetics, electronics, toys and batteries."
+      ]
+    },
+    {
+      "heading": "Product safety, labelling and advertising claims",
+      "paragraphs": [
+        "Product rules depend on the category. Children's products, batteries, electrical items and other consumer goods can be subject to Consumer Product Safety Commission requirements, testing and certification. The FDA has stated that it does not issue certificates of compliance for cosmetics, so a supplier's 'FDA certificate' should be treated with suspicion.",
+        "Your marketing also needs discipline. Avoid unsubstantiated health, earnings or performance claims, and make sure reviews and endorsements are genuine and properly disclosed. Before importing, ask for test reports, material declarations, warning labels and age-grading information, and keep those documents on file."
+      ],
+      "bullets": [
+        "Check CPSC rules and certification needs for children's, household and electrical products.",
+        "Treat 'FDA approved' or 'FDA certificate' claims for cosmetics as a red flag.",
+        "Keep substantiation for every performance, safety or health claim used in ads.",
+        "Do not use fake reviews, invented scarcity or misleading before-and-after images."
+      ]
+    },
+    {
+      "heading": "Payments, chargebacks and returns",
+      "paragraphs": [
+        "Card payments and digital wallets dominate US checkout, with ACH bank debits used by some subscription businesses. Payment processors assess product risk, delivery times, refund rate and business history, so keep chargebacks low by using a clear descriptor, tracking numbers, responsive support and honest delivery estimates.",
+        "The FTC's Mail, Internet or Telephone Order Merchandise Rule requires sellers to ship within the time promised or, if no time is stated, within 30 days, and to offer a refund if a delay occurs without the buyer's consent. Publish a return policy that is easy to find and make sure your supplier can support it. If you sell subscriptions or free trials, the cancellation path must be simple and clearly disclosed."
+      ],
+      "bullets": [
+        "Use a recognised US payment provider and keep business documentation current.",
+        "Send tracking and post-purchase updates; most chargebacks start as delivery confusion.",
+        "Offer a clear return window, return address and refund timeline.",
+        "Resolve disputes quickly, especially for low-value orders where a refund costs less than the fight."
+      ]
+    },
+    {
+      "heading": "Privacy, marketing consent and customer data",
+      "paragraphs": [
+        "There is no single federal privacy law covering every e-commerce business, but the FTC Act prohibits unfair or deceptive data-security and privacy practices, and state privacy laws can apply based on revenue and data volume. California, Colorado, Connecticut, Virginia and other states have their own notice, opt-out and deletion requirements.",
+        "Collect only the information you need, publish a clear privacy notice and limit access to customer data. Marketing rules apply separately: CAN-SPAM governs commercial email, while the TCPA restricts automated calls and texts without consent. Use a consent record for SMS campaigns and make opt-outs work immediately."
+      ],
+      "bullets": [
+        "Review the privacy laws of states where you meet the thresholds or have a significant customer base.",
+        "Give clear notice of tracking, payment processors, email/SMS tools and data-sharing arrangements.",
+        "Obtain express consent for marketing texts and keep records of that consent.",
+        "Never buy customer lists or send marketing to people who opted out."
+      ]
+    },
+    {
+      "heading": "Marketing and product strategy in a crowded US market",
+      "paragraphs": [
+        "Winning US offers usually combine a clear hook, a demonstrative video and a strong landing page. Short-form video on TikTok, Instagram and YouTube Shorts can validate creative quickly, while Meta and Google capture demand as the store matures. Build a brand rather than a one-product page so you can introduce bundles and repeat purchases.",
+        "Shipping speed is part of the offer. If direct shipping takes two weeks, say so clearly or use a local 3PL for your best sellers. Use genuine social proof, transparent pricing, a visible contact channel and a guarantee that is specific enough to be credible. Test different angles on the same product before you conclude the market is too competitive."
+      ],
+      "bullets": [
+        "Validate three different creative angles before increasing ad spend.",
+        "Use a US 3PL once stock and order volume justify faster delivery.",
+        "Build and price bundles from actual cost data, not competitor screenshots.",
+        "Track net profit after refunds, chargebacks and duties, not just revenue."
+      ]
+    },
+    {
+      "heading": "Launch checklist for the United States",
+      "paragraphs": [],
+      "bullets": [
+        "Entity formed, EIN obtained and business bank account open.",
+        "State sales-tax nexus reviewed and collection method chosen.",
+        "Customs classification, duty impact and importer-of-record model confirmed.",
+        "Product safety, labelling and claim substantiation checked for the chosen item.",
+        "Payment gateway, fraud controls and chargeback process configured.",
+        "Shipping times, returns policy and FTC delay/refund process published.",
+        "Privacy policy, email/SMS consent and state privacy requirements reviewed.",
+        "Test campaign started with a clear budget and stop-loss."
+      ]
+    }
+  ],
+  "faq": [
+    {
+      "q": "Can a non-US resident start a US dropshipping business?",
+      "a": "Yes, a non-US resident can generally form a US LLC or corporation in a chosen state, obtain an EIN and open a business bank account, but banking and tax obligations require planning. A US entity does not grant a visa or immigration status, and import duties still apply."
+    },
+    {
+      "q": "Do I need to collect sales tax in every US state?",
+      "a": "No. You collect where you have physical presence or economic nexus, and thresholds vary by state. Marketplace-facilitator rules can change who collects, so you should review your states, channels and fulfillment locations with a sales-tax adviser."
+    },
+    {
+      "q": "Is dropshipping from overseas still duty-free because of the de minimis rule?",
+      "a": "No. De minimis treatment was suspended for all countries effective 29 August 2025. Low-value shipments can now attract duties, taxes and carrier fees, so include customs costs in your landed-cost calculations."
+    },
+    {
+      "q": "What is the FTC Mail Order Rule?",
+      "a": "It requires sellers to ship by the advertised date or, if none is stated, within 30 days, and to offer buyers a refund or an agreed delay if the order cannot be shipped on time."
+    },
+    {
+      "q": "Do I need a US warehouse to succeed?",
+      "a": "Not at launch. Many stores begin with direct supplier shipping and move best sellers into a US 3PL once delivery speed, returns or customs costs justify stocking inventory."
+    }
+  ],
+  "sources": [
+    {
+      "title": "Business Guide to Federal Import and Export Laws and Regulations",
+      "publisher": "U.S. Small Business Administration",
+      "url": "https://www.sba.gov/business-guide/grow-your-business/export-products/international-sales/know-import-export-laws-regulations",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "E-Commerce Frequently Asked Questions",
+      "publisher": "U.S. Customs and Border Protection",
+      "url": "https://www.cbp.gov/trade/basic-import-export/e-commerce/faqs",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "CSMS Message: Suspension of De Minimis Treatment for All Countries",
+      "publisher": "U.S. Customs and Border Protection",
+      "url": "https://content.govdelivery.com/accounts/USDHSCBP/bulletins/3f01456",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Business Guide to the FTC's Mail, Internet, or Telephone Order Merchandise Rule",
+      "publisher": "Federal Trade Commission",
+      "url": "https://www.ftc.gov/business-guidance/resources/business-guide-ftcs-mail-internet-or-telephone-order-merchandise-rule",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Remote Seller Thresholds and Terms",
+      "publisher": "Streamlined Sales Tax Governing Board",
+      "url": "https://www.streamlinedsalestax.org/for-businesses/remote-seller-faqs/remote-seller-thresholds-terms",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "FDA Clarifies It Does Not Provide Certificates or Other Documents to Verify Compliance for a Cosmetic Product",
+      "publisher": "U.S. Food and Drug Administration",
+      "url": "https://www.fda.gov/cosmetics/cosmetics-news-events/fda-clarifies-it-does-not-provide-certificates-or-other-documents-verify-compliance-cosmetic-product",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Business Guidance: Product Safety and Manufacturing",
+      "publisher": "U.S. Consumer Product Safety Commission",
+      "url": "https://www.cpsc.gov/Business--Manufacturing",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Privacy and Security Guidance for Businesses",
+      "publisher": "Federal Trade Commission",
+      "url": "https://www.ftc.gov/business-guidance/privacy-security",
+      "accessedAt": "2026-12-19"
+    }
+  ]
+}

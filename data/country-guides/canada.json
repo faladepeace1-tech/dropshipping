@@ -1,0 +1,209 @@
+{
+  "slug": "canada",
+  "status": "reviewed",
+  "title": "How to Start Dropshipping in Canada: 2026 Setup Guide",
+  "seoTitle": "Dropshipping in Canada (2026): GST/HST, Imports & Setup | Nexatech",
+  "description": "A practical 2026 guide to dropshipping in Canada, covering incorporation, the CAD $30,000 GST/HST threshold, CBSA imports, returns, privacy and bilingual marketing.",
+  "quickAnswer": "Canada is a smaller but high-trust market with strong card penetration and predictable delivery in major cities. Register the right federal or provincial structure, monitor the CAD $30,000 small-supplier GST/HST threshold, and budget for import GST and duties instead of assuming cross-border parcels arrive tax-free.",
+  "reviewer": "Nexatech",
+  "publishedAt": "2026-12-19",
+  "reviewedAt": "2026-12-19",
+  "sections": [
+    {
+      "heading": "Why Canada can work well for a focused dropshipping store",
+      "paragraphs": [
+        "Canada combines English-speaking consumers, high digital adoption and a less crowded advertising environment than the United States. Major urban areas have reliable courier coverage, and shoppers are comfortable buying from independent online brands when the store feels credible.",
+        "The market is not simply a smaller version of the US. Provincial consumer rules differ, French-language expectations matter in Quebec, and cross-border shipping can create customs surprises. The strongest offers are usually products with a clear use case, a Canadian-friendly price and delivery times that are stated honestly."
+      ],
+      "bullets": [
+        "Target a specific Canadian use case or season instead of copying a US campaign unchanged.",
+        "Show CAD prices, delivery estimates and any import or handling costs before checkout.",
+        "Consider bilingual product pages for nationally advertised offers."
+      ]
+    },
+    {
+      "heading": "Incorporate and set up CRA business accounts",
+      "paragraphs": [
+        "You can incorporate federally under the Canada Business Corporations Act or provincially where you operate. Federal incorporation gives name protection across Canada but still requires registration in the provinces where you carry on business. A sole proprietorship is simpler but does not separate personal liability.",
+        "Once registered, obtain a CRA business number and determine whether you need GST/HST, payroll and import accounts. A federal corporation must also maintain corporate records and file annual returns. If you are a non-resident founder, get Canadian tax and banking advice before assuming that a Canadian corporation creates a Canadian tax presence or simplifies payment processing."
+      ],
+      "bullets": [
+        "Compare federal and provincial incorporation costs, annual filings and director-residency requirements.",
+        "Obtain a CRA business number and register for GST/HST, payroll and import accounts where required.",
+        "Open a Canadian business bank account if you plan to accept local payments or hold inventory.",
+        "Check municipal business licensing and zoning for any warehouse or office."
+      ]
+    },
+    {
+      "heading": "GST/HST and the small-supplier threshold",
+      "paragraphs": [
+        "Canada's federal GST rate is 5 percent, and harmonized provinces combine it with a provincial component. Some provinces use a separate retail sales tax. Most businesses must register for GST/HST once they exceed the small-supplier threshold of CAD $30,000 in taxable supplies over four consecutive calendar quarters or in a single calendar quarter.",
+        "Registration is not necessarily automatic at the first sale. Track taxable supplies carefully, register when required, and charge the correct tax based on the place of supply. Non-resident vendors, marketplace sellers and direct-to-consumer imports can have different collection obligations, so do not assume that a Canadian customer buying from an overseas website has no Canadian tax consequences."
+      ],
+      "bullets": [
+        "Monitor the CAD $30,000 threshold over the correct measurement periods.",
+        "Register within the required period after crossing the threshold.",
+        "Apply GST/HST based on the buyer's province and the nature of the supply.",
+        "Keep input-tax-credit records for eligible business purchases."
+      ]
+    },
+    {
+      "heading": "Importing goods and using CBSA processes",
+      "paragraphs": [
+        "Most commercial goods imported into Canada are subject to GST and may be subject to customs duty, depending on classification and origin. The Low Value Shipment program can simplify release for eligible courier shipments, but it is a release process, not a tax exemption. The importer still needs accurate descriptions, values and origin information.",
+        "Use the CARM portal and a customs broker where appropriate. If you are dropshipping directly from a supplier abroad, clarify whether the courier bills the customer for duties and taxes at delivery. Surprise COD charges are a common source of refused parcels and negative reviews."
+      ],
+      "bullets": [
+        "Obtain HS classification, country-of-origin and value information from your supplier.",
+        "Register for a CRA import account if you will act as importer of record.",
+        "Ask the courier how duties, GST and brokerage fees are collected from the customer.",
+        "Factor import charges into the landed cost before setting the retail price."
+      ]
+    },
+    {
+      "heading": "Product compliance and bilingual labelling",
+      "paragraphs": [
+        "Product requirements vary by category. Cosmetics, food, natural health products, children's items, electrical goods and toys can fall under federal or provincial rules. Electrical products may need certification marks, and some products need bilingual English and French labelling or instructions.",
+        "Ask your supplier for test reports, ingredient lists, safety warnings and packaging artwork. Do not rely on a generic certificate that does not name the exact product or model. If you sell into Quebec, check the province's French-language requirements for product information, websites and commercial advertising."
+      ],
+      "bullets": [
+        "Check federal and provincial product-safety rules for your exact category.",
+        "Confirm whether bilingual labelling or instructions are required.",
+        "Keep supplier declarations and test reports that match the SKU you sell.",
+        "Check Quebec language requirements before launching French and English campaigns."
+      ]
+    },
+    {
+      "heading": "Payments, pricing and chargebacks",
+      "paragraphs": [
+        "Canadian buyers expect credit and debit cards, digital wallets and, for some products, buy-now-pay-later options. Interac is important for bank-based payments in some contexts, but card checkout remains the default for most independent stores. Price in Canadian dollars and be explicit about whether taxes and shipping are included.",
+        "Payment providers assess delivery times, refund rates and business legitimacy. Use a clear billing descriptor, send tracking, respond to support messages quickly and make the return process easy to find. Currency conversion and cross-border fees can quietly reduce margin, so review settlement reports rather than only the gross order value."
+      ],
+      "bullets": [
+        "Show CAD prices and the final tax and shipping amount before payment.",
+        "Use a payment provider that supports Canadian cards and wallets reliably.",
+        "Keep a reserve for refunds, chargebacks and currency-conversion costs.",
+        "Send delivery tracking and proactive delay notices."
+      ]
+    },
+    {
+      "heading": "Delivery, returns and consumer protection",
+      "paragraphs": [
+        "Canadian consumer protection is shared between federal and provincial or territorial laws. Online sellers should disclose the business identity, total price, delivery terms, return policy and any material restrictions before purchase. Cooling-off rights and refund rules vary by province and by transaction type, so a single generic policy may not fit every customer.",
+        "Delivery to major cities is usually straightforward, but remote and northern addresses can take longer and cost more. State delivery estimates by region, provide tracking and explain who pays return shipping. If a parcel is refused because of unexpected duties, decide in advance whether you will refund the product price, the shipping cost or neither."
+      ],
+      "bullets": [
+        "Publish a province-aware returns policy rather than a vague satisfaction guarantee.",
+        "Explain who pays return shipping and how long refunds take.",
+        "Use carriers with tracking and clear coverage for remote areas.",
+        "Keep records of delivery, returns and customer communications."
+      ]
+    },
+    {
+      "heading": "Privacy and marketing under PIPEDA",
+      "paragraphs": [
+        "The Personal Information Protection and Electronic Documents Act applies to private-sector organisations that collect, use or disclose personal information in the course of commercial activity. It requires meaningful consent, reasonable security and access to personal information, among other obligations. Quebec, Alberta and British Columbia have their own private-sector privacy laws, and Quebec's Law 25 adds further requirements.",
+        "Publish a privacy policy that explains what you collect, why, where it is stored and who it is shared with. Limit data collection to what you need, use secure checkout and hosting providers, and have a process for access, correction and deletion requests. For email and SMS marketing, use opt-in consent and honour unsubscribe requests promptly."
+      ],
+      "bullets": [
+        "Confirm whether PIPEDA or a provincial privacy law applies to your business.",
+        "Publish a clear privacy policy and limit data collection to necessary information.",
+        "Use consent records for marketing and make unsubscribe links easy to use.",
+        "Review Quebec's additional language and privacy requirements if you target that province."
+      ]
+    },
+    {
+      "heading": "Marketing and product strategy for Canadian buyers",
+      "paragraphs": [
+        "Canadian shoppers respond to clear product demonstrations, local reviews and delivery certainty. Social video and search ads work, but a campaign that simply reuses US creative can miss Canadian spelling, pricing, seasons and cultural references. Small local touches, such as winter-use cases or Canadian shipping promises, can improve relevance.",
+        "Do not overstate environmental or health claims. Use real customer reviews, show the business's Canadian contact details where available and make the returns policy visible. Test a French version of the highest-converting campaign if you sell nationally, and track performance by province so you can adjust shipping and ad spend."
+      ],
+      "bullets": [
+        "Localise spelling, currency, sizing and seasonal references for Canada.",
+        "Test French creative separately rather than relying on automatic translation.",
+        "Use genuine reviews and disclose any paid partnerships.",
+        "Review performance by province to catch delivery and return issues early."
+      ]
+    },
+    {
+      "heading": "Launch checklist for Canada",
+      "paragraphs": [],
+      "bullets": [
+        "Federal or provincial registration completed and annual filing calendar set.",
+        "CRA business number obtained; GST/HST position and threshold tracked.",
+        "Import account, broker and landed-cost model confirmed.",
+        "Product safety, certification and bilingual labelling checked.",
+        "CAD pricing, taxes, shipping and returns policy tested at checkout.",
+        "PIPEDA or provincial privacy compliance reviewed.",
+        "Courier coverage and remote-area delivery costs tested.",
+        "First campaign launched with province-level reporting."
+      ]
+    }
+  ],
+  "faq": [
+    {
+      "q": "What is the GST/HST small-supplier threshold in Canada?",
+      "a": "The small-supplier threshold is CAD $30,000 in taxable supplies over four consecutive calendar quarters or in a single calendar quarter. Once you exceed it, you generally need to register for GST/HST within the period set by CRA."
+    },
+    {
+      "q": "Do I need a Canadian company to dropship into Canada?",
+      "a": "You can sell into Canada from abroad, but tax, import and payment obligations depend on your structure. A Canadian corporation or branch can make banking and marketplace onboarding easier, but it also creates Canadian filing obligations, so get local advice first."
+    },
+    {
+      "q": "Are low-value parcels into Canada tax-free?",
+      "a": "No. The Low Value Shipment program can speed customs release for eligible courier shipments, but it does not automatically eliminate GST, duty or brokerage charges. Confirm how the courier will collect taxes and fees before advertising a delivered price."
+    },
+    {
+      "q": "Do I need French-language content for Canada?",
+      "a": "French is not required for every national campaign, but Quebec has language rules that can apply to commercial advertising, product information and websites. If Quebec is a meaningful part of your market, plan for proper French content rather than machine translation."
+    },
+    {
+      "q": "Which privacy law applies to my Canadian store?",
+      "a": "PIPEDA applies to many private-sector organisations, while Quebec, Alberta and British Columbia have their own private-sector privacy laws. Confirm the rules for your customers and operations, and publish a privacy policy that reflects your actual data practices."
+    }
+  ],
+  "sources": [
+    {
+      "title": "Small Suppliers",
+      "publisher": "Canada Revenue Agency",
+      "url": "https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/2-2/small-suppliers.html",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "When to Register for and Start Charging GST/HST",
+      "publisher": "Canada Revenue Agency",
+      "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/when-register-charge.html?source=dn.ca",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Low Value Shipments",
+      "publisher": "Canada Border Services Agency",
+      "url": "https://www.cbsa-asfc.gc.ca/services/cusma-aceum/lvs-efv-eng.html",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "How to Incorporate a Business Corporation",
+      "publisher": "Corporations Canada",
+      "url": "https://www.ised-isde.canada.ca/site/corporations-canada/en/business-corporations/how-incorporate-business",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Online Shopping",
+      "publisher": "Office of Consumer Affairs, Innovation, Science and Economic Development Canada",
+      "url": "https://www.ised-isde.canada.ca/site/office-consumer-affairs/en/connected-consumer/online-shopping",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "CBSA Tips for Importing Commercial Goods",
+      "publisher": "Canada Border Services Agency",
+      "url": "https://www.canada.ca/en/border-services-agency/news/2026/03/cbsa-tips-importing-commercial-goods.html",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "PIPEDA: The Personal Information Protection and Electronic Documents Act",
+      "publisher": "Office of the Privacy Commissioner of Canada",
+      "url": "https://www.priv.gc.ca/en/privacy-topics/privacy-laws-in-canada/the-personal-information-protection-and-electronic-documents-act-pipeda/",
+      "accessedAt": "2026-12-19"
+    }
+  ]
+}

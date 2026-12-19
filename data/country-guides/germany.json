@@ -1,0 +1,221 @@
+{
+  "slug": "germany",
+  "status": "reviewed",
+  "title": "How to Start Dropshipping in Germany: 2026 Setup Guide",
+  "seoTitle": "Dropshipping in Germany (2026): VAT, LUCID, GPSR & Returns | Nexatech",
+  "description": "A 2026 guide to dropshipping in Germany, covering business registration, small-business VAT, LUCID packaging, GPSR, customs changes, withdrawal rights and GDPR.",
+  "quickAnswer": "Germany is Europe's most demanding major e-commerce market for compliance, but it also rewards trustworthy stores with strong purchasing power. Register the business, confirm whether the small-business VAT scheme applies, register packaging in LUCID, identify an EU responsible person under GPSR, and offer a compliant electronic withdrawal process.",
+  "reviewer": "Nexatech",
+  "publishedAt": "2026-12-19",
+  "reviewedAt": "2026-12-19",
+  "sections": [
+    {
+      "heading": "Why Germany is worth the compliance effort",
+      "paragraphs": [
+        "Germany has a large, affluent online population and high trust in established payment, delivery and returns systems. Consumers are comfortable buying from specialist online shops, but they expect precise product information, transparent pricing, fast delivery and a straightforward right of withdrawal.",
+        "Competition is strong and compliance is not optional. Packaging registration, product safety, VAT, data protection and consumer rights all have practical consequences. A store that treats these as box-ticking exercises usually runs into payment holds, marketplace suspensions or regulatory letters. The better approach is to build compliance into the product and checkout design."
+      ],
+      "bullets": [
+        "Choose products with clear EU product-safety and labelling requirements you can verify.",
+        "Price in EUR and show gross prices including VAT.",
+        "Plan for returns and packaging obligations from the first sale."
+      ]
+    },
+    {
+      "heading": "Register the business and tax identity",
+      "paragraphs": [
+        "A German business generally starts with a Gewerbeanmeldung at the local trade office, followed by registration with the tax office. The tax office issues a tax number for income and corporate tax purposes and, where relevant, a VAT identification number. The exact steps depend on whether you operate as a sole trader, partnership or corporation.",
+        "If you sell to customers in other EU countries or hold inventory in Germany, VAT registration and reporting obligations can extend beyond the domestic tax office. A tax adviser is usually worth the cost before you choose a warehouse or launch cross-border advertising, because the registration and record-keeping requirements change with the model."
+      ],
+      "bullets": [
+        "Complete the Gewerbeanmeldung and register with the tax office.",
+        "Obtain a VAT ID if you will make intra-EU supplies or use OSS/IOSS.",
+        "Keep business and personal finances separate.",
+        "Check trade-office and chamber-of-commerce requirements for your activity."
+      ]
+    },
+    {
+      "heading": "VAT and the small-business scheme",
+      "paragraphs": [
+        "Germany's standard VAT rate is 19 percent, with a reduced rate of 7 percent for certain goods. The small-business scheme under Section 19 of the UStG can exempt eligible businesses from charging VAT, but it has turnover limits and conditions. From 2025, the limits are generally €25,000 in the previous calendar year and €100,000 in the current calendar year.",
+        "The small-business scheme is not always the best commercial choice. If you sell to other businesses, buy a lot of input VAT or want to use certain marketplace and IOSS processes, voluntary VAT registration may be preferable. Model both scenarios rather than assuming that avoiding VAT paperwork produces the best net result."
+      ],
+      "bullets": [
+        "Standard VAT: 19%; reduced rate: 7% for eligible goods.",
+        "Check the €25,000 prior-year and €100,000 current-year small-business limits.",
+        "Compare the small-business scheme with voluntary VAT registration.",
+        "Keep VAT-compliant invoices and records for the required period."
+      ]
+    },
+    {
+      "heading": "Packaging, LUCID and extended producer responsibility",
+      "paragraphs": [
+        "Germany's packaging register, LUCID, requires producers and mail-order companies that place packaged goods on the market to register and participate in a licensed packaging collection system. The obligation can apply even when you are not the manufacturer, because the seller that puts the packaged product on the German market may be responsible.",
+        "Register before selling, report the packaging quantities and keep your system-participation evidence current. If you use a fulfillment provider, confirm in writing who registers and reports the packaging. Marketplaces and payment providers increasingly ask for LUCID registration evidence, so a missing registration can block sales."
+      ],
+      "bullets": [
+        "Register with LUCID before placing packaged goods on the German market.",
+        "Join a licensed packaging collection system and report quantities accurately.",
+        "Clarify packaging responsibility with your supplier and fulfillment partner.",
+        "Keep registration and participation evidence ready for marketplaces and authorities."
+      ]
+    },
+    {
+      "heading": "GPSR, product safety and EU responsible person",
+      "paragraphs": [
+        "The EU General Product Safety Regulation applies to consumer products and requires a responsible economic operator established in the EU, traceability information and risk management. For many imported products, the responsible person must be identified on the product or packaging and in the accompanying information.",
+        "Regulated products such as electrical goods, toys, cosmetics, food supplements and batteries have additional CE, testing, labelling or registration requirements. Ask your supplier for technical files, test reports and declarations, and check whether the supplier can act as the responsible person or whether you need a separate EU-based service."
+      ],
+      "bullets": [
+        "Identify an EU responsible person for GPSR-covered products.",
+        "Check CE marking, test reports and category-specific rules.",
+        "Ensure the product label and online listing include traceability information.",
+        "Do not sell a product until the safety documentation matches the exact SKU."
+      ]
+    },
+    {
+      "heading": "Customs, low-value imports and IOSS",
+      "paragraphs": [
+        "The EU customs treatment of low-value consignments changed in 2026. The Zoll website states that the customs-duty relief for consignments up to €150 ended on 1 July 2026, with a flat €3 duty per item category and a Union handling fee planned from 1 November 2026. Confirm the current fee and procedures before pricing a direct-to-consumer offer.",
+        "The Import One-Stop Shop allows eligible sellers to collect VAT on low-value imports at checkout, but the current €150 IOSS threshold remains in place while the EU negotiates a broader customs reform. The Council reached a general approach on removing the threshold in November 2026, but formal adoption and application dates are still pending. Do not build a long-term price model on the threshold disappearing on a specific date."
+      ],
+      "bullets": [
+        "Check the current Zoll treatment of consignments up to €150 and the handling fee.",
+        "Use IOSS where eligible to simplify VAT collection on low-value imports.",
+        "Confirm who is the importer and who pays duty, VAT and handling fees.",
+        "Model a post-IOSS-threshold scenario for future pricing."
+      ]
+    },
+    {
+      "heading": "Withdrawal rights, returns and checkout",
+      "paragraphs": [
+        "German consumers generally have a 14-day right of withdrawal for distance contracts, subject to exceptions such as personalised goods, perishables and sealed hygiene products. Since 19 June 2026, Section 356a of the BGB requires many online traders to provide an electronic withdrawal function on their website, in addition to the written cancellation information.",
+        "The checkout should clearly show the total gross price, delivery costs, delivery time, business identity and withdrawal terms. Refunds are generally due within 14 days after the trader receives the return or evidence of dispatch. Make the return address and process easy to find, and keep evidence of the withdrawal request and refund date."
+      ],
+      "bullets": [
+        "Provide a compliant electronic withdrawal function and cancellation policy.",
+        "Show gross prices, shipping costs and delivery times before checkout.",
+        "Refund within the statutory period after receiving the return or proof of return.",
+        "Explain any exceptions clearly and keep return records."
+      ]
+    },
+    {
+      "heading": "Impressum, GDPR and marketing",
+      "paragraphs": [
+        "German law requires an Impressum with provider identity, contact details and certain company information, easily accessible from the website. The GDPR and the BDSG govern customer data, requiring a lawful basis, a privacy notice, security and limits on marketing. Cookie and tracking consent must be handled before non-essential scripts load.",
+        "Email marketing generally requires prior consent, and every message needs an unsubscribe route. Keep records of consent, limit access to personal data and review transfers to overseas suppliers and marketing tools. A privacy-friendly analytics setup can reduce consent friction while still giving you enough data to improve the store."
+      ],
+      "bullets": [
+        "Publish an Impressum with the required provider and contact details.",
+        "Use a GDPR-compliant privacy notice and cookie consent setup.",
+        "Obtain opt-in consent for email marketing and honour unsubscribes.",
+        "Review data-processing agreements with suppliers and marketing tools."
+      ]
+    },
+    {
+      "heading": "Marketing and product strategy for German buyers",
+      "paragraphs": [
+        "German shoppers respond to detailed product information, credible reviews, secure payment options and clear delivery promises. Google Shopping, search, Meta and TikTok can all work, but creative that feels exaggerated or manipulative often underperforms. Precise claims, strong product photography and a visible service promise matter.",
+        "Sustainability is a sensitive topic. Avoid vague green claims unless you can substantiate them, and be transparent about shipping routes and packaging. Localised German copy, a German phone number or service address and a straightforward returns process can make a new store feel established."
+      ],
+      "bullets": [
+        "Use German-language product pages and customer support.",
+        "Test precise, information-led creative rather than hype.",
+        "Substantiate environmental and performance claims.",
+        "Show delivery, returns and contact information prominently."
+      ]
+    },
+    {
+      "heading": "Launch checklist for Germany",
+      "paragraphs": [],
+      "bullets": [
+        "Gewerbeanmeldung and tax-office registration completed.",
+        "VAT scheme and VAT ID position confirmed.",
+        "LUCID registration and packaging-system participation active.",
+        "GPSR responsible person and product-safety documentation in place.",
+        "Customs, duty and IOSS treatment reviewed for current rules.",
+        "Electronic withdrawal function, Impressum and returns process live.",
+        "GDPR privacy notice and cookie consent configured.",
+        "German-language campaign and support workflow ready."
+      ]
+    }
+  ],
+  "faq": [
+    {
+      "q": "What is the VAT rate in Germany?",
+      "a": "The standard VAT rate is 19 percent, with a reduced rate of 7 percent for certain goods. The small-business scheme has separate turnover limits and conditions, so compare it with voluntary VAT registration before deciding."
+    },
+    {
+      "q": "Do I need to register with LUCID?",
+      "a": "If you place packaged goods on the German market as a producer or mail-order company, you generally need to register with LUCID and participate in a licensed packaging collection system. Confirm responsibility with your supplier and fulfillment partner."
+    },
+    {
+      "q": "What is the GPSR responsible person?",
+      "a": "The EU General Product Safety Regulation requires a responsible economic operator established in the EU for many consumer products. The responsible person's details must be traceable, and you need product-safety documentation for the exact SKU."
+    },
+    {
+      "q": "Can I still use the €150 IOSS threshold?",
+      "a": "Yes, the current IOSS threshold remains in place while the EU customs reform is being finalised. The Council reached a general approach on removing it in November 2026, but formal adoption and application dates are still pending."
+    },
+    {
+      "q": "Do German customers have a 14-day right of withdrawal?",
+      "a": "Yes, most distance contracts give consumers 14 days to withdraw, subject to exceptions. Since 19 June 2026, many online traders must also provide an electronic withdrawal function under Section 356a of the BGB."
+    }
+  ],
+  "sources": [
+    {
+      "title": "Umsatzsteuergesetz (UStG) Section 19: Taxation of Small Businesses",
+      "publisher": "Bundesministerium der Justiz",
+      "url": "https://www.gesetze-im-internet.de/ustg_1980/__19.html",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Mail-Order Companies and Online Retailers",
+      "publisher": "Stiftung Zentrale Stelle Verpackungsregister",
+      "url": "https://www.verpackungsregister.org/en/knowledge-bases/mail-order-companies-and-online-retailers",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Regulation (EU) 2023/988 on General Product Safety",
+      "publisher": "EUR-Lex",
+      "url": "https://eur-lex.europa.eu/eli/reg/2023/988/oj",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Gewerbeanmeldung",
+      "publisher": "Service-BW",
+      "url": "https://www.service-bw.de/zufi/leistungen/6029625",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Internet Orders and Customs",
+      "publisher": "German Customs",
+      "url": "https://www.zoll.de/DE/Privatpersonen/Postsendungen-Internetbestellungen/Sendungen-aus-einem-Nicht-EU-Staat/Zoll-und-Steuern/Internetbestellungen/internetbestellungen.html",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "BGB Section 356a: Withdrawal Function",
+      "publisher": "Bundesministerium der Justiz",
+      "url": "https://www.gesetze-im-internet.de/bgb/__356a.html",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "DDG Section 5: Impressum",
+      "publisher": "Bundesministerium der Justiz",
+      "url": "https://www.gesetze-im-internet.de/ddg/__5.html",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Regulation (EU) 2026/382 on Customs Treatment of Low-Value Imports",
+      "publisher": "EUR-Lex",
+      "url": "https://eur-lex.europa.eu/eli/reg/2026/382/oj/eng",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Commission Welcomes Council Agreement on Removing the €150 IOSS Threshold",
+      "publisher": "European Commission, Directorate-General for Taxation and Customs Union",
+      "url": "https://taxation-customs.ec.europa.eu/news/commission-welcomes-council-agreement-removing-eur150-threshold-vat-import-one-stop-shop-2026-11-09_en",
+      "accessedAt": "2026-12-19"
+    }
+  ]
+}

@@ -1,0 +1,215 @@
+{
+  "slug": "south-africa",
+  "status": "reviewed",
+  "title": "How to Start Dropshipping in South Africa: 2026 Setup Guide",
+  "seoTitle": "Dropshipping in South Africa (2026): VAT, Imports & POPIA | Nexatech",
+  "description": "A practical 2026 guide to dropshipping in South Africa, covering CIPC registration, the R2.3 million VAT threshold, import VAT, ECTA cooling-off, POPIA and delivery.",
+  "quickAnswer": "South Africa offers a large, mobile-first consumer market and a well-developed courier network, but import VAT, consumer cooling-off rights and POPIA compliance need to be built into the business from day one. Register with CIPC, monitor the R2.3 million VAT threshold, and price for the 10% customs-value uplift on many imports.",
+  "reviewer": "Nexatech",
+  "publishedAt": "2026-12-19",
+  "reviewedAt": "2026-12-19",
+  "sections": [
+    {
+      "heading": "Why South Africa is a strong mobile-commerce market",
+      "paragraphs": [
+        "South Africa has a large, young population, high smartphone penetration and a mature card and digital-payments ecosystem. Johannesburg, Cape Town, Durban and Pretoria account for a large share of online demand, while courier networks and pickup points make national delivery feasible.",
+        "Price sensitivity is high, and trust is earned through clear pricing, reliable delivery and responsive support. A store that looks international but hides its returns address or support number will struggle. Local payment methods, local-language customer service and realistic delivery estimates can make a small store feel much more credible."
+      ],
+      "bullets": [
+        "Start with a product that solves a clear local problem and is inexpensive to ship.",
+        "Show ZAR prices, delivery fees and return terms before checkout.",
+        "Use local trust signals such as a South African phone number and pickup options."
+      ]
+    },
+    {
+      "heading": "Register with CIPC and set up tax accounts",
+      "paragraphs": [
+        "The Companies and Intellectual Property Commission handles company registration in South Africa. A private company is the common structure for a growing e-commerce business, but sole traders can also trade. Registration gives you a registration number, and you will need a tax number and, if applicable, a VAT number and customs importer code.",
+        "Keep the company's annual returns and beneficial-ownership information current. Open a business bank account and separate business spending from personal spending. If you plan to import stock, register as an importer with SARS and understand the customs and VAT accounts you need before the first shipment arrives."
+      ],
+      "bullets": [
+        "Register the company or business with CIPC and keep annual returns up to date.",
+        "Obtain a SARS tax number and register for VAT when required.",
+        "Register as an importer and set up the relevant customs accounts.",
+        "Open a business bank account and keep records for tax and customs."
+      ]
+    },
+    {
+      "heading": "VAT, import VAT and the 10% uplift",
+      "paragraphs": [
+        "The standard VAT rate in South Africa is 15 percent. From 1 April 2026, compulsory VAT registration applies when taxable supplies exceed R2.3 million over a 12-month period. Businesses below the threshold may be able to register voluntarily, but voluntary registration brings filing and invoicing obligations.",
+        "Imported goods generally attract customs duty and 15% VAT. For goods imported from outside the Southern African Customs Union, SARS commonly adds a 10% uplift to the customs value before calculating import VAT. That means the effective VAT base can be higher than the price you paid the supplier. Build this into your landed-cost model and keep the customs value, freight and duty records."
+      ],
+      "bullets": [
+        "Standard VAT rate: 15 percent; compulsory threshold: R2.3 million from 1 April 2026.",
+        "Budget for customs duty and import VAT on stock and direct shipments.",
+        "Account for the 10% customs-value uplift on imports from outside SACU.",
+        "Issue compliant tax invoices and submit VAT returns on time."
+      ]
+    },
+    {
+      "heading": "Consumer protection and ECTA cooling-off",
+      "paragraphs": [
+        "The Consumer Protection Act and the Electronic Communications and Transactions Act set important rules for online sellers. ECTA gives consumers a cooling-off right for many electronic transactions, allowing cancellation within seven working days after receiving the goods, subject to exceptions. You must disclose your business identity, terms and return process clearly.",
+        "The National Consumer Commission has published guidance on consumer protection in e-commerce, including clear pricing, delivery information and complaint handling. Do not bury mandatory disclosures in long terms. A simple returns page, a physical contact address and a written complaints process reduce disputes and demonstrate good faith."
+      ],
+      "bullets": [
+        "Provide the business name, registration details, address and contact information.",
+        "Explain the seven-working-day ECTA cooling-off right and any applicable exceptions.",
+        "State delivery timelines, return costs and refund periods clearly.",
+        "Keep a complaints register and respond within a reasonable time."
+      ]
+    },
+    {
+      "heading": "Imports, product compliance and logistics",
+      "paragraphs": [
+        "Imports are cleared through SARS and may require a customs broker, tariff classification, origin documents and payment of duty and VAT. Some products need regulatory approval: electronics may require NRCS or ICASA approval, food and cosmetics have health and labelling rules, and certain goods are restricted or prohibited.",
+        "For fulfillment, use a courier with tracking and a pickup-point network. Delivery to major metros is usually fast, but rural areas can take longer and cost more. If you use international suppliers, test delivery times and customs handling before advertising a national promise. Returns should be routed to a local address or a partner that can inspect and restock."
+      ],
+      "bullets": [
+        "Confirm tariff classification and whether a permit or certificate is required.",
+        "Use a customs broker for the first import and keep all clearance documents.",
+        "Check NRCS, ICASA, health and labelling requirements for regulated products.",
+        "Offer pickup points where courier door delivery is unreliable or expensive."
+      ]
+    },
+    {
+      "heading": "Payments and fraud control",
+      "paragraphs": [
+        "South African shoppers use cards, instant EFT, digital wallets, buy-now-pay-later and bank transfers, with cash on delivery less common for online stores. Use a reputable local payment provider that supports ZAR settlement, refunds and the payment methods your audience expects.",
+        "Fraud and chargebacks can be managed with 3D Secure, address verification, velocity limits and manual review of high-value orders. Keep your billing descriptor recognisable and send tracking. Payment fees, refunds and delivery surcharges can erode margin quickly, so review net settlements every week."
+      ],
+      "bullets": [
+        "Price in ZAR and show VAT, shipping and any handling fees before payment.",
+        "Use a local payment provider with reliable refund and dispute support.",
+        "Enable 3D Secure and review high-risk orders manually.",
+        "Reconcile settlements, refunds and courier costs weekly."
+      ]
+    },
+    {
+      "heading": "Last-mile delivery, returns and support in South Africa",
+      "paragraphs": [
+        "Delivery expectations vary by area. Same-day or next-day service is possible in parts of Johannesburg, Cape Town and Pretoria, while regional deliveries may take several days. Publish a delivery matrix by region and use tracking updates to reduce support tickets.",
+        "Returns should be simple to initiate. Provide a local return address or courier collection option, explain who pays return shipping and state the inspection and refund timeline. If a product is defective, handle the remedy promptly rather than forcing the customer into a long dispute."
+      ],
+      "bullets": [
+        "Publish delivery estimates by metro, regional and outlying areas.",
+        "Use tracking and proactive delay notifications.",
+        "Provide a local returns address or collection process.",
+        "Train support staff to resolve delivery and refund issues quickly."
+      ]
+    },
+    {
+      "heading": "POPIA and direct marketing",
+      "paragraphs": [
+        "The Protection of Personal Information Act applies to businesses that process personal information in South Africa. It requires a lawful basis, a privacy notice, reasonable security and safeguards for cross-border transfers. Many responsible parties must register their Information Officer with the Information Regulator.",
+        "Direct marketing by electronic communication requires consent or an existing-customer relationship within the limits of the law, and every message must identify the sender and allow an opt-out. Keep consent records, honour opt-outs promptly and limit access to customer data. A breach or misuse of data can damage trust and attract regulatory attention."
+      ],
+      "bullets": [
+        "Register the Information Officer where required and publish the details.",
+        "Publish a POPIA-compliant privacy notice and collect only necessary data.",
+        "Obtain consent for electronic direct marketing and honour opt-outs.",
+        "Review cross-border data transfers to platforms, suppliers and support tools."
+      ]
+    },
+    {
+      "heading": "Marketing and product strategy in South Africa",
+      "paragraphs": [
+        "Social media, influencer content and search ads can all work, but price sensitivity means your offer must be clear about value. Local-language creative, seasonal campaigns and practical demonstrations often outperform generic international ads. WhatsApp and Facebook remain important customer-service and discovery channels.",
+        "Avoid overpromising on delivery or product performance. Use real reviews, show the actual product and explain returns in plain language. Test a small campaign before committing to bulk inventory, and measure profitability after delivery, returns and import costs."
+      ],
+      "bullets": [
+        "Use English plus relevant local-language creative where it adds clarity.",
+        "Test offers with small budgets before ordering stock.",
+        "Show real product demonstrations and customer reviews.",
+        "Measure net profit after import VAT, duties, refunds and courier costs."
+      ]
+    },
+    {
+      "heading": "Launch checklist for South Africa",
+      "paragraphs": [],
+      "bullets": [
+        "CIPC registration and annual-return obligations in place.",
+        "SARS tax, VAT and importer registrations confirmed.",
+        "Landed-cost model includes duty, 15% import VAT and the 10% uplift.",
+        "Product approvals and labelling requirements checked.",
+        "Local payment methods and fraud controls tested.",
+        "Delivery matrix, returns address and ECTA cooling-off process published.",
+        "Information Officer and POPIA marketing consent reviewed.",
+        "Launch campaign tested with a clear stop-loss."
+      ]
+    }
+  ],
+  "faq": [
+    {
+      "q": "What is the VAT registration threshold in South Africa?",
+      "a": "From 1 April 2026, compulsory VAT registration applies when taxable supplies exceed R2.3 million over a 12-month period. The standard VAT rate is 15 percent."
+    },
+    {
+      "q": "Do I have to pay VAT on imported goods?",
+      "a": "Imported goods generally attract customs duty and 15% VAT. For goods from outside SACU, SARS commonly adds a 10% uplift to the customs value before calculating import VAT, so the effective tax base can be higher than the supplier price."
+    },
+    {
+      "q": "What is the ECTA cooling-off right?",
+      "a": "ECTA gives consumers a cooling-off right for many electronic transactions, generally seven working days after receiving the goods, subject to exceptions. Your terms should explain how to cancel and how refunds are handled."
+    },
+    {
+      "q": "Do I need to register an Information Officer under POPIA?",
+      "a": "Many responsible parties must register their Information Officer with the Information Regulator. Even where registration is not required, POPIA still imposes privacy, security and direct-marketing obligations."
+    },
+    {
+      "q": "Can I dropship from international suppliers to South African customers?",
+      "a": "Yes, but delivery time, customs clearance, import VAT and returns need to be managed. Test the supplier's actual delivery time and clarify who pays duties and VAT before advertising a final price."
+    }
+  ],
+  "sources": [
+    {
+      "title": "Register for VAT",
+      "publisher": "South African Revenue Service",
+      "url": "https://www.sars.gov.za/types-of-tax/value-added-tax/register-for-vat",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Duties and Taxes for Importers",
+      "publisher": "South African Revenue Service",
+      "url": "https://www.sars.gov.za/customs-and-excise/duties-and-taxes/duties-and-taxes-for-importers",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Small Businesses and VAT",
+      "publisher": "South African Revenue Service",
+      "url": "https://www.sars.gov.za/businesses-and-employers/small-businesses-taxpayers/small-businesses-and-vat",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "CIPC Company Registration Guide",
+      "publisher": "Companies and Intellectual Property Commission",
+      "url": "https://www.cipc.co.za/wp-content/uploads/2026/08/CIPC_Company_Registration-Aug-2026.pdf",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Consumer Protection in e-Commerce",
+      "publisher": "National Consumer Commission",
+      "url": "https://thencc.org.za/wp-content/uploads/2026/03/Consumer-Protection-in-e-Commerce.pdf",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Electronic Communications and Transactions Act",
+      "publisher": "Southern African Legal Information Institute",
+      "url": "https://www.saflii.org/za/legis/consol_act/ecata2002427",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "POPIA",
+      "publisher": "Information Regulator South Africa",
+      "url": "https://inforegulator.org.za/popia",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Information Regulator eServices",
+      "publisher": "Information Regulator South Africa",
+      "url": "https://eservices.inforegulator.org.za/",
+      "accessedAt": "2026-12-19"
+    }
+  ]
+}

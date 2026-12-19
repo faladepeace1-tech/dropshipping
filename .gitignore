@@ -4,6 +4,8 @@ data.sqlite-shm
 data.sqlite-wal
 data/*
 !data/countries.json
+!data/country-guides/
+!data/country-guides/*.json
 backups/
 *.log
 server*.log

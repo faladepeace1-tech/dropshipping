@@ -1,0 +1,246 @@
+{
+  "slug": "india",
+  "status": "reviewed",
+  "title": "How to Start Dropshipping in India: 2026 Setup Guide",
+  "seoTitle": "Dropshipping in India (2026): GST, FDI, Legal Metrology & Payments | Nexatech",
+  "description": "A practical 2026 guide to dropshipping in India, covering company setup, GST and TCS, FDI rules, legal metrology, BIS/FSSAI compliance, returns and RBI payment rules.",
+  "quickAnswer": "India is a huge, price-sensitive and operationally complex market. Foreign founders must first solve the FDI model: inventory-based B2C e-commerce is restricted except for exports, while marketplace and B2B structures are more viable. Then get GST registration, product compliance and a cash-on-delivery returns process right before scaling.",
+  "reviewer": "Nexatech",
+  "publishedAt": "2026-12-19",
+  "reviewedAt": "2026-12-19",
+  "sections": [
+    {
+      "heading": "Why India is both attractive and demanding",
+      "paragraphs": [
+        "India has a vast, young, mobile-first consumer base and a mature digital-payments stack. UPI, cards, net banking, wallets and cash on delivery coexist, and social commerce reaches buyers in smaller cities that traditional retail underserves. The potential volume is real, but so is the operational complexity.",
+        "Language, pin-code coverage, return rates, product compliance and price sensitivity vary enormously. A successful store usually starts with one product and one audience, validates delivery and returns in a few states, and only then expands. Treating India as a single homogeneous market is the fastest way to lose money."
+      ],
+      "bullets": [
+        "Start with a narrow product and a clearly defined customer segment.",
+        "Test delivery and returns in a few pin codes before a national campaign.",
+        "Plan for English plus relevant regional-language creative."
+      ]
+    },
+    {
+      "heading": "Choose an India-compatible business structure",
+      "paragraphs": [
+        "A private limited company is the standard structure for a funded or growing e-commerce business, while an LLP can suit some service or partnership arrangements. Incorporation is handled through the MCA's SPICe+ process, which integrates company incorporation, PAN, TAN, EPFO, ESIC, GSTIN and bank-account opening steps for eligible applicants.",
+        "Foreign ownership is the critical issue for dropshipping. Press Note 3 of 2026 permits inventory-based e-commerce only for exports of India-made goods; the B2C inventory model is otherwise prohibited for foreign investment. Marketplace and B2B models are treated differently. Do not form a company and launch a foreign-owned inventory store without written Indian FDI advice."
+      ],
+      "bullets": [
+        "Compare private limited and LLP structures, compliance costs and fundraising needs.",
+        "Use SPICe+ for incorporation and the linked PAN, TAN and GST steps.",
+        "Review Press Note 3 before choosing marketplace, inventory or export models.",
+        "Open a business bank account and keep foreign-investment documentation complete."
+      ]
+    },
+    {
+      "heading": "GST registration, TCS and pricing",
+      "paragraphs": [
+        "The base CGST registration threshold is generally ₹20 lakh for services, or ₹10 lakh in special-category states, with separate notifications setting higher thresholds for goods. Marketplace sellers of goods are generally subject to compulsory registration when supplying through an e-commerce operator, so a seller below the threshold may still need GST registration for that channel.",
+        "E-commerce operators collect tax at source on net taxable supplies and issue a TCS certificate. The seller can claim the TCS credit in its GST return, so TCS is a cash-flow issue rather than a final tax. GST rates vary by product, and e-invoicing and return-filing obligations depend on turnover. Confirm the current TCS rate, your registration requirement and product rate on the GST portal before pricing."
+      ],
+      "bullets": [
+        "Confirm whether your sales channel triggers compulsory GST registration.",
+        "Treat TCS as a withheld amount that is claimed back, not as your income tax.",
+        "Check the GST rate and e-invoicing requirement for every SKU.",
+        "Price with GST, marketplace fees, payment fees, shipping and return costs included."
+      ]
+    },
+    {
+      "heading": "FDI, marketplace rules and the dropshipping model",
+      "paragraphs": [
+        "A foreign-owned marketplace can facilitate sellers, but it cannot itself hold inventory and sell directly to consumers in the prohibited B2C inventory model. A B2B wholesale or export business may be possible, and an Indian-owned entity may have more flexibility. The structure determines whether you are an operator, a seller or a service provider.",
+        "Marketplace terms, seller agreements and payment flows must match the actual commercial arrangement. If you plan to sell through Amazon India, Flipkart or another marketplace, review the seller agreement and the platform's FDI and GST requirements. If you plan your own website, determine whether you are acting as a marketplace or an inventory seller before launch."
+      ],
+      "bullets": [
+        "Do not assume that a foreign-owned website can sell its own inventory to Indian consumers.",
+        "Get written FDI and e-commerce advice for your exact ownership and fulfillment model.",
+        "Keep marketplace agreements, invoices and payment flows consistent with the structure.",
+        "Consider an export-first model if you want to use inventory-based e-commerce."
+      ]
+    },
+    {
+      "heading": "Imports, customs and product compliance",
+      "paragraphs": [
+        "Imported goods can attract basic customs duty, IGST and other charges, and the classification and origin determine the rate. Direct-to-consumer imports through courier channels have specific documentation and clearance requirements. Confirm the importer, the IEC position and the courier's process before advertising a delivery time.",
+        "Product compliance is category-specific. Electronics and IT goods may need BIS registration under the Compulsory Registration Scheme, while products covered by quality-control orders may need a BIS foreign-manufacturer certification. Food business operators selling on e-commerce generally need FSSAI registration or a central licence, and sellers must display the licence and hygiene grading where applicable."
+      ],
+      "bullets": [
+        "Confirm customs duty, IGST and courier clearance costs for the exact product.",
+        "Check BIS CRS or FMCS requirements for electronics and regulated products.",
+        "Confirm FSSAI registration or central licensing for food and supplements.",
+        "Keep supplier test reports and importer documentation ready."
+      ]
+    },
+    {
+      "heading": "Legal Metrology and e-commerce disclosures",
+      "paragraphs": [
+        "The Legal Metrology (Packaged Commodities) Rules require prescribed declarations for packaged goods, including the manufacturer or importer, country of origin, generic name, net quantity, retail sale price and consumer-care details. E-commerce listings must display the mandatory information for the product being sold.",
+        "A 2026 amendment introduced a country-of-origin filter requirement for e-commerce listings of imported products, with a transition period. The rules and commencement dates have been amended more than once, so use the latest official notification and a compliance adviser rather than an old blog post. Product pages should be updated before the applicable deadline."
+      ],
+      "bullets": [
+        "Display importer or manufacturer details, country of origin, net quantity and retail price.",
+        "Check the latest country-of-origin filter requirement and its commencement date.",
+        "Keep labels and website declarations consistent with the actual product.",
+        "Review the rules for every imported SKU before listing."
+      ]
+    },
+    {
+      "heading": "Payments, RBI e-mandates and checkout",
+      "paragraphs": [
+        "Indian checkout is dominated by UPI, cards, net banking, wallets and cash on delivery. Use a payment aggregator or gateway that is authorised by the Reserve Bank of India and supports the payment methods your customers expect. A smooth UPI flow is essential for mobile conversion.",
+        "For recurring payments, the RBI's e-mandate framework requires additional factor authentication for the first transaction and a pre-transaction notification at least 24 hours before debit, among other conditions. If you sell subscriptions, make the mandate, cancellation and notification experience explicit rather than hiding it in terms."
+      ],
+      "bullets": [
+        "Use an RBI-authorised payment provider and display the final amount clearly.",
+        "Offer UPI and at least one card or net-banking option.",
+        "For subscriptions, implement the RBI e-mandate and 24-hour pre-debit notice.",
+        "Reconcile COD remittances and marketplace settlements separately."
+      ]
+    },
+    {
+      "heading": "Shipping, returns and support across Indian pin codes",
+      "paragraphs": [
+        "India's logistics market is deep but uneven. Metro deliveries can be fast, while remote pin codes may take much longer. Use a 3PL or courier aggregator with pin-code serviceability, tracking and COD remittance. Display realistic delivery windows and explain what happens if a pin code is unserviceable.",
+        "Returns and refunds should be simple to initiate and clearly documented. State the return window, condition requirements, who pays return shipping and how refunds are processed. For cash-on-delivery orders, keep the courier remittance and return records together. Hindi and regional-language support can improve trust outside English-speaking metros."
+      ],
+      "bullets": [
+        "Check pin-code serviceability before accepting an order.",
+        "Publish a returns and refund policy that matches the E-Commerce Rules.",
+        "Track return-to-origin rates by courier and product.",
+        "Offer support in English and relevant local languages."
+      ]
+    },
+    {
+      "heading": "Consumer protection, grievances and data",
+      "paragraphs": [
+        "The Consumer Protection (E-Commerce) Rules, 2020 require e-commerce entities to disclose seller and grievance-officer details, acknowledge consumer complaints within 48 hours and resolve them within one month, among other duties. The 2026 amendment adds further disclosure and listing obligations, so review the current consolidated rules before launch.",
+        "If you process personal data, India's data-protection framework requires a lawful basis, notice and security safeguards. Publish a privacy policy, obtain consent where required and limit access to customer information. Keep marketing consent records and provide an easy opt-out."
+      ],
+      "bullets": [
+        "Appoint a grievance officer and publish the contact details.",
+        "Acknowledge complaints within 48 hours and resolve within one month.",
+        "Display seller identity, price, delivery and return terms clearly.",
+        "Publish a privacy policy and secure customer data."
+      ]
+    },
+    {
+      "heading": "Marketing and product selection in India",
+      "paragraphs": [
+        "Short-form video, influencer marketing, Google search and marketplace ads can all work, but price competition is fierce. Products with a clear demonstration, a local use case and a reasonable landed cost tend to perform better than generic imported gadgets. Regional-language creative can unlock demand outside the largest metros.",
+        "Test one product with a small budget, measure delivered orders and account for returns. Avoid unsupported health, beauty and earnings claims, and make sure influencer disclosures are clear. A strong post-purchase experience is especially important because reviews and word of mouth travel quickly."
+      ],
+      "bullets": [
+        "Test one product and one channel before expanding.",
+        "Use local-language creative where it improves clarity.",
+        "Measure delivered orders, not just orders placed.",
+        "Avoid unsupported claims and undisclosed paid promotions."
+      ]
+    },
+    {
+      "heading": "Launch checklist for India",
+      "paragraphs": [],
+      "bullets": [
+        "India-compatible ownership and FDI model confirmed in writing.",
+        "Company incorporated and PAN, TAN, bank account and GST position set up.",
+        "Marketplace or website model reviewed against the E-Commerce Rules.",
+        "Product compliance checked for BIS, FSSAI and Legal Metrology.",
+        "Payment gateway, UPI and COD reconciliation tested.",
+        "Pin-code serviceability, returns and RTO process documented.",
+        "Grievance officer and consumer complaint workflow published.",
+        "Privacy notice and marketing consent process reviewed."
+      ]
+    }
+  ],
+  "faq": [
+    {
+      "q": "Can a foreigner start an inventory-based dropshipping store in India?",
+      "a": "Foreign investment in inventory-based B2C e-commerce is restricted. Press Note 3 of 2026 permits inventory-based e-commerce only for exports of India-made goods, while marketplace and B2B models are treated differently. Get written Indian FDI advice before choosing a structure."
+    },
+    {
+      "q": "When is GST registration required for an Indian e-commerce seller?",
+      "a": "The base threshold is generally ₹20 lakh for services, or ₹10 lakh in special-category states, with separate goods thresholds. Marketplace sellers of goods are generally subject to compulsory registration, so confirm your channel and turnover position on the GST portal."
+    },
+    {
+      "q": "What is TCS on e-commerce sales?",
+      "a": "E-commerce operators collect tax at source on net taxable supplies and issue a TCS certificate. The seller claims the credit in its GST return, so it affects cash flow rather than being a separate final tax."
+    },
+    {
+      "q": "Do food products need FSSAI registration?",
+      "a": "Food business operators selling on e-commerce generally need FSSAI registration or a central licence, and sellers must display the licence and hygiene grading where applicable. Confirm the requirement for your exact product and turnover."
+    },
+    {
+      "q": "What is the RBI e-mandate rule?",
+      "a": "For recurring card, wallet or UPI payments, the RBI framework requires additional factor authentication for the first transaction and a pre-transaction notification at least 24 hours before debit, along with other conditions. Build this into subscription checkout flows."
+    }
+  ],
+  "sources": [
+    {
+      "title": "CGST Act Section 22: Liability to Register",
+      "publisher": "Central Board of Indirect Taxes and Customs",
+      "url": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter6/section22_v1.00.html",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "53rd GST Council Meeting Minutes",
+      "publisher": "GST Council",
+      "url": "https://www.gstcouncil.gov.in/sites/default/files/Minutes/53rd_minutes_converted.pdf",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "E-Commerce Amendment Rules, 2026",
+      "publisher": "Department of Consumer Affairs",
+      "url": "https://consumeraffairs.gov.in/public/upload/files/E%20Commerce%20Amendment%20Rules%202026_1789127949.pdf",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Legal Metrology in India",
+      "publisher": "Department of Consumer Affairs",
+      "url": "https://consumeraffairs.gov.in/pages/legal-metrology-act",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Lok Sabha Answer on Legal Metrology and E-Commerce",
+      "publisher": "Lok Sabha",
+      "url": "https://sansad.in/getFile/loksabhaquestions/annex/187/AU4145_zUqBqY.pdf?source=pqals",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Press Note 3 (2026): Foreign Investment in E-Commerce",
+      "publisher": "Department for Promotion of Industry and Internal Trade",
+      "url": "https://www.dpiit.gov.in/static/uploads/2026/07/ceb0cae74fd4e83094dc6b50c3d53f92.pdf",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Notification No. 9/2025-Integrated Tax (Rate)",
+      "publisher": "Central Board of Indirect Taxes and Customs",
+      "url": "https://courier.cbic.gov.in/advisory/2025/NOTIFICATION%20NO.%209_2025-INTEGRATED%20TAX%20(RATE)%20-1759486719.pdf",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Digital Payments: E-Mandate Framework",
+      "publisher": "Reserve Bank of India",
+      "url": "https://rbi.org.in/SCRIPTs/BS_ViewMasDirections.aspx?id=13374",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "FSSAI Direction on E-Commerce Food Business Operators",
+      "publisher": "Food Safety and Standards Authority of India",
+      "url": "https://fssai.gov.in/upload/advisories/2024/07/669a5e5daca83direction%20merged.pdf",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Foreign Manufacturers Certification Scheme",
+      "publisher": "Bureau of Indian Standards",
+      "url": "https://www.bis.gov.in/fmcs/fmcs-overview?lang=en",
+      "accessedAt": "2026-12-19"
+    },
+    {
+      "title": "Products under BIS Compulsory Registration",
+      "publisher": "Bureau of Indian Standards",
+      "url": "https://crsbis.in/BIS/products.do",
+      "accessedAt": "2026-12-19"
+    }
+  ]
+}
