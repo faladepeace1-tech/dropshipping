@@ -582,8 +582,8 @@ function visitHomeRedirect(req){
   if (!VISIT_HOME_URL) return '';
   try {
     const target = new URL(VISIT_HOME_URL);
-    const requestHost = String(req.headers.host || '').split(':')[0].toLowerCase();
-    if (target.hostname.toLowerCase() === requestHost) return '';
+    const requestHost = String(req.headers.host || '').split(':')[0].toLowerCase().replace(/^www\./,'');
+    if (target.hostname.toLowerCase().replace(/^www\./,'') === requestHost) return '';
     return target.href;
   } catch {
     return '';
