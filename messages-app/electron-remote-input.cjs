@@ -289,7 +289,7 @@ function installDisplayCapture(targetSession) {
 
   const allowedOrigins = new Set();
   try { allowedOrigins.add(new URL(process.env.INBOX_URL || process.env.MESSAGES_URL || '').origin); } catch {}
-  try { allowedOrigins.add(new URL('https://dropshipping-qef3.onrender.com').origin); } catch {}
+  try { allowedOrigins.add(new URL('https://www.nexatechds.com').origin); } catch {}
   if (process.env.NODE_ENV === 'development') {
     try { allowedOrigins.add(new URL('http://localhost:3000').origin); } catch {}
   }

@@ -1747,7 +1747,7 @@ export async function initDb() {
       try{
         await db.prepare("UPDATE media SET caption = REPLACE(REPLACE(caption, ', Lagos', ''), ', Abuja', '') WHERE type='testimonials' AND (caption LIKE '%, Lagos%' OR caption LIKE '%, Abuja%')").run();
       }catch{}
-      await seoUpdate('og_image', null, 'https://dropshipping-qef3.onrender.com/og-image.png');
+      await seoUpdate('og_image', null, 'https://www.nexatechds.com/og-image.png');
       await seoUpdate('hero_title', 'Your Profitable Dropshipping Store Built, Launched & Ready to Sell', '<span class="hero-line"><span>Products that sell,</span></span><span class="hero-line"><span><em>delivered without the inventory.</em></span></span>');
       await seoUpdate('portfolio_eyebrow', 'Portfolio', 'Dropshipping Store Portfolio');
       await seoUpdate('portfolio_title', 'Store Portfolio', 'Dropshipping Store Portfolio: Stores We Built');

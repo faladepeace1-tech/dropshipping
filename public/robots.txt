@@ -108,4 +108,4 @@ Disallow: /inbox
 Disallow: /checkout
 Disallow: /uploads/backups/
 
-Sitemap: https://dropshippingstore.dpdns.org/sitemap.xml
+Sitemap: https://www.nexatechds.com/sitemap.xml

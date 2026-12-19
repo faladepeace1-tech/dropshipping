@@ -25,16 +25,19 @@ async function loadGoogle(){
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PORT = process.env.PORT || 3000;
-const SITE_URL = (process.env.SITE_URL || 'https://dropshippingstore.dpdns.org').replace(/\/+$/, '');
+const SITE_URL = (process.env.SITE_URL || 'https://www.nexatechds.com').replace(/\/+$/, '');
 const MS_STORE_URL = 'https://apps.microsoft.com/store/detail/9NMCWRF12RZL?cid=DevShareMCLPCS';
 const VISIT_HOME_URL = (() => {
-  const raw = String(process.env.VISIT_HOME_URL || 'https://dropshipping-qef3.onrender.com/').trim();
+  const fallback = 'https://www.nexatechds.com/';
+  const raw = String(process.env.VISIT_HOME_URL || fallback).trim();
   try {
     const url = new URL(raw);
-    if (!/^https?:$/.test(url.protocol)) return '';
+    if (!/^https?:$/.test(url.protocol)) return fallback;
+    const local = /^(localhost|127\.0\.0\.1)$/i.test(url.hostname);
+    if (!local && !/(^|\.)nexatechds\.com$/i.test(url.hostname)) return fallback;
     return url.href;
   } catch {
-    return '';
+    return fallback;
   }
 })();
 const GA4_ID = String(process.env.GA4_ID || '').trim();
@@ -125,7 +128,7 @@ async function buildSiteKnowledge(){
     // Sensitive never included
     const parts = [];
     parts.push(`IDENTITY: Brand=NEXATECH / Nexatech Dropshipping Store, Owner=Akinyemmi Ifeoluwa, Tagline=${m.tagline||''}`);
-    parts.push(`CONTACT: WhatsApp=${m.whatsapp_number||'447411200927'} (https://wa.me/${(m.whatsapp_number||'447411200927').replace(/\D/g,'')}), Email=${m.footer_email||'saheednexatech@gmail.com'}, Phone=${m.footer_phone||'+44 7411 200927'}, Private chat=https://dropshippingstore.dpdns.org/messages, Address=${m.footer_address||''}`);
+    parts.push(`CONTACT: WhatsApp=${m.whatsapp_number||'447411200927'} (https://wa.me/${(m.whatsapp_number||'447411200927').replace(/\D/g,'')}), Email=${m.footer_email||'saheednexatech@gmail.com'}, Phone=${m.footer_phone||'+44 7411 200927'}, Private chat=${SITE_URL}/messages, Address=${m.footer_address||''}`);
     parts.push(`HERO: ${m.hero_title||''} | ${m.hero_subtitle||''} | Badge=${m.hero_badge||''} | CTA1=${m.hero_cta_primary||''} CTA2=${m.hero_cta_secondary||''}`);
     parts.push(`HOW IT WORKS: ${m.how_it_works_title||''} - ${m.how_it_works_subtitle||''} | 1) ${m.how_it_works_step1_title||''}: ${m.how_it_works_step1_desc||''} | 2) ${m.how_it_works_step2_title||''}: ${m.how_it_works_step2_desc||''} | 3) ${m.how_it_works_step3_title||''}: ${m.how_it_works_step3_desc||''} | 4) ${m.how_it_works_step4_title||''}: ${m.how_it_works_step4_desc||''}`);
     parts.push(`PRICING (live - quote these exact names and prices everywhere): ${m.pricing_starter_name||'Starter'} ${m.pricing_starter_price||'$149'} (${m.pricing_starter_features||''}) | ${m.pricing_pro_name||'Pro'} ${m.pricing_pro_price||'$375'} (${m.pricing_pro_features||''}) | ${m.pricing_elite_name||'Elite'} ${m.pricing_elite_price||'$570'} (${m.pricing_elite_features||''}) | Mentorship ${m.mentorship_price||'Pay After Results'}: ${m.mentorship_title||''} - ${m.mentorship_subtitle||''} Bullets=${m.mentorship_bullets||''}`);
@@ -342,7 +345,8 @@ app.use((req, res, next) => {
 });
 const CORS_ALLOWLIST = new Set([
   SITE_URL,
-  'https://dropshipping-qef3.onrender.com',
+  'https://www.nexatechds.com',
+  'https://nexatechds.com',
   'https://dropshippingstore.dpdns.org',
   'https://www.dropshippingstore.dpdns.org',
   'capacitor://localhost',
@@ -461,7 +465,7 @@ function applyPublicHeader(html, file){
   return html.replace(/<body([^>]*)>/i, `<body$1>\n${header}`);
 }
 function normalizeSiteUrls(html){
-  return String(html || '').split('https://dropshipping-qef3.onrender.com').join(SITE_URL);
+  return String(html || '').replace(/https?:\/\/(?:www\.)?dropshippingstore\.dpdns\.org/gi, SITE_URL);
 }
 function ensureHomeAppPromo(html, file){
   if(normalizePageKey(file) !== 'index.html') return html;
@@ -3685,7 +3689,7 @@ const GOOGLE_SCOPES = [
 async function getGoogleOAuthClient(config, redirectUri){
   const google = await loadGoogle();
   const { clientId, clientSecret } = config;
-  const redirect = redirectUri || `${process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`}/auth/google/callback`;
+  const redirect = redirectUri || `${String(process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/+$/,'')}/auth/google/callback`;
   return new google.auth.OAuth2(clientId, clientSecret, redirect);
 }
 async function refreshGoogleTokens(oauth2){
@@ -3983,12 +3987,13 @@ function getUnsubscribeToken(email){
   return crypto.createHmac('sha256', JWT_SECRET).update(String(email||'').toLowerCase().trim()).digest('hex').slice(0,32);
 }
 function getBaseUrl(req){
-  if(process.env.RENDER_EXTERNAL_URL) return process.env.RENDER_EXTERNAL_URL.replace(/\/$/,'');
+  if(process.env.SITE_URL) return process.env.SITE_URL.replace(/\/+$/,'');
+  if(process.env.RENDER_EXTERNAL_URL) return process.env.RENDER_EXTERNAL_URL.replace(/\/+$/,'');
   if(req) return `${req.protocol}://${req.get('host')}`;
   return `http://localhost:${PORT}`;
 }
 function getUnsubscribeUrl(email, baseUrl){
-  const b = (baseUrl||process.env.RENDER_EXTERNAL_URL||`http://localhost:${PORT}`).replace(/\/$/,'');
+  const b = (baseUrl||process.env.SITE_URL||process.env.RENDER_EXTERNAL_URL||`http://localhost:${PORT}`).replace(/\/+$/,'');
   return `${b}/unsubscribe?email=${encodeURIComponent(email)}&token=${getUnsubscribeToken(email)}`;
 }
 async function getOwnerContact(){
@@ -8042,7 +8047,7 @@ async function processIdleChatFollowups(){
     const cutoff = Date.now() - idleMin*60*1000;
     let sessions = [];
     try{ sessions = await db.prepare('SELECT session_id, name, email, updated_at FROM chat_sessions WHERE email IS NOT NULL ORDER BY updated_at DESC LIMIT 100').all(); }catch{ return; }
-    const baseUrl = process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
+    const baseUrl = process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
     for(const s of sessions){
       try{
         const em = String(s.email||'').trim();
@@ -8073,7 +8078,7 @@ async function runDailyFollowups({ manual=false, dryRun=false, limit=200, baseUr
   if(!settings.enabled) return { ok:false, skipped:'followups disabled' };
   if(!settings.dailyEnabled) return { ok:false, skipped:'daily disabled' };
   const maxDays = settings.maxDays || 7;
-  const base = baseUrl || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
+  const base = baseUrl || process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
   const now = Date.now();
   const dayMs = 86400*1000;
   let leads = [];

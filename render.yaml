@@ -15,7 +15,9 @@ services:
       - key: ADMIN_INITIAL_PASSWORD
         sync: false
       - key: SITE_URL
-        value: https://dropshippingstore.dpdns.org
+        value: https://www.nexatechds.com
+      - key: VISIT_HOME_URL
+        value: https://www.nexatechds.com/
       # Optional analytics and search-console verification IDs.
       - key: GA4_ID
         sync: false

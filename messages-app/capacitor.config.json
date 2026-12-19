@@ -3,7 +3,7 @@
   "appName": "Nexatech Messages",
   "webDir": "public",
   "server": {
-    "url": "https://dropshipping-qef3.onrender.com/messages",
+    "url": "https://www.nexatechds.com/messages",
     "cleartext": false
   },
   "android": {

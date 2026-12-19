@@ -3,7 +3,7 @@
   "appName": "Nexatech Inbox",
   "webDir": "public",
   "server": {
-    "url": "https://dropshipping-qef3.onrender.com/inbox",
+    "url": "https://www.nexatechds.com/inbox",
     "cleartext": false
   },
   "android": {
