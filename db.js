@@ -1001,7 +1001,7 @@ export async function initDb() {
 
   // Default content definitions - used for initial seed AND for deploy-with-defaults ensure
   const defaults = [
-      ['site_name', 'Nexatech Dropshipping Store', 'text'],
+      ['site_name', 'Nexatech Dropshipping', 'text'],
       ['tagline', "We don't just build stores we engineer high-converting storefronts backed by real, current sales proof.", 'text'],
       ['whatsapp_number', '447411200927', 'text'],
       ['whatsapp_link', 'https://wa.me/447411200927', 'text'],
@@ -1054,11 +1054,11 @@ export async function initDb() {
       ['lead_form_subtitle', 'Tell us about your goals so we can prepare the right plan before we chat.', 'text'],
       ['cta_band_title', 'Ready to Own a Store That Sells?', 'text'],
       ['cta_band_subtitle', 'Slots are limited by real capacity apply today and lock your build window.', 'text'],
-      ['footer_email', 'saheednexatech@gmail.com', 'text'],
+      ['footer_email', 'support@nexatechds.com', 'text'],
       ['footer_phone', '+44 7411 200927', 'text'],
       ['footer_address', 'Serving clients worldwide', 'text'],
       ['footer_copyright', 'Nexatech Dropshipping Store. All rights reserved.', 'text'],
-      ['seo_title', 'Nexatech Dropshipping Store Done For You High Converting Stores', 'text'],
+      ['seo_title', 'Done-For-You Dropshipping Store Setup | Nexatech Dropshipping', 'text'],
       ['seo_description', 'We build, launch and hand over fully-configured dropshipping stores with winning products and automated fulfillment. You own 100%.', 'text'],
       ['og_image', '', 'text'],
       ['color_primary', '#0F183D', 'color'],
@@ -1144,7 +1144,7 @@ export async function initDb() {
       ['followup_daily_enabled', 'true', 'boolean'],
       ['followup_max_days', '7', 'number'],
       ['followup_chat_idle_minutes', '10', 'number'],
-      ['followup_from_name', 'Nexatech', 'text'],
+      ['followup_from_name', 'Nexatech Dropshipping', 'text'],
       ['chatbot_system_prompt', '', 'text'],
       ['chatbot_temperature', '0.7', 'text'],
       ['chatbot_max_tokens', '600', 'number'],
@@ -1169,7 +1169,7 @@ export async function initDb() {
       ['trust_2_text', '', 'text'],
       ['trust_3_bold', 'Real support.', 'text'],
       ['trust_3_text', '', 'text'],
-      ['hero_visual_domain', 'nexatech.store', 'text'],
+      ['hero_visual_domain', 'nexatechds.com', 'text'],
       ['chip_1_title', 'New Sale $450', 'text'],
       ['chip_1_sub', 'Elegance Mode - just now', 'text'],
       ['chip_2_title', 'Order #1029 Shipped', 'text'],
@@ -1190,7 +1190,7 @@ export async function initDb() {
       ['filter_eco', 'Eco Friendly', 'text'],
       ['portfolio_empty', 'No stores in this category yet check back soon or view All.', 'text'],
       ['whatwedo_eyebrow', 'What We Do', 'text'],
-      ['whatwedo_title', 'What We Do at NexaTech', 'text'],
+      ['whatwedo_title', 'What We Do at Nexatech Dropshipping', 'text'],
       ['whatwedo_subtitle', 'We help people start and run an online store through dropshipping, without needing any tech skills.', 'text'],
       ['whatwedo_items', JSON.stringify([
         { t: 'We build your store', d: 'A full online shop, set up and ready to sell.' },
@@ -1216,7 +1216,7 @@ export async function initDb() {
       ['dropshipping_profit_text', "You find a product that costs, say, $100 from the supplier. You sell it in your shop for $250. The supplier gets their $100, you keep the $150 difference. That's your profit. You don't pay for the product until someone actually buys it - so there's no risk of buying things that won't sell.", 'text'],
       ['dropshipping_image_url', 'https://nexatechds.com/uploads/1788949090415-102669406.webp', 'text'],
       ['dropshipping_name', 'Akinyemi Ifeoluwa', 'text'],
-      ['dropshipping_role', 'Founder, Nexatech', 'text'],
+      ['dropshipping_role', 'Founder, Nexatech Dropshipping', 'text'],
       ['dropshipping_cta', 'Start Your Own Store', 'text'],
       ['modal_view_case', 'View Case Study', 'text'],
       ['modal_cta', 'Start a Store Like This', 'text'],
@@ -1324,10 +1324,10 @@ export async function initDb() {
       ['chat_wa_continue', 'Continue on WhatsApp', 'text'],
       ['privacy_title', 'Privacy Policy', 'text'],
       ['privacy_last_updated', 'September 3, 2026', 'text'],
-      ['privacy_content', `<h2>Introduction</h2><p>At Nexatech Dropshipping Store, we respect your privacy and are committed to protecting your personal data. This policy explains how we collect, use, and safeguard your information.</p><h2>Information We Collect</h2><p>We collect information you provide via our application form (name, email, WhatsApp, niche preferences) and anonymous analytics (page views, click events) to improve our service.</p><h2>How We Use Your Information</h2><ul><li>To contact you about your store application via WhatsApp/Email</li><li>To personalize your experience</li><li>To improve our website and services</li><li>To comply with legal obligations</li></ul><h2>Data Sharing</h2><p>We never sell your data. We may share it with trusted automation tools (e.g., webhooks you configure) solely to fulfill your request.</p><h2>Your Rights</h2><p>You may request access, correction, or deletion of your personal data by emailing saheednexatech@gmail.com.</p><h2>Contact</h2><p>Questions? Email <strong>saheednexatech@gmail.com</strong> or WhatsApp <strong>+44 7411 200927</strong>.</p>`, 'html'],
+      ['privacy_content', `<h2>Introduction</h2><p>At Nexatech Dropshipping Store, we respect your privacy and are committed to protecting your personal data. This policy explains how we collect, use, and safeguard your information.</p><h2>Information We Collect</h2><p>We collect information you provide via our application form (name, email, WhatsApp, niche preferences) and anonymous analytics (page views, click events) to improve our service.</p><h2>How We Use Your Information</h2><ul><li>To contact you about your store application via WhatsApp/Email</li><li>To personalize your experience</li><li>To improve our website and services</li><li>To comply with legal obligations</li></ul><h2>Data Sharing</h2><p>We never sell your data. We may share it with trusted automation tools (e.g., webhooks you configure) solely to fulfill your request.</p><h2>Your Rights</h2><p>You may request access, correction, or deletion of your personal data by emailing support@nexatechds.com.</p><h2>Contact</h2><p>Questions? Email <strong>support@nexatechds.com</strong> or WhatsApp <strong>+44 7411 200927</strong>.</p>`, 'html'],
       ['terms_title', 'Terms and Conditions', 'text'],
       ['terms_last_updated', 'September 3, 2026', 'text'],
-      ['terms_content', `<h2>1. Services</h2><p>Nexatech builds, launches, and hands over done-for-you dropshipping stores. Timelines (7 to 14 days) are estimates and depend on client responsiveness.</p><h2>2. Ownership</h2><p>You own 100% of the store, domain, and assets upon handover. We build in your account.</p><h2>3. Payments & Refunds</h2><p>Due to done-for-you labor, deposits are non-refundable. We revise until handover criteria are met. Support windows: Starter 14 days, Pro 30 days, Elite 60 days.</p><h2>4. Results Disclaimer</h2><p>We provide real, current sales proof but do not guarantee specific revenue. Success depends on traffic, product-market fit, and execution.</p><h2>5. Client Responsibilities</h2><p>You are responsible for running traffic (ads), complying with platform policies, and providing timely feedback.</p><h2>6. Limitation of Liability</h2><p>Our liability is limited to the amount paid for services.</p><h2>7. Governing Law</h2><p>These terms are governed by applicable international commercial law.</p><p>Contact: saheednexatech@gmail.com | +44 7411 200927</p>`, 'html']
+      ['terms_content', `<h2>1. Services</h2><p>Nexatech builds, launches, and hands over done-for-you dropshipping stores. Timelines (7 to 14 days) are estimates and depend on client responsiveness.</p><h2>2. Ownership</h2><p>You own 100% of the store, domain, and assets upon handover. We build in your account.</p><h2>3. Payments & Refunds</h2><p>Due to done-for-you labor, deposits are non-refundable. We revise until handover criteria are met. Support windows: Starter 14 days, Pro 30 days, Elite 60 days.</p><h2>4. Results Disclaimer</h2><p>We provide real, current sales proof but do not guarantee specific revenue. Success depends on traffic, product-market fit, and execution.</p><h2>5. Client Responsibilities</h2><p>You are responsible for running traffic (ads), complying with platform policies, and providing timely feedback.</p><h2>6. Limitation of Liability</h2><p>Our liability is limited to the amount paid for services.</p><h2>7. Governing Law</h2><p>These terms are governed by applicable international commercial law.</p><p>Contact: support@nexatechds.com | +44 7411 200927</p>`, 'html']
   ];
   const count = await getCount('content');
   const forceReset = process.env.FORCE_DEFAULT_CONTENT === 'true' || process.env.RESET_CONTENT === 'true';
@@ -1514,7 +1514,7 @@ export async function initDb() {
     const tmplCount = await getCount('email_templates');
     if(tmplCount===0){
       const tmplDefaults = [
-        ['Welcome - New Lead','Welcome {{name}}! Your {{storeName}} journey starts','<div style="font-family:Inter,sans-serif;line-height:1.6;color:#0B1220"><p>Hi {{name}},</p><p>Thanks for applying for your <b>{{storeName}}</b> store in the <b>{{preferredNiche}}</b> niche. Our team at <b>Nexatech</b> will review your application and reach out on WhatsApp <b>{{whatsapp}}</b> within 24h.</p><p>While you wait, explore our portfolio and packages on the site.</p><p style="margin-top:16px">- <b>Ifeoluwa (Akinyemmi Ifeoluwa)</b><br>NEXATECH Dropshipping Store<br><a href="https://wa.me/447411200927">WhatsApp</a> • saheednexatech@gmail.com</p></div>','general'],
+        ['Welcome - New Lead','Welcome {{name}}! Your {{storeName}} journey starts','<div style="font-family:Inter,sans-serif;line-height:1.6;color:#0B1220"><p>Hi {{name}},</p><p>Thanks for applying for your <b>{{storeName}}</b> store in the <b>{{preferredNiche}}</b> niche. Our team at <b>Nexatech</b> will review your application and reach out on WhatsApp <b>{{whatsapp}}</b> within 24h.</p><p>While you wait, explore our portfolio and packages on the site.</p><p style="margin-top:16px">- <b>Ifeoluwa (Akinyemmi Ifeoluwa)</b><br>NEXATECH Dropshipping Store<br><a href="https://wa.me/447411200927">WhatsApp</a> • support@nexatechds.com</p></div>','general'],
         ['Follow-up - 48h After Application','Quick check-in, {{name}}','<div style="font-family:Inter,sans-serif;line-height:1.6;color:#0B1220"><p>Hi {{name}},</p><p>Just checking in - did you get our WhatsApp message about your <b>{{storeName}}</b> project?</p><p>We have <b>{{investmentRange}}</b> options and can start your store in 7–14 days. Reply to this email or ping us on WhatsApp to lock your slot.</p><p>- Nexatech</p></div>','followup'],
         ['Nurture - Why Nexatech','Why founders choose Nexatech, {{name}}','<div style="font-family:Inter,sans-serif;line-height:1.6;color:#0B1220"><p>Hi {{name}},</p><p>Many founders come to us after being scammed. Here’s how we’re different:</p><ul><li>100% ownership - we build in <i>your</i> Shopify account</li><li>Video proof + live store walkthroughs</li><li>Winning product research + supplier automation</li><li>30-day scaling roadmap</li></ul><p>Want the mentorship (results BEFORE payment)? Let us know.</p><p>- Nexatech</p></div>','nurture'],
       ];
@@ -1723,7 +1723,7 @@ export async function initDb() {
     }catch{}
     const emailOld = (await db.prepare('SELECT value FROM content WHERE key=?').get('footer_email'))?.value;
     if(emailOld && emailOld.includes('hello@')) {
-      await db.prepare("UPDATE content SET value=? WHERE key='footer_email'").run('saheednexatech@gmail.com');
+      await db.prepare("UPDATE content SET value=? WHERE key='footer_email'").run('support@nexatechds.com');
     }
     const phoneOld = (await db.prepare('SELECT value FROM content WHERE key=?').get('footer_phone'))?.value;
     if(phoneOld && (phoneOld.includes('234 812') || phoneOld.includes('928 382'))) {
@@ -1900,7 +1900,7 @@ export async function initDb() {
     // Adopt the new Gmail when the field is still empty or holds the previous default
     try{
       const cur = (await db.prepare("SELECT value FROM content WHERE key='owner_notify_email'").get())?.value;
-      if(!String(cur || '').trim() || String(cur).trim() === 'saheednexatech@gmail.com'){
+      if(!String(cur || '').trim() || String(cur).trim() === 'support@nexatechds.com'){
         await db.prepare("UPDATE content SET value=? WHERE key='owner_notify_email'").run('nexatechdropshipping@gmail.com');
         console.log('Migrated: owner notify email -> nexatechdropshipping@gmail.com');
       }
@@ -1920,6 +1920,28 @@ export async function initDb() {
     }catch{}
     await ensure('cryptomus_api_key','','text');
     await ensure('cryptomus_testmode','true','boolean');
+    // One-time brand cleanup for editable content saved before the brand name
+    // was standardized to "Nexatech Dropshipping". Exact old defaults only.
+    try{
+      const brandMarker = await db.prepare("SELECT value FROM content WHERE key='brand_standardization_v1'").get();
+      if(!brandMarker){
+        const brandUpdates = [
+          ['site_name', 'Nexatech Dropshipping Store', 'Nexatech Dropshipping'],
+          ['seo_title', 'Nexatech Dropshipping Store Done For You High Converting Stores', 'Done-For-You Dropshipping Store Setup | Nexatech Dropshipping'],
+          ['seo_title', 'Done-For-You Dropshipping Store Setup | Nexatech', 'Done-For-You Dropshipping Store Setup | Nexatech Dropshipping'],
+          ['hero_visual_domain', 'nexatech.store', 'nexatechds.com'],
+          ['whatwedo_title', 'What We Do at NexaTech', 'What We Do at Nexatech Dropshipping'],
+          ['whatwedo_title', 'What We Do For You', 'What We Do at Nexatech Dropshipping'],
+          ['dropshipping_role', 'Founder, Nexatech', 'Founder, Nexatech Dropshipping'],
+          ['followup_from_name', 'Nexatech', 'Nexatech Dropshipping'],
+          ['testi_fallback', 'Great experience with Nexatech.', 'Great experience with Nexatech Dropshipping.']
+        ];
+        for(const [key, oldVal, newVal] of brandUpdates){
+          await db.prepare('UPDATE content SET value=? WHERE key=? AND value=?').run(newVal, key, oldVal);
+        }
+        await db.prepare("INSERT INTO content (key,value,type) VALUES ('brand_standardization_v1','1','text') ON CONFLICT(key) DO UPDATE SET value='1'").run();
+      }
+    }catch(e){ console.error('Brand migration failed:', e.message); }
   } catch(e){ console.error('migration error', e); }
 
   // Seed sample themes (preview only - admin uploads the zip per theme)

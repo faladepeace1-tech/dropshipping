@@ -990,7 +990,7 @@ async function loadGoogleStatus(){
     const j=await r.json();
     const el=$('#google-client-status');
     if(el){
-      if(j.hasAuth) el.textContent=`Connected ✓ Doc: ${j.docId||'(none)'} Sheet: ${j.sheetName} | Client: ${j.clientIdMasked||'set'} - keys saved permanently`;
+      if(j.hasAuth) el.textContent=`Connected ✓ Doc: ${j.docId||'(none)'} Sheet: ${j.sheetName} | Conversations synced to DM #${j.lastDmMessageId||0} | Client: ${j.clientIdMasked||'set'}`;
       else if(j.hasClient && j.hasSheet) el.textContent=`Client+Sheet saved (permanent) - not yet connected → click Connect`;
       else if(j.hasClient) el.textContent=`Client saved permanently, set Doc ID + Sheet`;
       else el.textContent='Not configured - add Client ID/Secret + Doc ID (will be saved permanently)';
@@ -1064,6 +1064,35 @@ $('#btn-test-google-sheets')?.addEventListener('click', async()=>{
     if(j.ok) loadGoogleStatus();
   }catch(e){ if(out) out.textContent='Error: '+e.message; }
   finally{ if(btn){ btn.disabled=false; btn.textContent='Test Append Row →'; } }
+});
+$('#btn-sync-google-conversations')?.addEventListener('click', async()=>{
+  const btn=$('#btn-sync-google-conversations'); const msg=$('#google-msg');
+  if(btn){ btn.disabled=true; btn.textContent='Syncing...'; }
+  if(msg) msg.textContent='Syncing DM conversations to Google Sheets...';
+  try{
+    const r=await fetch('/api/admin/google/sync-conversations',{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({limit:2000})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok || j.ok===false) throw new Error(j.error||j.skipped||'Sync failed');
+    if(msg) msg.textContent=`Conversations synced ✓ ${j.synced||0} message(s) appended (last DM #${j.lastMessageId||0})${j.hasMore?' - more pending, syncing continues in background':''}`;
+    loadGoogleStatus();
+  }catch(e){ if(msg) msg.textContent='Error: '+e.message; }
+  finally{ if(btn){ btn.disabled=false; btn.textContent='Sync Conversations Now →'; } }
+});
+$('#btn-create-google-sheet')?.addEventListener('click', async()=>{
+  const btn=$('#btn-create-google-sheet'); const msg=$('#google-msg');
+  const title=$('#int-google-new-title')?.value?.trim() || 'Nexatech CRM Data';
+  if(!confirm(`Create a new Google Spreadsheet "${title}" with Leads + Conversations tabs and backfill existing data?\n\nThis replaces the currently saved Sheet Doc ID.`)) return;
+  if(btn){ btn.disabled=true; btn.textContent='Creating + backfilling...'; }
+  if(msg) msg.textContent='Creating new spreadsheet and backfilling leads + conversations...';
+  try{
+    const r=await fetch('/api/admin/google/create-spreadsheet',{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({title, backfill:true})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok || !j.ok) throw new Error(j.error||'Create failed');
+    if(msg) msg.innerHTML=`Created new sheet ✓ <a href="${j.spreadsheetUrl}" target="_blank" rel="noopener">Open spreadsheet</a> - leads ${j.leadsSynced||0}, conversations ${j.conversationsSynced||0}${j.conversationsHasMore?' (more syncing in background)':''}`;
+    await loadGoogleStatus();
+    if(j.docId){ const docEl=$('#int-google-doc-id'); if(docEl) docEl.placeholder=j.docId; }
+  }catch(e){ if(msg) msg.textContent='Error: '+e.message; }
+  finally{ if(btn){ btn.disabled=false; btn.textContent='Create New Sheet (Leads + Conversations + Backfill) →'; } }
 });
 $('#btn-disconnect-google')?.addEventListener('click', async()=>{
   if(!confirm('Disconnect Google Sheets? This clears refresh token (keeps Client ID/Secret/Doc ID).')) return;
@@ -2597,18 +2626,23 @@ async function loadFollowupStatus(){
     const fe=$('#fu-enabled'); if(fe) fe.checked = !!s.enabled;
     const fi=$('#fu-instant'); if(fi) fi.checked = !!s.instantEnabled;
     const fd=$('#fu-daily'); if(fd) fd.checked = !!s.dailyEnabled;
-    const fm=$('#fu-maxdays'); if(fm) fm.value = s.maxDays||7;
+    const intervalHours = Number(s.intervalHours) || 72;
+    const intervalDays = intervalHours / 24;
+    const fint=$('#fu-interval'); if(fint) fint.value = intervalHours;
+    const fm=$('#fu-maxdays'); if(fm) fm.value = s.maxDays ?? 0;
     const fi2=$('#fu-idle'); if(fi2) fi2.value = s.chatIdleMinutes||10;
     const fn=$('#fu-fromname'); if(fn) fn.value = s.fromName||'';
-    const mh=$('#followup-max-hint'); if(mh) mh.textContent = s.maxDays||7;
+    const mh=$('#followup-interval-hint'); if(mh) mh.textContent = Number.isInteger(intervalDays) ? intervalDays : intervalDays.toFixed(1);
     const ia = j.inboxAi || {};
     const ie=$('#fu-inbox-enabled'); if(ie) ie.checked = !!ia.enabled;
-    const imd=$('#fu-inbox-maxdays'); if(imd) imd.value = ia.maxDays||7;
-    const imh=$('#fu-inbox-minhours'); if(imh) imh.value = ia.minHours||20;
-    const imc=$('#fu-inbox-maxconsecutive'); if(imc) imc.value = ia.maxConsecutive||7;
+    const imd=$('#fu-inbox-maxdays'); if(imd) imd.value = ia.maxDays ?? 0;
+    const imh=$('#fu-inbox-minhours'); if(imh) imh.value = ia.minHours ?? 72;
+    const imc=$('#fu-inbox-maxconsecutive'); if(imc) imc.value = ia.maxConsecutive ?? 0;
     const ias=$('#inbox-ai-status');
     if(ias){
-      ias.textContent = `${ia.enabled?'ON':'OFF'} - sent ${j.counts?.inboxAiTotal||0} (${j.counts?.inboxAiToday||0} today) - active ${ia.maxDays||7}d / ${ia.minHours||20}h / max ${ia.maxConsecutive||7}`;
+      const ageLabel = ia.maxDays > 0 ? `active ${ia.maxDays}d` : 'active all days';
+      const capLabel = ia.maxConsecutive > 0 ? `max ${ia.maxConsecutive}` : 'no nudge cap';
+      ias.textContent = `${ia.enabled?'ON':'OFF'} - sent ${j.counts?.inboxAiTotal||0} (${j.counts?.inboxAiToday||0} today) - ${ageLabel} / every ${ia.minHours ?? 72}h / ${capLabel}`;
       ias.style.color = ia.enabled ? '#0F6B49' : '#92400E';
     }
     const ga = j.gmailAi || {};
@@ -2711,6 +2745,7 @@ $('#btn-save-followup')?.addEventListener('click', async()=>{
       followup_instant_enabled: $('#fu-instant')?.checked,
       followup_daily_enabled: $('#fu-daily')?.checked,
       followup_max_days: $('#fu-maxdays')?.value,
+      followup_interval_hours: $('#fu-interval')?.value,
       followup_chat_idle_minutes: $('#fu-idle')?.value,
       followup_from_name: $('#fu-fromname')?.value,
       dm_ai_followup_enabled: $('#fu-inbox-enabled')?.checked,
@@ -2726,7 +2761,7 @@ $('#btn-save-followup')?.addEventListener('click', async()=>{
     const r = await fetch('/api/admin/followups/settings', { method:'PUT', headers:{'Content-Type':'application/json', ...authHeaders()}, body: JSON.stringify(body) });
     const j = await r.json();
     if(!r.ok) throw new Error(j.error||'Save failed');
-    if(msg){ msg.innerHTML='<span style="color:#0F6B49">Saved ✓ - instant, daily, inbox AI and Gmail AI settings updated.</span>'; }
+    if(msg){ msg.innerHTML='<span style="color:#0F6B49">Saved ✓ - instant, recurring email, inbox AI and Gmail AI settings updated.</span>'; }
     loadFollowupStatus();
   }catch(e){ if(msg) msg.textContent='Error: '+e.message; }
 });
@@ -2743,15 +2778,15 @@ $('#btn-test-followup')?.addEventListener('click', async()=>{
 });
 $('#btn-run-daily')?.addEventListener('click', async()=>{
   const msg=$('#followup-msg');
-  const dry = !confirm('Send daily follow-ups NOW?\n\nOK = actually SEND to due leads/chats\nCancel = dry-run preview only (no send)');
-  if(msg) msg.textContent = dry ? 'Previewing audience (dry run)...' : 'Sending daily follow-ups...';
+  const dry = !confirm('Send recurring follow-ups NOW?\n\nOK = actually SEND to all due contacts\nCancel = dry-run preview only (no send)');
+  if(msg) msg.textContent = dry ? 'Previewing audience (dry run)...' : 'Sending recurring follow-ups...';
   try{
-    const r = await fetch('/api/admin/followups/run-daily', { method:'POST', headers:{'Content-Type':'application/json', ...authHeaders()}, body: JSON.stringify({ dryRun: dry, limit: 50 }) });
+    const r = await fetch('/api/admin/followups/run-daily', { method:'POST', headers:{'Content-Type':'application/json', ...authHeaders()}, body: JSON.stringify({ dryRun: dry, limit: 200 }) });
     const j = await r.json();
     if(!r.ok) throw new Error(j.error||'Run failed');
     if(msg){
-      if(j.dryRun) msg.innerHTML=`<span style="color:#64748B">Dry run: would send <b>${j.wouldSend}</b> (Day 2–${j.maxDays}). ${ (j.emails||[]).slice(0,5).map(e=>e.email).join(', ')||''}</span>`;
-      else msg.innerHTML=`<span style="color:#0F6B49">Daily run done ✓ sent ${j.sent}, failed ${j.failed}, skipped ${j.skipped} (total ${j.total}). See Logs + Outbox.</span>`;
+      if(j.dryRun) msg.innerHTML=`<span style="color:#64748B">Dry run: would send <b>${j.wouldSend}</b> (every ${j.intervalHours||72}h, max age ${j.maxDays||0}d). ${ (j.emails||[]).slice(0,5).map(e=>e.email).join(', ')||''}</span>`;
+      else msg.innerHTML=`<span style="color:#0F6B49">Recurring email run done ✓ sent ${j.sent}, failed ${j.failed}, skipped ${j.skipped} (total ${j.total}). See Logs + Outbox.</span>`;
     }
     loadFollowupLogs(); loadFollowupStatus();
   }catch(e){ if(msg) msg.textContent='Error: '+e.message; }
@@ -2761,7 +2796,7 @@ $('#btn-run-inbox-ai')?.addEventListener('click', async()=>{
   const dry = !confirm('Run inbox AI follow-ups NOW?\n\nOK = actually SEND to due conversations\nCancel = dry-run preview only (no send)');
   if(msg) msg.textContent = dry ? 'Previewing inbox conversations...' : 'Sending inbox AI follow-ups...';
   try{
-    const r = await fetch('/api/admin/followups/run-inbox-ai', { method:'POST', headers:{'Content-Type':'application/json', ...authHeaders()}, body: JSON.stringify({ dryRun: dry, limit: 25 }) });
+    const r = await fetch('/api/admin/followups/run-inbox-ai', { method:'POST', headers:{'Content-Type':'application/json', ...authHeaders()}, body: JSON.stringify({ dryRun: dry, limit: 100 }) });
     const j = await r.json();
     if(!r.ok) throw new Error(j.error||'Run failed');
     if(msg){

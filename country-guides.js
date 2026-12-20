@@ -158,7 +158,8 @@ function siteNodes(siteUrl){
     {
       '@type': 'Organization',
       '@id': `${siteUrl}/#organization`,
-      name: 'Nexatech Dropshipping Store',
+      name: 'Nexatech Dropshipping',
+      alternateName: 'Nexatech Dropshipping Store',
       url: `${siteUrl}/`,
       logo: `${siteUrl}/og-image.png`
     },
@@ -166,7 +167,7 @@ function siteNodes(siteUrl){
       '@type': 'WebSite',
       '@id': `${siteUrl}/#website`,
       url: `${siteUrl}/`,
-      name: 'Nexatech Dropshipping Store',
+      name: 'Nexatech Dropshipping',
       publisher: { '@id': `${siteUrl}/#organization` }
     }
   ];

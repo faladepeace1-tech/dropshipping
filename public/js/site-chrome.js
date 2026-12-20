@@ -113,6 +113,22 @@
       setLink(foot, '/faq', T(c, 'nav_link_faq', 'FAQ'));
       setLink(foot, '/blog', T(c, 'nav_link_blog', 'Journal'));
       setLink(foot, '/rss.xml', T(c, 'footer_rss_label', 'RSS'));
+      if(!foot.querySelector('a[href="/services"]')){
+        const services = document.createElement('a');
+        services.href = '/services';
+        services.textContent = 'Services';
+        const anchor = foot.querySelector('a[href="/themes"]') || foot.querySelector('a[href="/pricing"]');
+        if(anchor && anchor.parentNode) anchor.parentNode.insertBefore(services, anchor.nextSibling);
+        else (foot.querySelector('span:last-child') || foot).appendChild(services);
+      }
+      if(!foot.querySelector('a[href="/tools"]')){
+        const tools = document.createElement('a');
+        tools.href = '/tools';
+        tools.textContent = 'Free Tools';
+        const anchor = foot.querySelector('a[href="/services"]') || foot.querySelector('a[href="/themes"]');
+        if(anchor && anchor.parentNode) anchor.parentNode.insertBefore(tools, anchor.nextSibling);
+        else (foot.querySelector('span:last-child') || foot).appendChild(tools);
+      }
       if(!foot.querySelector('a[href="/blog/countries"]')){
         const rss = foot.querySelector('a[href="/rss.xml"]');
         if(rss && rss.parentNode){

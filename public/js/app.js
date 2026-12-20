@@ -503,7 +503,7 @@ function applyMicroCopy(){
     trust('trust-2', T('trust_2_bold','Vetted suppliers'), T('trust_2_text',''));
     trust('trust-3', T('trust_3_bold','Real support'), T('trust_3_text',''));
   }
-  setText('hero-visual-domain', T('hero_visual_domain','nexatech.store'));
+  setText('hero-visual-domain', T('hero_visual_domain','nexatechds.com'));
   setText('chip-1-t', T('chip_1_title','Payments Connected'));
   setText('chip-1-s', T('chip_1_sub','Local and international'));
   setText('chip-2-t', T('chip_2_title','Suppliers Connected'));
@@ -522,10 +522,10 @@ function applyMicroCopy(){
   setText('dropshipping-profit-title', T('dropshipping_profit_title','How you make profit'));
   setText('dropshipping-profit-text', T('dropshipping_profit_text',"You find a product that costs, say, $100 from the supplier. You sell it in your shop for $250. The supplier gets their $100, you keep the $150 difference. That's your profit. You don't pay for the product until someone actually buys it - so there's no risk of buying things that won't sell."));
   setText('dropshipping-name', T('dropshipping_name','Akinyemi Ifeoluwa'));
-  setText('dropshipping-role', T('dropshipping_role','Founder, Nexatech'));
+  setText('dropshipping-role', T('dropshipping_role','Founder, Nexatech Dropshipping'));
   setText('dropshipping-cta', T('dropshipping_cta','Start Your Own Store')+' →');
   setText('whatwedo-eyebrow', T('whatwedo_eyebrow','What We Do'));
-  setText('whatwedo-title', T('whatwedo_title','What We Do at NexaTech'));
+  setText('whatwedo-title', T('whatwedo_title','What We Do at Nexatech Dropshipping'));
   setText('whatwedo-subtitle', T('whatwedo_subtitle','We help people start and run an online store through dropshipping, without needing any tech skills.'));
   setText('whatwedo-note-title', T('whatwedo_note_title','Your part is simple'));
   setText('whatwedo-note-text', T('whatwedo_note_text','Check in on how the store is doing, and work with us on marketing to bring in customers.'));
