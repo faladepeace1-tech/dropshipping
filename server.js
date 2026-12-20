@@ -16,6 +16,7 @@ import http2 from 'node:http2';
 import webpush from 'web-push';
 import { initDb, getDb, reseedDefaults, usePg } from './db.js';
 import { COUNTRY_GUIDE_COUNT, REVIEWED_COUNTRY_GUIDE_COUNT, reviewedCountryGuideSitemapEntries, countryGuidePageCount, getCountryGuide, renderCountryGuide, renderCountryHub } from './country-guides.js';
+import { dmGoogleConfig, buildGoogleAuthUrl, validateGoogleProfile, exchangeGoogleCode } from './dm-auth.js';
 let googleModule = null;
 async function loadGoogle(){
   if(!googleModule) googleModule = await import('googleapis');
@@ -403,7 +404,7 @@ app.use('/api/', generalLimiter);
 // browsers and CDNs can never serve stale code after you publish backend edits.
 const ASSET_VER = (()=>{ try{
   const h = crypto.createHash('md5');
-  for(const f of ['public/js/app.js','public/js/admin.js','public/js/checkout.js','public/js/pricing.js','public/js/messages.js','public/js/inbox.js','public/js/call.js','public/js/dm-attachments.js','public/js/site-chrome.js','public/js/premium.js','public/js/hero-store.js','public/js/hero-ripple.js','public/js/hero-3d.js','public/js/hero-editorial.js','public/js/theme-links.js','public/css/tokens.css','public/css/style.css','public/css/inner.css','public/css/pages.css','public/css/premium.css','public/css/admin.css','public/css/dm.css','public/css/site-header.css','public/index.html','public/admin.html','public/checkout.html','public/pricing.html','public/messages.html','public/inbox.html','public/themes.html']){
+  for(const f of ['public/js/app.js','public/js/admin.js','public/js/checkout.js','public/js/pricing.js','public/js/messages.js','public/js/login.js','public/js/inbox.js','public/js/call.js','public/js/dm-attachments.js','public/js/site-chrome.js','public/js/premium.js','public/js/hero-store.js','public/js/hero-ripple.js','public/js/hero-3d.js','public/js/hero-editorial.js','public/js/theme-links.js','public/css/tokens.css','public/css/style.css','public/css/inner.css','public/css/pages.css','public/css/premium.css','public/css/admin.css','public/css/dm.css','public/css/site-header.css','public/index.html','public/admin.html','public/checkout.html','public/pricing.html','public/login.html','public/messages.html','public/inbox.html','public/themes.html']){
     try{ const st = fs.statSync(path.join(__dirname, f)); h.update(f + ':' + st.mtimeMs + ':' + st.size); }catch{}
   }
   return h.digest('hex').slice(0,8);
@@ -521,6 +522,7 @@ function finalizeHtml(html, file){
              .split('/js/checkout.js').join('/js/checkout.js?v='+ASSET_VER)
              .split('/js/pricing.js').join('/js/pricing.js?v='+ASSET_VER)
              .split('/js/messages.js').join('/js/messages.js?v='+ASSET_VER)
+             .split('/js/login.js').join('/js/login.js?v='+ASSET_VER)
              .split('/js/inbox.js').join('/js/inbox.js?v='+ASSET_VER)
              .split('/js/call.js').join('/js/call.js?v='+ASSET_VER)
              .split('/js/dm-attachments.js').join('/js/dm-attachments.js?v='+ASSET_VER)
@@ -536,7 +538,7 @@ function finalizeHtml(html, file){
              .split('/css/pages.css').join('/css/pages.css?v='+ASSET_VER)
              .split('/css/premium.css').join('/css/premium.css?v='+ASSET_VER);
   const publicPage = /^(index|pricing|themes|faq|blog|offers|privacy|terms|404|why-nexatech|nexatech-message)\.html$/i.test(file) || /(^|[\\/])(themes|blog)[\\/]/i.test(file);
-  const uiPage = publicPage || /^(checkout|messages)\.html$/i.test(file);
+  const uiPage = publicPage || /^(checkout|messages|login)\.html$/i.test(file);
   const isHomePage = normalizePageKey(file) === 'index.html';
   const head = [];
   if (isHomePage && !/\/css\/tokens\.css/.test(html)) head.push(`<link rel="stylesheet" href="/css/tokens.css?v=${ASSET_VER}">`);
@@ -616,12 +618,24 @@ app.get(['/checkout', '/checkout.html'], noCacheHtml((req, res)=>{
   catch(e){ return res.status(500).type('html').send('<h1>Checkout unavailable</h1><p><a href="/">Back to Home</a></p>'); }
 }));
 app.get(['/offers', '/offers.html'], (req, res)=> res.redirect(301, '/messages'));
+app.get(['/login', '/login.html', '/signup', '/signup.html'], noCacheHtml(async (req, res)=>{
+  try{
+    const user = await dmCurrentUser(req);
+    if(user) return res.redirect(302, '/messages');
+    res.set('Cache-Control','no-store');
+    return res.type('html').send(versionedHtml('login.html'));
+  }catch(e){ return res.status(500).type('html').send('<h1>Sign in unavailable</h1><p><a href="/">Back to Home</a></p>'); }
+}));
 app.get(['/pricing', '/pricing.html'], noCacheHtml((req, res)=>{
   try { return res.type('html').send(versionedHtml('pricing.html')); }
   catch(e){ return res.status(500).type('html').send('<h1>Pricing unavailable</h1><p><a href="/">Back to Home</a></p>'); }
 }));
-app.get(['/messages', '/messages.html'], noCacheHtml((req, res)=>{
-  try { return res.type('html').send(versionedHtml('messages.html')); }
+app.get(['/messages', '/messages.html'], noCacheHtml(async (req, res)=>{
+  try{
+    const user = await dmCurrentUser(req);
+    if(!user) return res.redirect(302, '/login');
+    return res.type('html').send(versionedHtml('messages.html'));
+  }
   catch(e){ return res.status(500).type('html').send('<h1>Messages unavailable</h1><p><a href="/">Back to Home</a></p>'); }
 }));
 app.get(['/inbox', '/inbox.html'], noCacheHtml((req, res)=>{
@@ -4469,7 +4483,7 @@ function dmCookieSecure(req){
   return !!(req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
 }
 function dmSetUserCookie(req, res, token){
-  res.cookie('dm_token', token, { httpOnly:true, sameSite:'lax', secure: dmCookieSecure(req), maxAge: 30*24*60*60*1000, path:'/' });
+  res.cookie('dm_token', token, { httpOnly:true, sameSite:'lax', secure: dmCookieSecure(req), maxAge: 365*24*60*60*1000, path:'/' });
 }
 function dmSetOwnerCookie(req, res, token){
   res.cookie('dm_owner_token', token, { httpOnly:true, sameSite:'lax', secure: dmCookieSecure(req), maxAge: 365*24*60*60*1000, path:'/' });
@@ -4497,14 +4511,21 @@ async function verifyDmToken(token, secretFn, legacySecret){
   try{ return jwt.verify(token, await secretFn(), { algorithms:['HS256'] }); }
   catch{ return jwt.verify(token, legacySecret, { algorithms:['HS256'] }); }
 }
+async function dmCurrentUser(req){
+  try{
+    const token = dmTokenFrom(req, 'dm_token');
+    if(!token) return null;
+    const payload = await verifyDmToken(token, dmUserSecret, DM_SECRET);
+    if(!payload || payload.kind !== 'dm_user' || !payload.id) return null;
+    return await db.prepare('SELECT id,name,email,whatsapp,created_at,avatar_url FROM dm_users WHERE id=?').get(payload.id) || null;
+  }catch{ return null; }
+}
 async function requireDmUser(req, res, next){
   try{
     const token = dmTokenFrom(req, 'dm_token');
     if(!token) return res.status(401).json({ error: 'Please sign in to continue.' });
-    const payload = await verifyDmToken(token, dmUserSecret, DM_SECRET);
-    if(!payload || payload.kind !== 'dm_user' || !payload.id) return res.status(401).json({ error: 'Session expired - please sign in again.' });
-    const user = await db.prepare('SELECT id,name,email,whatsapp,created_at FROM dm_users WHERE id=?').get(payload.id);
-    if(!user) return res.status(401).json({ error: 'Account not found.' });
+    const user = await dmCurrentUser(req);
+    if(!user) return res.status(401).json({ error: 'Session expired - please sign in again.' });
     req.dmUser = user;
     next();
   }catch(e){ return res.status(401).json({ error: 'Session expired - please sign in again.' }); }
@@ -5591,7 +5612,7 @@ function dmOwnerAlert(user, conv, body){
 const DM_LOGIN_CODE_TTL_MS = 10 * 60 * 1000;
 const DM_LOGIN_CODE_RESEND_MS = 60 * 1000;
 const DM_LOGIN_CODE_MAX_ATTEMPTS = 5;
-const DM_USER_TOKEN_TTL = '30d';
+const DM_USER_TOKEN_TTL = '365d';
 
 async function dmLoginCodeHash(email, code){
   return crypto.createHmac('sha256', await dmUserSecret()).update(String(email) + ':' + String(code)).digest('hex');
@@ -5683,7 +5704,7 @@ app.post('/api/dm/login', dmAuthLimiter, dmSameOrigin, async (req, res) => {
 });
 
 app.post('/api/dm/logout', dmSameOrigin, (req, res) => {
-  res.clearCookie('dm_token', { path:'/' });
+  res.clearCookie('dm_token', { path:'/', httpOnly:true, sameSite:'lax', secure: dmCookieSecure(req) });
   res.json({ ok:true });
 });
 
@@ -5789,6 +5810,198 @@ app.get('/api/dm/me', requireDmUser, async (req, res) => {
     dmSetUserCookie(req, res, token);
     res.json({ ok:true, token, user:req.dmUser, conversation:{ id:conv.id, status:conv.status, room_token:conv.room_token || '', user_unread:conv.user_unread || 0 } });
   }catch(e){ res.status(500).json({ error: 'Could not load your conversation.' }); }
+});
+
+const DM_OAUTH_STATE_COOKIE = 'dm_oauth_state';
+const DM_OAUTH_STATE_TTL = '10m';
+const DM_OAUTH_STATE_MAX_AGE_MS = 10 * 60 * 1000;
+const DM_MOBILE_HANDOFF_TTL_MS = 5 * 60 * 1000;
+
+function dmOAuthCookieOptions(req){
+  return { httpOnly:true, sameSite:'lax', secure: dmCookieSecure(req), path:'/auth/google' };
+}
+function dmClearOAuthStateCookie(req, res){
+  res.clearCookie(DM_OAUTH_STATE_COOKIE, dmOAuthCookieOptions(req));
+}
+function dmTimingSafeEqual(a, b){
+  try{
+    const left = Buffer.from(String(a || ''));
+    const right = Buffer.from(String(b || ''));
+    return left.length === right.length && crypto.timingSafeEqual(left, right);
+  }catch{ return false; }
+}
+function dmOAuthErrorCode(raw){
+  const allowed = new Set([
+    'access_denied', 'google_unavailable', 'google_state', 'google_cancelled',
+    'google_email_unverified', 'google_failed', 'google_account_conflict',
+    'google_profile_invalid', 'handoff_failed', 'session_expired', 'session_closed'
+  ]);
+  const code = String(raw || '').trim();
+  return allowed.has(code) ? code : 'google_failed';
+}
+function dmRedirectLoginError(res, code){
+  res.set('Cache-Control', 'no-store');
+  return res.redirect(302, '/login?error=' + encodeURIComponent(dmOAuthErrorCode(code)));
+}
+function dmMobileOAuthResultHtml({ code = '', error = '' } = {}){
+  const target = code
+    ? `nexatechmessages://auth?code=${encodeURIComponent(code)}`
+    : `nexatechmessages://auth?error=${encodeURIComponent(dmOAuthErrorCode(error || 'google_failed'))}`;
+  const heading = code ? 'Sign-in complete' : 'Sign-in not completed';
+  const copy = code ? 'Returning you to Nexatech Messages...' : 'Returning you to Nexatech Messages to try again...';
+  const label = code ? 'Return to Nexatech Messages' : 'Back to Nexatech Messages';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Nexatech Messages</title></head><body style="font-family:Inter,system-ui,sans-serif;background:#F4F6FB;color:#0F183D;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px"><div style="max-width:420px;background:#FFFFFF;border:1px solid #E3E8F2;border-radius:18px;padding:28px;text-align:center"><h1 style="font-size:22px;margin:0 0 10px">${heading}</h1><p style="font-size:14px;line-height:1.6;color:#4A5674;margin:0 0 18px">${copy}</p><a href="${escapeHtml(target)}" style="display:inline-block;background:#0F183D;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:10px">${label}</a></div><script>location.replace(${JSON.stringify(target)});</script></body></html>`;
+}
+function dmOAuthResult(req, res, { client = 'web', code = '', error = '' } = {}){
+  res.set('Cache-Control', 'no-store');
+  if(client === 'mobile'){
+    return res.status(200).type('html').send(dmMobileOAuthResultHtml({ code, error }));
+  }
+  if(code) return res.redirect(302, '/messages');
+  return dmRedirectLoginError(res, error || 'google_failed');
+}
+function dmHandoffHash(code){
+  return crypto.createHash('sha256').update(String(code || '')).digest('hex');
+}
+async function dmCreateMobileHandoff(userId){
+  const code = crypto.randomBytes(32).toString('base64url');
+  const expiresAt = Date.now() + DM_MOBILE_HANDOFF_TTL_MS;
+  try{ await db.prepare('DELETE FROM dm_login_handoffs WHERE expires_at < ?').run(Date.now() - 24 * 60 * 60 * 1000); }catch{}
+  await db.prepare('INSERT INTO dm_login_handoffs (code_hash,user_id,expires_at) VALUES (?,?,?)').run(dmHandoffHash(code), userId, expiresAt);
+  return code;
+}
+async function dmConsumeMobileHandoff(code){
+  const raw = String(code || '').trim();
+  if(!raw || raw.length > 200) return null;
+  const hash = dmHandoffHash(raw);
+  const row = await db.prepare('SELECT * FROM dm_login_handoffs WHERE code_hash=?').get(hash);
+  if(!row || row.used_at || Number(row.expires_at) < Date.now()) return null;
+  const updated = await db.prepare("UPDATE dm_login_handoffs SET used_at=datetime('now') WHERE code_hash=? AND used_at IS NULL").run(hash);
+  if(!updated || !updated.changes) return null;
+  return await db.prepare('SELECT * FROM dm_users WHERE id=?').get(row.user_id) || null;
+}
+async function dmLinkOrCreateGoogleUser(profile){
+  const googleId = profile.googleId;
+  const email = profile.email;
+  const displayName = profile.name;
+  const avatar = profile.avatarUrl || '';
+  let row = await db.prepare('SELECT * FROM dm_users WHERE google_id=?').get(googleId);
+  let created = false;
+  if(row){
+    await db.prepare("UPDATE dm_users SET avatar_url=?, name=CASE WHEN name IS NULL OR name='' THEN ? ELSE name END, last_login=datetime('now') WHERE id=?").run(avatar, displayName, row.id);
+    row = await db.prepare('SELECT * FROM dm_users WHERE id=?').get(row.id);
+    return { row, created };
+  }
+  row = await db.prepare('SELECT * FROM dm_users WHERE email=?').get(email);
+  if(row){
+    if(row.google_id && row.google_id !== googleId){
+      const error = new Error('Google account does not match this email');
+      error.code = 'google_account_conflict';
+      throw error;
+    }
+    await db.prepare("UPDATE dm_users SET google_id=?, avatar_url=?, name=CASE WHEN name IS NULL OR name='' THEN ? ELSE name END, last_login=datetime('now') WHERE id=?").run(googleId, avatar, displayName, row.id);
+    row = await db.prepare('SELECT * FROM dm_users WHERE id=?').get(row.id);
+    return { row, created };
+  }
+  const placeholder = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 10);
+  try{
+    const info = await db.prepare("INSERT INTO dm_users (name,email,password_hash,whatsapp,google_id,avatar_url,last_login) VALUES (?,?,?,?,?,?,datetime('now'))").run(displayName, email, placeholder, '', googleId, avatar);
+    row = await db.prepare('SELECT * FROM dm_users WHERE id=?').get(info.lastInsertRowid);
+    created = true;
+  }catch(e){
+    if(!/unique|duplicate/i.test(e.message || '')) throw e;
+    row = await db.prepare('SELECT * FROM dm_users WHERE google_id=?').get(googleId) || await db.prepare('SELECT * FROM dm_users WHERE email=?').get(email);
+    if(!row) throw e;
+    if(row.google_id && row.google_id !== googleId){
+      const error = new Error('Google account does not match this email');
+      error.code = 'google_account_conflict';
+      throw error;
+    }
+    await db.prepare("UPDATE dm_users SET google_id=?, avatar_url=?, name=CASE WHEN name IS NULL OR name='' THEN ? ELSE name END, last_login=datetime('now') WHERE id=?").run(googleId, avatar, displayName, row.id);
+    row = await db.prepare('SELECT * FROM dm_users WHERE id=?').get(row.id);
+  }
+  return { row, created };
+}
+async function dmCompleteGoogleLogin(req, res, user, created, client){
+  const conv = await dmGetConversationForUser(user.id);
+  if(created){
+    const firstName = String(user.name || '').trim().split(/\s+/)[0] || 'there';
+    const welcome = `Welcome to Nexatech, ${firstName}. Send a message here and Nexatech will reply from the Nexatech Inbox app.`;
+    await db.prepare("INSERT INTO dm_messages (conversation_id,sender,kind,body) VALUES (?,?,?,?)").run(conv.id, 'system', 'system', welcome);
+    await dmTouchConversation(conv.id, 'system', welcome, null);
+    notifyOwner({
+      subject: 'New client signed in with Google: ' + user.email,
+      html: `<div style="font-family:Inter,sans-serif;line-height:1.6"><h3>New client signed in with Google</h3><p><b>${escapeHtml(user.name || '')}</b><br>${escapeHtml(user.email)}</p><p><a href="/inbox">Open Nexatech Inbox</a></p></div>`,
+      text: `New client signed in with Google: ${user.name || ''} (${user.email}). Open /inbox.`
+    });
+  }
+  const token = jwt.sign({ kind:'dm_user', id:user.id, email:user.email }, await dmUserSecret(), { expiresIn:DM_USER_TOKEN_TTL });
+  dmSetUserCookie(req, res, token);
+  if(client === 'mobile'){
+    const handoff = await dmCreateMobileHandoff(user.id);
+    return dmOAuthResult(req, res, { client:'mobile', code: handoff });
+  }
+  return dmOAuthResult(req, res, { client:'web', code:'ok' });
+}
+async function dmHandleGoogleLoginCallback(req, res){
+  res.set('Cache-Control', 'no-store');
+  const cookieNonce = String(req.cookies?.[DM_OAUTH_STATE_COOKIE] || '');
+  dmClearOAuthStateCookie(req, res);
+  let state = null;
+  try{
+    state = jwt.verify(String(req.query.state || ''), await dmUserSecret(), { algorithms:['HS256'] });
+    if(!state || state.kind !== 'dm_oauth_state' || !state.nonce || !dmTimingSafeEqual(state.nonce, cookieNonce)) state = null;
+  }catch{ state = null; }
+  if(!state) return dmRedirectLoginError(res, 'google_state');
+  const client = state.client === 'mobile' ? 'mobile' : 'web';
+  if(req.query.error){
+    const errorCode = String(req.query.error) === 'access_denied' ? 'google_cancelled' : 'google_failed';
+    return dmOAuthResult(req, res, { client, error: errorCode });
+  }
+  const code = String(req.query.code || '');
+  if(!code) return dmOAuthResult(req, res, { client, error:'google_failed' });
+  const config = dmGoogleConfig(process.env, `${SITE_URL}/auth/google/callback`);
+  if(!config.configured) return dmOAuthResult(req, res, { client, error:'google_unavailable' });
+  try{
+    const profile = await exchangeGoogleCode({ code, clientId: config.clientId, clientSecret: config.clientSecret, redirectUri: config.redirectUri });
+    const validProfile = validateGoogleProfile(profile);
+    const { row: user, created } = await dmLinkOrCreateGoogleUser(validProfile);
+    return await dmCompleteGoogleLogin(req, res, user, created, client);
+  }catch(e){
+    console.error('dm google callback failed:', e.message);
+    const errorCode = ['google_email_unverified', 'google_account_conflict', 'google_profile_invalid'].includes(e.code) ? e.code : 'google_failed';
+    return dmOAuthResult(req, res, { client, error: errorCode });
+  }
+}
+
+app.get('/auth/google/start', dmAuthLimiter, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const client = String(req.query.client || 'web').toLowerCase() === 'mobile' ? 'mobile' : 'web';
+  const config = dmGoogleConfig(process.env, `${SITE_URL}/auth/google/callback`);
+  if(!config.configured) return dmOAuthResult(req, res, { client, error:'google_unavailable' });
+  try{
+    const nonce = crypto.randomBytes(24).toString('hex');
+    const state = jwt.sign({ kind:'dm_oauth_state', nonce, client }, await dmUserSecret(), { expiresIn:DM_OAUTH_STATE_TTL });
+    res.cookie(DM_OAUTH_STATE_COOKIE, nonce, { ...dmOAuthCookieOptions(req), maxAge: DM_OAUTH_STATE_MAX_AGE_MS });
+    return res.redirect(302, buildGoogleAuthUrl({ clientId: config.clientId, redirectUri: config.redirectUri, state }));
+  }catch(e){
+    console.error('dm google start failed:', e.message);
+    return dmOAuthResult(req, res, { client, error:'google_failed' });
+  }
+});
+
+app.get('/auth/mobile', dmAuthLimiter, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try{
+    const user = await dmConsumeMobileHandoff(req.query.code);
+    if(!user) return dmRedirectLoginError(res, 'handoff_failed');
+    const token = jwt.sign({ kind:'dm_user', id:user.id, email:user.email }, await dmUserSecret(), { expiresIn:DM_USER_TOKEN_TTL });
+    dmSetUserCookie(req, res, token);
+    return res.redirect(302, '/messages');
+  }catch(e){
+    console.error('dm mobile handoff failed:', e.message);
+    return dmRedirectLoginError(res, 'handoff_failed');
+  }
 });
 
 app.get('/api/dm/push/public-key', (req, res) => {
@@ -6929,6 +7142,7 @@ app.get('/api/admin/google/auth-url', requireAuth, async (req, res) => {
   res.json({ url, redirect, scopes: GOOGLE_SCOPES });
 });
 app.get('/auth/google/callback', async (req, res) => {
+  if(req.query.state || req.cookies?.dm_oauth_state) return dmHandleGoogleLoginCallback(req, res);
   const { code } = req.query;
   if(!code) return res.status(400).send('Missing code');
   try{

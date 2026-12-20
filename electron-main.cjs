@@ -8,7 +8,7 @@ const transfer = require('./electron-remote-transfer.cjs');
 
 const isDev = process.env.NODE_ENV === 'development' || process.argv.includes('--dev');
 const startHidden = process.argv.includes('--hidden');
-const PRODUCTION_URL = process.env.INBOX_URL || 'https://www.nexatechds.com/inbox';
+const PRODUCTION_URL = process.env.INBOX_URL || 'https://nexatechds.com/inbox';
 const DEV_URL = 'http://localhost:3000/inbox';
 
 let mainWindow;

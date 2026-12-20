@@ -249,7 +249,8 @@ public class MainActivity extends BridgeActivity {
         String host = uri.getHost();
         String path = uri.getPath();
         if (host == null || path == null || !path.startsWith("/inbox")) return false;
-        return "www.nexatechds.com".equalsIgnoreCase(host)
+        return "nexatechds.com".equalsIgnoreCase(host)
+            || "www.nexatechds.com".equalsIgnoreCase(host)
             || "dropshippingstore.dpdns.org".equalsIgnoreCase(host);
     }
 
@@ -301,7 +302,8 @@ public class MainActivity extends BridgeActivity {
         String host = uri.getHost();
         String path = uri.getPath();
         if (!"https".equalsIgnoreCase(scheme) || host == null) return false;
-        if ("www.nexatechds.com".equalsIgnoreCase(host)
+        if ("nexatechds.com".equalsIgnoreCase(host)
+            || "www.nexatechds.com".equalsIgnoreCase(host)
             || "dropshippingstore.dpdns.org".equalsIgnoreCase(host)) {
             return "/inbox".equals(path) || (path != null && path.startsWith("/api/dm/attachments/"));
         }

@@ -1,5 +1,5 @@
 export const DM_ATTACHMENT_MAX_BYTES = 30 * 1024 * 1024;
-export const DM_MESSAGES_PUBLIC_URL = 'https://www.nexatechds.com/';
+export const DM_MESSAGES_PUBLIC_URL = 'https://nexatechds.com/';
 
 export function formatBytes(bytes) {
   const n = Number(bytes) || 0;

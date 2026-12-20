@@ -687,7 +687,7 @@
         </div>
         <div class="card" style="border-color:rgba(200,50,62,.35)">
           <h3>Card Payments - Flutterwave <small style="font-weight:500;color:#64748B">buyers pay inside the checkout page (USD)</small></h3>
-          <p style="font-size:12px;color:#5A6685">From Flutterwave dashboard → Settings → API Keys: paste your <b>Secret</b> + <b>Public</b> keys and <b>Encryption key</b>. In Settings → Webhooks set:<br>Webhook URL <code>https://dropshippingstore.dpdns.org/api/checkout/webhook/flutterwave</code> · Secret hash must match the field below.<br>Keys are stored permanently and never shown on the public site.</p>
+          <p style="font-size:12px;color:#5A6685">From Flutterwave dashboard → Settings → API Keys: paste your <b>Secret</b> + <b>Public</b> keys and <b>Encryption key</b>. In Settings → Webhooks set:<br>Webhook URL <code>https://nexatechds.com/api/checkout/webhook/flutterwave</code> · Secret hash must match the field below.<br>Keys are stored permanently and never shown on the public site.</p>
           <label>Secret Key<input id="int-flw-secret" type="password" placeholder="FLWSECK-... (paste whole key)"></label>
           <label>Public Key<input id="int-flw-public" placeholder="FLWPUBK-..."></label>
           <label>Encryption Key<input id="int-flw-enc" type="password" placeholder="..."></label>
@@ -731,7 +731,7 @@
         </div>
         <div class="card" style="border-color:rgba(16,185,129,.3)">
           <h3>Google Sheets Direct (Append row) - matches n8n node <small style="font-weight:500;color:#64748B" id="google-summary-status">checking...</small></h3>
-          <p style="font-size:12px;color:#5A6685">Backend will append each new lead as a row (like <code>n8n-nodes-base.googleSheets</code> operation <code>append</code> with <code>documentId</code> + <code>sheetName</code>). Add your <b>Google Cloud Console OAuth Client ID / Secret</b> (APIs & Services → Credentials → OAuth 2.0 Client ID), set <b>Redirect URI</b> to <code>https://dropshippingstore.dpdns.org/auth/google/callback</code> and <code>http://localhost:3000/auth/google/callback</code>, enable <b>Google Sheets API</b>, then Connect.</p>
+          <p style="font-size:12px;color:#5A6685">Backend will append each new lead as a row (like <code>n8n-nodes-base.googleSheets</code> operation <code>append</code> with <code>documentId</code> + <code>sheetName</code>). Add your <b>Google Cloud Console OAuth Client ID / Secret</b> (APIs & Services → Credentials → OAuth 2.0 Client ID), set <b>Redirect URI</b> to <code>https://nexatechds.com/auth/google/callback</code> and <code>http://localhost:3000/auth/google/callback</code>, enable <b>Google Sheets API</b>, then Connect.</p>
           <label>Google Cloud Client ID <input id="int-google-client-id" placeholder="123456789012-...apps.googleusercontent.com"></label>
           <label>Google Cloud Client Secret <input id="int-google-client-secret" type="password" placeholder="GOCSPX-..."></label>
           <div style="display:flex;gap:8px;align-items:center"><span id="google-client-status" style="font-size:11px;color:#5A6685">Checking...</span><button class="btn btn-ghost" id="btn-show-google-secret" style="padding:6px 10px;font-size:11px">Show</button></div>

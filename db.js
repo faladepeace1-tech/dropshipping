@@ -432,6 +432,8 @@ export async function initDb() {
         email TEXT NOT NULL UNIQUE,
         password_hash TEXT NOT NULL,
         whatsapp TEXT DEFAULT '',
+        google_id TEXT,
+        avatar_url TEXT DEFAULT '',
         created_at TIMESTAMP DEFAULT NOW(),
         last_login TIMESTAMP
       );
@@ -537,6 +539,15 @@ export async function initDb() {
         attempts INTEGER DEFAULT 0,
         sent_at BIGINT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS dm_login_handoffs (
+        id SERIAL PRIMARY KEY,
+        code_hash TEXT NOT NULL UNIQUE,
+        user_id INTEGER NOT NULL,
+        expires_at BIGINT NOT NULL,
+        used_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_dm_login_handoffs_expires ON dm_login_handoffs(expires_at);
       CREATE TABLE IF NOT EXISTS dm_ai_followups (
         id SERIAL PRIMARY KEY,
         conversation_id INTEGER NOT NULL,
@@ -821,6 +832,8 @@ export async function initDb() {
       email TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
       whatsapp TEXT DEFAULT '',
+      google_id TEXT,
+      avatar_url TEXT DEFAULT '',
       created_at TEXT DEFAULT (datetime('now')),
       last_login TEXT
     );
@@ -926,6 +939,15 @@ export async function initDb() {
       attempts INTEGER DEFAULT 0,
       sent_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS dm_login_handoffs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code_hash TEXT NOT NULL UNIQUE,
+      user_id INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      used_at TEXT,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_dm_login_handoffs_expires ON dm_login_handoffs(expires_at);
     CREATE TABLE IF NOT EXISTS dm_ai_followups (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       conversation_id INTEGER NOT NULL,
@@ -959,6 +981,9 @@ export async function initDb() {
   try{ await db.prepare("ALTER TABLE dm_push_subscriptions ADD COLUMN role TEXT DEFAULT 'user'").run(); }catch{}
   try{ await db.prepare('ALTER TABLE dm_push_subscriptions ADD COLUMN user_id INTEGER').run(); }catch{}
   try{ await db.prepare("ALTER TABLE dm_messages ADD COLUMN client_id TEXT DEFAULT ''").run(); }catch{}
+  try{ await db.prepare("ALTER TABLE dm_users ADD COLUMN google_id TEXT").run(); }catch{}
+  try{ await db.prepare("ALTER TABLE dm_users ADD COLUMN avatar_url TEXT DEFAULT ''").run(); }catch{}
+  try{ await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_dm_users_google_id ON dm_users(google_id)').run(); }catch{}
   try{ await db.prepare("ALTER TABLE themes ADD COLUMN demo_url TEXT DEFAULT ''").run(); }catch{}
   try{ await db.prepare("ALTER TABLE team ADD COLUMN tiktok_url TEXT DEFAULT ''").run(); }catch{}
   try{ await db.prepare("ALTER TABLE team ADD COLUMN instagram_url TEXT DEFAULT ''").run(); }catch{}
@@ -1189,7 +1214,7 @@ export async function initDb() {
       ['dropshipping_job', "Your job is just to bring customers and sell. The supplier's job is to send the product.", 'text'],
       ['dropshipping_profit_title', 'How you make profit', 'text'],
       ['dropshipping_profit_text', "You find a product that costs, say, $100 from the supplier. You sell it in your shop for $250. The supplier gets their $100, you keep the $150 difference. That's your profit. You don't pay for the product until someone actually buys it - so there's no risk of buying things that won't sell.", 'text'],
-      ['dropshipping_image_url', 'https://dropshippingstore.dpdns.org/uploads/1788949090415-102669406.webp', 'text'],
+      ['dropshipping_image_url', 'https://nexatechds.com/uploads/1788949090415-102669406.webp', 'text'],
       ['dropshipping_name', 'Akinyemi Ifeoluwa', 'text'],
       ['dropshipping_role', 'Founder, Nexatech', 'text'],
       ['dropshipping_cta', 'Start Your Own Store', 'text'],
@@ -1747,7 +1772,7 @@ export async function initDb() {
       try{
         await db.prepare("UPDATE media SET caption = REPLACE(REPLACE(caption, ', Lagos', ''), ', Abuja', '') WHERE type='testimonials' AND (caption LIKE '%, Lagos%' OR caption LIKE '%, Abuja%')").run();
       }catch{}
-      await seoUpdate('og_image', null, 'https://www.nexatechds.com/og-image.png');
+      await seoUpdate('og_image', null, 'https://nexatechds.com/og-image.png');
       await seoUpdate('hero_title', 'Your Profitable Dropshipping Store Built, Launched & Ready to Sell', '<span class="hero-line"><span>Products that sell,</span></span><span class="hero-line"><span><em>delivered without the inventory.</em></span></span>');
       await seoUpdate('portfolio_eyebrow', 'Portfolio', 'Dropshipping Store Portfolio');
       await seoUpdate('portfolio_title', 'Store Portfolio', 'Dropshipping Store Portfolio: Stores We Built');

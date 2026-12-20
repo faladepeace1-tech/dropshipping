@@ -208,18 +208,11 @@ function showAuth(message) {
   state.me = null;
   state.pendingEmail = '';
   clearInterval(state.resendTimer);
-  setHidden(els.auth, false);
-  setHidden(els.chat, true);
-  setHidden(els.codeForm, true);
-  setHidden(els.emailForm, false);
   calls.stopWatching?.();
   disconnectStream();
   clearInterval(state.pollTimer);
-  if (els.codeError) els.codeError.textContent = '';
-  if (els.codeInput) els.codeInput.value = '';
-  if (message && els.emailError) els.emailError.textContent = message;
-  const saved = localStorage.getItem('dm_user_email') || '';
-  if (els.emailInput && !els.emailInput.value) els.emailInput.value = saved;
+  const error = message && /closed/i.test(message) ? 'session_closed' : 'session_expired';
+  location.replace('/login?error=' + encodeURIComponent(error));
 }
 
 async function loadBrand() {

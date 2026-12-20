@@ -3,7 +3,7 @@
   "appName": "Nexatech Inbox",
   "webDir": "public",
   "server": {
-    "url": "https://www.nexatechds.com/inbox",
+    "url": "https://nexatechds.com/inbox",
     "cleartext": false
   },
   "android": {

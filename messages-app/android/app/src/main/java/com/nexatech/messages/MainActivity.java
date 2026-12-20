@@ -79,6 +79,50 @@ public class MainActivity extends BridgeActivity {
             }
         });
         maybeShowPermissionPrompt();
+        if (webView != null) {
+            webView.post(() -> handleAuthDeepLink(getIntent()));
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAuthDeepLink(intent);
+    }
+
+    private void handleAuthDeepLink(Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        Uri data = intent.getData();
+        if (!"nexatechmessages".equalsIgnoreCase(data.getScheme()) || !"auth".equalsIgnoreCase(data.getHost())) return;
+        String code = data.getQueryParameter("code");
+        String error = data.getQueryParameter("error");
+        String target;
+        if (code != null && !code.isEmpty() && code.length() <= 200) {
+            target = new Uri.Builder()
+                .scheme("https")
+                .authority("nexatechds.com")
+                .path("auth/mobile")
+                .appendQueryParameter("code", code)
+                .build()
+                .toString();
+        } else {
+            if (error == null || !error.matches("[a-z_]{1,40}")) error = "google_failed";
+            target = new Uri.Builder()
+                .scheme("https")
+                .authority("nexatechds.com")
+                .path("login")
+                .appendQueryParameter("error", error)
+                .build()
+                .toString();
+        }
+        if (webView == null) webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView == null) return;
+        intent.setData(null);
+        final String url = target;
+        webView.post(() -> {
+            if (webView != null) webView.loadUrl(url);
+        });
     }
 
     private void handleBackRequested() {
@@ -249,7 +293,8 @@ public class MainActivity extends BridgeActivity {
         String host = uri.getHost();
         String path = uri.getPath();
         if (host == null || path == null || !path.startsWith("/messages")) return false;
-        return "www.nexatechds.com".equalsIgnoreCase(host)
+        return "nexatechds.com".equalsIgnoreCase(host)
+            || "www.nexatechds.com".equalsIgnoreCase(host)
             || "dropshippingstore.dpdns.org".equalsIgnoreCase(host);
     }
 
@@ -301,8 +346,9 @@ public class MainActivity extends BridgeActivity {
         String host = uri.getHost();
         String path = uri.getPath();
         if (!"https".equalsIgnoreCase(scheme) || host == null) return false;
-        if ("www.nexatechds.com".equalsIgnoreCase(host)) {
+        if ("nexatechds.com".equalsIgnoreCase(host) || "www.nexatechds.com".equalsIgnoreCase(host)) {
             return path == null || path.isEmpty() || "/".equals(path) || "/messages".equals(path)
+                || "/auth/google/start".equals(path)
                 || path.startsWith("/api/dm/attachments/");
         }
         if ("www.google.com".equalsIgnoreCase(host) || "maps.google.com".equalsIgnoreCase(host)) {
