@@ -579,7 +579,7 @@ function finalizeHtml(html, file){
   if (isHomePage && !/\/css\/tokens\.css/.test(html)) head.push(`<link rel="stylesheet" href="/css/tokens.css?v=${ASSET_VER}">`);
   if (publicPage) head.push(`<link rel="stylesheet" href="/css/site-header.css?v=${ASSET_VER}">`);
   if (uiPage) head.push(`<link rel="stylesheet" href="/css/premium.css?v=${ASSET_VER}">`);
-  if (publicPage && TRUSTPILOT_BUSINESS_UNIT_ID && !html.includes(TRUSTPILOT_BUSINESS_UNIT_ID)) head.push(trustpilotHeadHtml());
+  if ((publicPage || /^checkout\.html$/i.test(file)) && TRUSTPILOT_BUSINESS_UNIT_ID && !html.includes(TRUSTPILOT_BUSINESS_UNIT_ID)) head.push(trustpilotHeadHtml());
   if (GSC_VERIFICATION) head.push(`<meta name="google-site-verification" content="${GSC_VERIFICATION.replace(/[^A-Za-z0-9_-]/g,'')}">`);
   if (BING_VERIFICATION) head.push(`<meta name="msvalidate.01" content="${BING_VERIFICATION.replace(/[^A-Za-z0-9_-]/g,'')}">`);
   if (publicPage && GA4_ID && /^[A-Za-z0-9_-]+$/.test(GA4_ID)) {
@@ -2280,11 +2280,11 @@ app.get('/api/checkout/item', async (req, res) => {
 });
 // --- Public: order status (for success page polling + download link) ---
 app.get('/api/checkout/order/:ref', async (req, res) => {
-  const o = await db.prepare('SELECT order_ref,kind,item_ref,item_name,amount_cents,currency,status,payment_url,download_token,customer_email,created_at,paid_at FROM orders WHERE order_ref=?').get(String(req.params.ref || ''));
+  const o = await db.prepare('SELECT order_ref,kind,item_ref,item_name,amount_cents,currency,status,payment_url,download_token,customer_email,customer_name,created_at,paid_at FROM orders WHERE order_ref=?').get(String(req.params.ref || ''));
   if(!o) return res.status(404).json({ error: 'order not found' });
   const out = { order_ref: o.order_ref, kind: o.kind, item_ref: o.item_ref, item_name: o.item_name,
-    amount_text: formatCents(o.amount_cents, o.currency), currency: o.currency, status: o.status,
-    email: o.customer_email || '', provider: 'flutterwave',
+    amount_text: formatCents(o.amount_cents, o.currency), amount_cents: o.amount_cents, currency: o.currency, status: o.status,
+    name: o.customer_name || '', email: o.customer_email || '', provider: 'flutterwave',
     payment_url: o.status === 'pending' ? (o.payment_url || '') : '', created_at: o.created_at, paid_at: o.paid_at };
   if(o.status === 'paid' && o.kind === 'theme' && o.download_token){
     out.download_url = '/api/themes/' + encodeURIComponent(o.item_ref) + '/download?token=' + encodeURIComponent(o.download_token);

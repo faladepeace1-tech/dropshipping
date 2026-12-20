@@ -1,10 +1,12 @@
+import { sendTrustpilotServiceInvitation } from './trustpilot-invite.js';
+
 // ============================================================
 // Nexatech Checkout - plans + themes, Flutterwave HOSTED payment.
 // Everything happens via the secure Flutterwave frame (card, bank
 // transfer, USSD, wallets). No inline card handling on this page.
 // ============================================================
 const $ = s => document.querySelector(s);
-let ITEM = null, ORDER_REF = '', BUYER_EMAIL = '', OTP_MODE = 'otp', POLL_N = 0, POLL_TIMER = null, WA_NUM = '447411200927';
+let ITEM = null, ORDER_REF = '', BUYER_EMAIL = '', BUYER_NAME = '', OTP_MODE = 'otp', POLL_N = 0, POLL_TIMER = null, WA_NUM = '447411200927';
 const VIEWS = ['co-loading', 'co-form-view', 'co-card-view', 'co-otp-view', 'co-redirect-view', 'co-pending-view', 'co-success-view', 'co-error-view'];
 const EMBED = new URLSearchParams(location.search).get('embed') === '1';
 if (EMBED) document.body.classList.add('co-embed');
@@ -173,6 +175,7 @@ const res = await postJson('/api/checkout/create', {
     if(!res.ok) throw new Error(j.error || 'Could not create order.');
     ORDER_REF = j.order_ref;
     BUYER_EMAIL = $('#co-email').value.trim();
+    BUYER_NAME = $('#co-name').value.trim();
     if(j.free){
       await finishPaid();
       return;
@@ -353,7 +356,7 @@ function startPolling(){
       const o = r.ok ? await readJson(r, 'order status') : null;
       if(paid || (o && o.status === 'paid')){
         stopPolling();
-        showSuccess(o || { order_ref: ORDER_REF, kind: ITEM ? ITEM.kind : 'plan', item_name: ITEM ? ITEM.name : '' });
+        showSuccess(o || { order_ref: ORDER_REF, kind: ITEM ? ITEM.kind : 'plan', item_name: ITEM ? ITEM.name : '', status: 'paid', email: BUYER_EMAIL, name: BUYER_NAME, amount_cents: ITEM ? ITEM.amount_cents : 0 });
       }
       else if(o && (o.status === 'failed' || o.status === 'expired')){
         stopPolling();
@@ -378,6 +381,7 @@ function showSuccess(o){
   }
   $('#co-messages-wrap')?.classList.toggle('hidden', o.kind !== 'dm');
   show('co-success-view');
+  try { sendTrustpilotServiceInvitation(o); } catch {}
   if (EMBED) {
     try { parent.postMessage({ type: 'nexatech:paid', order_ref: o.order_ref, kind: o.kind }, location.origin); } catch {}
   }
@@ -400,6 +404,7 @@ async function resumeByRef(ref){
     const o = await readJson(r, 'order details');
     ORDER_REF = o.order_ref;
     BUYER_EMAIL = o.email || '';
+    BUYER_NAME = o.name || '';
     if(o.status === 'paid'){ showSuccess(o); return; }
     if(o.status === 'failed' || o.status === 'expired'){
       showError('This payment ' + o.status + '. Please start a new checkout from the site.');
