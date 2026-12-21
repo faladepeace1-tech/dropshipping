@@ -47,16 +47,22 @@ test('skips unpaid, theme, free, and incomplete orders', () => {
   }
 });
 
-test('sends once per order and uses InvitationScript source', () => {
+test('sends once per order and uses InvitationScript source', async () => {
   const calls = [];
   const values = new Map();
+  const claims = [];
   const storage = {
     getItem: key => (values.has(key) ? values.get(key) : null),
     setItem: (key, value) => values.set(key, String(value))
   };
+  const claim = async ref => {
+    claims.push(ref);
+    return { allowed: !values.has('server:' + ref), invitation: null };
+  };
   const tp = (...args) => calls.push(args);
-  assert.equal(sendTrustpilotServiceInvitation(paidServiceOrder, { tp, storage }), true);
-  assert.equal(sendTrustpilotServiceInvitation(paidServiceOrder, { tp, storage }), false);
+  assert.equal(await sendTrustpilotServiceInvitation(paidServiceOrder, { tp, storage, claim }), true);
+  assert.equal(await sendTrustpilotServiceInvitation(paidServiceOrder, { tp, storage, claim }), false);
+  assert.deepEqual(claims, ['NXT-TEST-123']);
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0], ['createInvitation', {
     recipientEmail: 'ada@example.com',
@@ -67,13 +73,58 @@ test('sends once per order and uses InvitationScript source', () => {
   assert.equal(storage.getItem('nx_trustpilot_invited:NXT-TEST-123'), '1');
 });
 
-test('does not call Trustpilot when the loader is unavailable', () => {
+test('skips when the server already claimed the invitation email', async () => {
+  let claimCalls = 0;
+  let tpCalls = 0;
   const values = new Map();
   const storage = {
     getItem: key => values.get(key) || null,
     setItem: (key, value) => values.set(key, value)
   };
-  assert.equal(sendTrustpilotServiceInvitation(paidServiceOrder, { tp: null, storage }), false);
+  const result = await sendTrustpilotServiceInvitation(paidServiceOrder, {
+    tp: () => { tpCalls++; },
+    storage,
+    claim: async () => { claimCalls++; return { allowed: false, reason: 'already_invited' }; }
+  });
+  assert.equal(result, false);
+  assert.equal(claimCalls, 1);
+  assert.equal(tpCalls, 0);
+});
+
+test('releases the server claim when Trustpilot throws', async () => {
+  const released = [];
+  let tpCalls = 0;
+  const values = new Map();
+  const storage = {
+    getItem: key => values.get(key) || null,
+    setItem: (key, value) => values.set(key, value)
+  };
+  const result = await sendTrustpilotServiceInvitation(paidServiceOrder, {
+    tp: () => { tpCalls++; throw new Error('script blocked'); },
+    storage,
+    claim: async () => ({ allowed: true, invitation: null }),
+    release: async ref => { released.push(ref); }
+  });
+  assert.equal(result, false);
+  assert.equal(tpCalls, 1);
+  assert.deepEqual(released, ['NXT-TEST-123']);
+  assert.equal(values.size, 0);
+});
+
+test('does not call Trustpilot or claim when the loader is unavailable', async () => {
+  let claimCalls = 0;
+  const values = new Map();
+  const storage = {
+    getItem: key => values.get(key) || null,
+    setItem: (key, value) => values.set(key, value)
+  };
+  const result = await sendTrustpilotServiceInvitation(paidServiceOrder, {
+    tp: null,
+    storage,
+    claim: async () => { claimCalls++; return { allowed: true }; }
+  });
+  assert.equal(result, false);
+  assert.equal(claimCalls, 0);
   assert.equal(values.size, 0);
 });
 
@@ -85,6 +136,27 @@ test('checkout wiring injects Trustpilot and exposes name and amount for invitat
   assert.match(server, /amount_cents: o\.amount_cents/);
 
   const checkout = readProjectFile('public/js/checkout.js');
-  assert.match(checkout, /from '\.\/trustpilot-invite\.js'/);
-  assert.match(checkout, /show\('co-success-view'\);\s*\n\s*try \{ sendTrustpilotServiceInvitation\(o\); \} catch \{\}/);
+  assert.match(checkout, /from '\.\/trustpilot-invite\.js\?v=2'/);
+  assert.match(checkout, /show\('co-success-view'\);\s*\n\s*sendTrustpilotServiceInvitation\(o\)\.catch\(\(\) => \{\}\);/);
+});
+
+test('BCC automation dedupes invitations and uses the real brand and logo', () => {
+  const server = readProjectFile('server.js');
+  assert.ok(server.includes("nexatechds.com+10dbeb6c97@invite.trustpilot.com"));
+  assert.ok(server.includes("const BRAND_NAME = 'Nexatech Dropshipping'"));
+  assert.ok(server.includes("const EMAIL_LOGO_URL = SITE_URL + '/icons/icon-512.png'"));
+  assert.ok(server.includes('CREATE TABLE IF NOT EXISTS trustpilot_invitations'));
+  assert.ok(server.includes('email TEXT UNIQUE NOT NULL'));
+  assert.ok(server.includes('async function claimTrustpilotInvitation'));
+  assert.ok(server.includes('async function releaseTrustpilotInvitation'));
+  assert.ok(server.includes('async function sendGmailWithTrustpilotBcc'));
+  assert.ok(server.includes('if(bcc) raw += `Bcc: ${mailHeaderValue(bcc)}\\r\\n`;'));
+  assert.ok(server.includes("app.post('/api/checkout/order/:ref/trustpilot-invitation'"));
+  assert.ok(server.includes("trustpilotSource: 'followup'"));
+  assert.ok(server.includes("trustpilotSource: 'campaign'"));
+  assert.ok(server.includes("trustpilotSource: 'personal_email'"));
+  assert.ok(server.includes("trustpilotSource:'gmail_ai_reply'"));
+  assert.ok(server.includes("trustpilotSource: 'order_confirmation'"));
+  assert.ok(server.includes('async function sendOrderConfirmationEmail'));
+  assert.ok(server.includes('src="${EMAIL_LOGO_URL}"'));
 });

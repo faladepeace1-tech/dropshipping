@@ -1,4 +1,4 @@
-import { sendTrustpilotServiceInvitation } from './trustpilot-invite.js';
+import { sendTrustpilotServiceInvitation } from './trustpilot-invite.js?v=2';
 
 // ============================================================
 // Nexatech Checkout - plans + themes, Flutterwave HOSTED payment.
@@ -381,7 +381,7 @@ function showSuccess(o){
   }
   $('#co-messages-wrap')?.classList.toggle('hidden', o.kind !== 'dm');
   show('co-success-view');
-  try { sendTrustpilotServiceInvitation(o); } catch {}
+  sendTrustpilotServiceInvitation(o).catch(() => {});
   if (EMBED) {
     try { parent.postMessage({ type: 'nexatech:paid', order_ref: o.order_ref, kind: o.kind }, location.origin); } catch {}
   }

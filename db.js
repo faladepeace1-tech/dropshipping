@@ -1514,9 +1514,9 @@ export async function initDb() {
     const tmplCount = await getCount('email_templates');
     if(tmplCount===0){
       const tmplDefaults = [
-        ['Welcome - New Lead','Welcome {{name}}! Your {{storeName}} journey starts','<div style="font-family:Inter,sans-serif;line-height:1.6;color:#0B1220"><p>Hi {{name}},</p><p>Thanks for applying for your <b>{{storeName}}</b> store in the <b>{{preferredNiche}}</b> niche. Our team at <b>Nexatech</b> will review your application and reach out on WhatsApp <b>{{whatsapp}}</b> within 24h.</p><p>While you wait, explore our portfolio and packages on the site.</p><p style="margin-top:16px">- <b>Ifeoluwa (Akinyemmi Ifeoluwa)</b><br>NEXATECH Dropshipping Store<br><a href="https://wa.me/447411200927">WhatsApp</a> • support@nexatechds.com</p></div>','general'],
-        ['Follow-up - 48h After Application','Quick check-in, {{name}}','<div style="font-family:Inter,sans-serif;line-height:1.6;color:#0B1220"><p>Hi {{name}},</p><p>Just checking in - did you get our WhatsApp message about your <b>{{storeName}}</b> project?</p><p>We have <b>{{investmentRange}}</b> options and can start your store in 7–14 days. Reply to this email or ping us on WhatsApp to lock your slot.</p><p>- Nexatech</p></div>','followup'],
-        ['Nurture - Why Nexatech','Why founders choose Nexatech, {{name}}','<div style="font-family:Inter,sans-serif;line-height:1.6;color:#0B1220"><p>Hi {{name}},</p><p>Many founders come to us after being scammed. Here’s how we’re different:</p><ul><li>100% ownership - we build in <i>your</i> Shopify account</li><li>Video proof + live store walkthroughs</li><li>Winning product research + supplier automation</li><li>30-day scaling roadmap</li></ul><p>Want the mentorship (results BEFORE payment)? Let us know.</p><p>- Nexatech</p></div>','nurture'],
+        ['Welcome - New Lead','Welcome {{name}}! Your {{storeName}} journey starts','<div style="font-family:Inter,sans-serif;line-height:1.6;color:#0B1220"><p>Hi {{name}},</p><p>Thanks for applying for your <b>{{storeName}}</b> store in the <b>{{preferredNiche}}</b> niche. Our team at <b>Nexatech Dropshipping</b> will review your application and reach out on WhatsApp <b>{{whatsapp}}</b> within 24h.</p><p>While you wait, explore our portfolio and packages on the site.</p><p style="margin-top:16px">- <b>Ifeoluwa (Akinyemmi Ifeoluwa)</b><br>Nexatech Dropshipping<br><a href="https://wa.me/447411200927">WhatsApp</a> • support@nexatechds.com</p></div>','general'],
+        ['Follow-up - 48h After Application','Quick check-in, {{name}}','<div style="font-family:Inter,sans-serif;line-height:1.6;color:#0B1220"><p>Hi {{name}},</p><p>Just checking in - did you get our WhatsApp message about your <b>{{storeName}}</b> project?</p><p>We have <b>{{investmentRange}}</b> options and can start your store in 7–14 days. Reply to this email or ping us on WhatsApp to lock your slot.</p><p>- Nexatech Dropshipping</p></div>','followup'],
+        ['Nurture - Why Nexatech Dropshipping','Why founders choose Nexatech Dropshipping, {{name}}','<div style="font-family:Inter,sans-serif;line-height:1.6;color:#0B1220"><p>Hi {{name}},</p><p>Many founders come to us after being scammed. Here’s how we’re different:</p><ul><li>100% ownership - we build in <i>your</i> Shopify account</li><li>Video proof + live store walkthroughs</li><li>Winning product research + supplier automation</li><li>30-day scaling roadmap</li></ul><p>Want the mentorship (results BEFORE payment)? Let us know.</p><p>- Nexatech Dropshipping</p></div>','nurture'],
       ];
       for(const t of tmplDefaults) await db.prepare('INSERT INTO email_templates (name,subject,body_html,category) VALUES (?,?,?,?)').run(t[0],t[1],t[2],t[3]);
       console.log(`Seeded ${tmplDefaults.length} email templates`);
@@ -1525,6 +1525,16 @@ export async function initDb() {
   // Fix existing templates that still say Saheed - update to Ifeoluwa (owner request: name is Ifeoluwa not Saheed)
   try{ await db.prepare("UPDATE email_templates SET body_html = REPLACE(body_html, 'Saheed (Akinyemmi Ifeoluwa)', 'Ifeoluwa (Akinyemmi Ifeoluwa)') WHERE body_html LIKE '%Saheed%'").run(); }catch{}
   try{ await db.prepare("UPDATE email_templates SET body_html = REPLACE(body_html, 'Saheed', 'Ifeoluwa') WHERE body_html LIKE '%Saheed%'").run(); }catch{}
+  try{
+    await db.prepare("UPDATE content SET value='Nexatech Dropshipping' WHERE key='followup_from_name' AND value IN ('Nexatech','Nexatech Dropshipping Store')").run();
+    await db.prepare("UPDATE content SET value='Nexatech Dropshipping' WHERE key='gmail_sender_name' AND value IN ('Nexatech','Nexatech Dropshipping Store')").run();
+    await db.prepare("UPDATE campaigns SET from_name='Nexatech Dropshipping' WHERE name='Auto AI Follow-ups' AND from_name IN ('Nexatech','')").run();
+    await db.prepare("UPDATE campaigns SET from_name='Nexatech Dropshipping' WHERE from_name IN ('Nexatech','Nexatech Dropshipping Store')").run();
+    await db.prepare("UPDATE email_templates SET body_html = REPLACE(body_html, '- Nexatech</p>', '- Nexatech Dropshipping</p>') WHERE body_html LIKE '%- Nexatech</p>%'").run();
+    await db.prepare("UPDATE email_templates SET body_html = REPLACE(body_html, 'Our team at <b>Nexatech</b>', 'Our team at <b>Nexatech Dropshipping</b>') WHERE body_html LIKE '%Our team at <b>Nexatech</b>%'").run();
+    await db.prepare("UPDATE email_templates SET body_html = REPLACE(body_html, 'NEXATECH Dropshipping Store', 'Nexatech Dropshipping') WHERE body_html LIKE '%NEXATECH Dropshipping Store%'").run();
+    await db.prepare("UPDATE email_templates SET name='Nurture - Why Nexatech Dropshipping', subject=REPLACE(subject,'Why founders choose Nexatech,','Why founders choose Nexatech Dropshipping,') WHERE name='Nurture - Why Nexatech'").run();
+  }catch(e){ console.error('Email brand migration failed:', e.message); }
 
   // Migrations
   try {
@@ -1608,7 +1618,7 @@ export async function initDb() {
     await ensure('followup_daily_enabled','true','boolean');
     await ensure('followup_max_days','7','number');
     await ensure('followup_chat_idle_minutes','10','number');
-    await ensure('followup_from_name','Nexatech','text');
+    await ensure('followup_from_name','Nexatech Dropshipping','text');
     // CTA migration: booking buttons now open the private chat instead of Calendly.
     // Conditional updates only touch untouched defaults, so custom wording is kept.
     try{
