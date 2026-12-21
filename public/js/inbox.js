@@ -41,12 +41,18 @@ const state = {
   ordersLoading: false,
   ordersLoaded: false,
   ordersScope: 'dm',
-  selectedOrders: new Set()
+  selectedOrders: new Set(),
+  questions: [],
+  questionStatus: '',
+  questionSearch: '',
+  questionsLoading: false,
+  questionsLoaded: false,
+  questionsNew: 0
 };
 
 try {
   const tab = sessionStorage.getItem('inbox_tab');
-  if (tab === 'chats' || tab === 'orders' || tab === 'all') {
+  if (tab === 'chats' || tab === 'orders' || tab === 'all' || tab === 'questions') {
     state.tab = tab;
     state.orderScope = tab === 'all' ? 'all' : 'dm';
   }
@@ -95,6 +101,13 @@ const els = {
   ordersSelected: $('#inbox-orders-selected'),
   ordersList: $('#inbox-orders-list'),
   ordersBadge: $('#inbox-orders-badge'),
+  questions: $('#inbox-questions'),
+  questionsSearch: $('#inbox-questions-search'),
+  questionsStatus: $('#inbox-questions-status'),
+  questionsRefresh: $('#inbox-questions-refresh'),
+  questionsStats: $('#inbox-questions-stats'),
+  questionsList: $('#inbox-questions-list'),
+  questionsBadge: $('#inbox-questions-badge'),
   scrollBtn: $('#inbox-scroll-bottom'),
   reloadBtn: $('#inbox-reload-btn'),
   themeBtn: $('#inbox-theme-btn'),
@@ -553,8 +566,199 @@ async function bulkOrders(action) {
   }
 }
 
+function questionStatusText(status) {
+  if (status === 'read') return 'Read';
+  if (status === 'closed') return 'Closed';
+  return 'New';
+}
+
+function updateQuestionsBadge() {
+  if (!els.questionsBadge) return;
+  const count = Number(state.questionsNew) || 0;
+  els.questionsBadge.classList.toggle('dm-hidden', count < 1);
+  els.questionsBadge.textContent = count > 9 ? '9+' : String(count);
+}
+
+function renderQuestionStats() {
+  if (!els.questionsStats) return;
+  const rows = state.questions || [];
+  const items = [
+    ['Questions', String(rows.length)],
+    ['New', String(Number(state.questionsNew) || 0)],
+    ['Read', String(rows.filter((q) => q.status === 'read').length)],
+    ['Closed', String(rows.filter((q) => q.status === 'closed').length)]
+  ];
+  els.questionsStats.replaceChildren();
+  items.forEach(([label, value]) => {
+    const card = document.createElement('div');
+    card.className = 'inbox-stat';
+    const small = document.createElement('small');
+    small.textContent = label;
+    const b = document.createElement('b');
+    b.textContent = value;
+    card.append(small, b);
+    els.questionsStats.appendChild(card);
+  });
+}
+
+function questionCard(q) {
+  const card = document.createElement('article');
+  card.className = 'inbox-order-card inbox-question-card';
+  card.dataset.questionId = String(q.id);
+
+  const top = document.createElement('div');
+  top.className = 'inbox-question-top';
+
+  const avatar = document.createElement('span');
+  avatar.className = 'inbox-avatar';
+  avatar.textContent = initials(q.name, q.email);
+
+  const main = document.createElement('div');
+  main.className = 'inbox-order-main';
+  const name = document.createElement('b');
+  name.textContent = q.name || 'Guest';
+  const meta = document.createElement('small');
+  meta.textContent = ['G-' + q.id, listTime(q.created_at)].filter(Boolean).join(' · ');
+  main.append(name, meta);
+
+  const status = document.createElement('span');
+  const statusValue = ['new', 'read', 'closed'].includes(q.status) ? q.status : 'new';
+  status.className = 'inbox-question-status ' + statusValue;
+  status.textContent = questionStatusText(statusValue);
+
+  top.append(avatar, main, status);
+
+  const body = document.createElement('p');
+  body.className = 'inbox-question-body';
+  body.textContent = q.body || '';
+
+  const contact = document.createElement('div');
+  contact.className = 'inbox-question-contact';
+  const digits = String(q.whatsapp || '').replace(/[^\d]/g, '');
+  if (digits.length >= 7) {
+    const wa = document.createElement('a');
+    wa.href = 'https://wa.me/' + digits;
+    wa.target = '_blank';
+    wa.rel = 'noopener';
+    wa.textContent = 'WhatsApp: ' + (q.whatsapp || digits);
+    contact.appendChild(wa);
+  }
+  if (q.email) {
+    const email = document.createElement('a');
+    email.href = 'mailto:' + q.email;
+    email.textContent = q.email;
+    contact.appendChild(email);
+  }
+  if (!contact.childNodes.length) {
+    const none = document.createElement('span');
+    none.textContent = 'No contact details provided';
+    contact.appendChild(none);
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'inbox-order-actions';
+
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', 'Guest question status');
+  ['new', 'read', 'closed'].forEach((value) => {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = questionStatusText(value);
+    select.appendChild(option);
+  });
+  select.value = statusValue;
+  select.addEventListener('change', () => patchQuestion(q, select.value));
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'dm-btn dm-btn-ghost dm-btn-danger';
+  remove.textContent = 'Delete';
+  remove.addEventListener('click', () => deleteQuestion(q));
+
+  actions.append(select, remove);
+  card.append(top, body, contact, actions);
+  return card;
+}
+
+function renderQuestions() {
+  if (!els.questionsList) return;
+  const query = state.questionSearch.trim().toLowerCase();
+  const rows = (state.questions || []).filter((q) => {
+    if (!query) return true;
+    return [q.name, q.body, q.email, q.whatsapp, 'G-' + q.id].some((value) => String(value || '').toLowerCase().includes(query));
+  });
+
+  els.questionsList.replaceChildren();
+  if (!rows.length) {
+    const empty = document.createElement('div');
+    empty.className = 'inbox-empty-list';
+    empty.textContent = state.questionsLoading
+      ? 'Loading guest questions…'
+      : state.questions.length
+        ? 'No guest questions match your search.'
+        : 'No guest questions yet. New first questions from /messages will appear here.';
+    els.questionsList.appendChild(empty);
+  } else {
+    rows.forEach((q) => els.questionsList.appendChild(questionCard(q)));
+  }
+  renderQuestionStats();
+  updateQuestionsBadge();
+}
+
+async function loadQuestions(silent) {
+  if (state.questionsLoading) return;
+  state.questionsLoading = true;
+  if (els.questionsRefresh) els.questionsRefresh.disabled = true;
+  renderQuestions();
+  try {
+    const params = new URLSearchParams({ limit: '200' });
+    if (state.questionStatus) params.set('status', state.questionStatus);
+    const data = await api('/api/dm/owner/inquiries?' + params.toString());
+    state.questions = Array.isArray(data.inquiries) ? data.inquiries : [];
+    state.questionsNew = Number(data.new_count) || 0;
+    state.questionsLoaded = true;
+    renderQuestions();
+  } catch (e) {
+    if (e.status === 401) showLock('Your inbox session expired - unlock again.');
+    else if (!silent) toast(e.message);
+  } finally {
+    state.questionsLoading = false;
+    if (els.questionsRefresh) els.questionsRefresh.disabled = false;
+  }
+}
+
+async function patchQuestion(question, status) {
+  try {
+    await api('/api/dm/owner/inquiries/' + encodeURIComponent(question.id), {
+      method: 'PATCH',
+      body: JSON.stringify({ status })
+    });
+    toast('Question marked ' + questionStatusText(status).toLowerCase() + '.');
+    state.questionsLoaded = false;
+    await loadQuestions(true);
+  } catch (e) {
+    if (e.status === 401) return showLock('Your inbox session expired - unlock again.');
+    toast(e.message);
+    state.questionsLoaded = false;
+    await loadQuestions(true);
+  }
+}
+
+async function deleteQuestion(question) {
+  if (!confirm('Delete guest question G-' + question.id + ' from ' + (question.name || 'this guest') + '? This cannot be undone.')) return;
+  try {
+    await api('/api/dm/owner/inquiries/' + encodeURIComponent(question.id), { method: 'DELETE' });
+    toast('Guest question deleted.');
+    state.questionsLoaded = false;
+    await loadQuestions(true);
+  } catch (e) {
+    if (e.status === 401) return showLock('Your inbox session expired - unlock again.');
+    toast(e.message);
+  }
+}
+
 function setInboxTab(tab, persist = true) {
-  const next = tab === 'orders' || tab === 'all' ? tab : 'chats';
+  const next = tab === 'orders' || tab === 'all' || tab === 'questions' ? tab : 'chats';
   const scope = next === 'all' ? 'all' : 'dm';
   const scopeChanged = state.ordersScope !== scope;
   state.tab = next;
@@ -574,24 +778,33 @@ function setInboxTab(tab, persist = true) {
     button.setAttribute('aria-current', on ? 'page' : 'false');
   });
 
-  const ordersOpen = next !== 'chats';
-  els.shell?.classList.toggle('orders-open', ordersOpen);
+  const ordersOpen = next === 'orders' || next === 'all';
+  const questionsOpen = next === 'questions';
+  const panelOpen = ordersOpen || questionsOpen;
+  els.shell?.classList.toggle('orders-open', panelOpen);
   setHidden(els.orders, !ordersOpen);
-  if (ordersOpen) {
+  setHidden(els.questions, !questionsOpen);
+  if (panelOpen) {
     setHidden(els.threadHead, true);
     setHidden(els.mainEmpty, true);
     setHidden(els.thread, true);
     setHidden(els.composer, true);
     setHidden(els.scrollBtn, true);
-    if (els.ordersTitle) els.ordersTitle.textContent = next === 'all' ? 'All orders' : 'Custom orders';
-    if (els.ordersSub) {
-      els.ordersSub.textContent = next === 'all'
-        ? 'Every store order, including themes and DM checkouts'
-        : 'DM offers and custom checkouts';
+    if (ordersOpen) {
+      if (els.ordersTitle) els.ordersTitle.textContent = next === 'all' ? 'All orders' : 'Custom orders';
+      if (els.ordersSub) {
+        els.ordersSub.textContent = next === 'all'
+          ? 'Every store order, including themes and DM checkouts'
+          : 'DM offers and custom checkouts';
+      }
+      renderOrderStats(null);
+      loadOrders(!!state.ordersLoaded);
+      requestAnimationFrame(() => { if (els.ordersList) els.ordersList.scrollTop = 0; });
+    } else {
+      renderQuestionStats();
+      loadQuestions(!!state.questionsLoaded);
+      requestAnimationFrame(() => { if (els.questionsList) els.questionsList.scrollTop = 0; });
     }
-    renderOrderStats(null);
-    loadOrders(!!state.ordersLoaded);
-    requestAnimationFrame(() => { if (els.ordersList) els.ordersList.scrollTop = 0; });
   } else {
     if (state.activeId) {
       showThreadPanels();
@@ -1318,6 +1531,12 @@ async function refreshActive(silent) {
 }
 
 async function reloadCurrent() {
+  if (state.tab === 'questions') {
+    state.questionsLoaded = false;
+    await loadQuestions(false);
+    toast('Guest questions reloaded.');
+    return;
+  }
   if (state.tab !== 'chats') {
     state.ordersLoaded = false;
     await loadOrders(false);
@@ -1591,6 +1810,7 @@ function startPolling() {
     if (document.visibilityState !== 'visible') return;
     refreshConversations(true);
     refreshActive(true);
+    if (state.tab === 'questions') loadQuestions(true);
   }, 20000);
 }
 
@@ -1666,6 +1886,24 @@ function bind() {
     loadOrders(false);
   });
   els.ordersExport?.addEventListener('click', downloadOrdersExport);
+
+  let questionSearchTimer = null;
+  els.questionsSearch?.addEventListener('input', () => {
+    clearTimeout(questionSearchTimer);
+    questionSearchTimer = setTimeout(() => {
+      state.questionSearch = els.questionsSearch.value.trim();
+      renderQuestions();
+    }, 180);
+  });
+  els.questionsStatus?.addEventListener('change', () => {
+    state.questionStatus = els.questionsStatus.value;
+    state.questionsLoaded = false;
+    loadQuestions(false);
+  });
+  els.questionsRefresh?.addEventListener('click', () => {
+    state.questionsLoaded = false;
+    loadQuestions(false);
+  });
   els.ordersAll?.addEventListener('change', () => {
     if (els.ordersAll.checked) state.orders.forEach((order) => state.selectedOrders.add(Number(order.id)));
     else state.selectedOrders.clear();
@@ -1699,7 +1937,8 @@ function bind() {
   window.addEventListener('dm:native-push', () => {
     refreshConversations(true);
     if (state.activeId) refreshActive(true);
-    if (state.tab !== 'chats') loadOrders(true);
+    if (state.tab === 'questions') loadQuestions(true);
+    else if (state.tab !== 'chats') loadOrders(true);
   });
   window.addEventListener('dm:native-push-open', () => {
     refreshConversations(true);
@@ -1822,10 +2061,12 @@ function bind() {
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.activeId) {
+    if (document.visibilityState !== 'visible') return;
+    if (state.activeId) {
       refreshConversations(true);
       refreshActive(true);
     }
+    if (state.tab === 'questions') loadQuestions(true);
   });
 
   document.addEventListener('keydown', (e) => {

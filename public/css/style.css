@@ -48,7 +48,7 @@ p{margin:0 0 1em}
 .hero-copy{max-width:760px;min-width:0}
 .hero-eyebrow{display:inline-flex;align-items:center;gap:12px;margin:0;font-size:10.5px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.7);animation:heroFade .8s var(--ease) both}
 .hero-eyebrow span{display:inline-block;width:36px;height:2px;border-radius:2px;background:var(--pink)}
-.hero-title{color:var(--white);font-size:clamp(2.7rem,4.6vw,4.4rem);line-height:1.02;letter-spacing:-.045em;margin:22px 0 0;max-width:100%;text-wrap:balance}
+.hero-title{color:var(--white);font-size:clamp(2.5rem,4.15vw,3.9rem);line-height:1.06;letter-spacing:-.04em;margin:22px 0 0;max-width:100%;text-wrap:balance}
 .hero-title em{font-style:italic;color:var(--pink)}
 .hero-line{display:block;overflow:hidden;padding-bottom:.04em}
 .hero-line>span{display:block;animation:heroLine .95s var(--ease) both}
@@ -61,6 +61,8 @@ p{margin:0 0 1em}
 .hero-trust li{display:inline-flex;align-items:center;gap:16px}
 .hero-trust li+li::before{content:"/";color:rgba(255,255,255,.46)}
 .hero-trust b{font-weight:600;color:var(--white)}
+.hero-trustpilot{margin-top:16px;min-height:24px;max-width:280px}
+.hero-trustpilot a{color:rgba(255,255,255,.72);font-size:12px;text-decoration:underline;text-underline-offset:3px}
 .hero-visual{position:relative;min-width:0;animation:heroFade 1s .18s var(--ease) both}
 .hero-stage{--hs-ry:-4deg;--hs-rx:1.4deg;position:relative;width:100%;max-width:570px;margin-left:auto;padding:38px 0 72px;background:radial-gradient(circle at 64% 34%,rgba(200,50,62,.22),transparent 66%)}
 .hs-dock{position:absolute;top:0;left:50%;z-index:6;display:flex;align-items:center;gap:2px;padding:3px;border:1px solid rgba(255,255,255,.2);border-radius:999px;background:rgba(9,17,42,.72);backdrop-filter:blur(10px);transform:translateX(-50%);box-shadow:0 10px 24px rgba(2,7,22,.24)}
@@ -263,6 +265,11 @@ p{margin:0 0 1em}
 .section-alt .ds-profit{background:var(--paper-2)}
 .ds-profit b{font-family:var(--font);font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--cobalt)}
 .ds-profit p{margin:10px 0 0;color:var(--ink-3);font-size:14px;line-height:1.65}
+.ds-profit-example{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.ds-profit-example div{background:rgba(255,255,255,.72);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.ds-profit-example span{display:block;font-size:11px;line-height:1.35;color:var(--ink-muted)}
+.ds-profit-example b{display:block;margin-top:4px;font-family:var(--display);font-size:22px;font-weight:500;letter-spacing:-.02em;color:var(--ink);text-transform:none}
+.ds-profit p.ds-profit-note{margin-top:10px;font-size:12px;line-height:1.55;color:var(--ink-muted)}
 .duo-media{position:relative;margin:0}
 .duo-media img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:var(--radius);border:0;box-shadow:none;background:var(--paper-3)}
 .duo-card{position:absolute;left:16px;right:16px;bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;background:rgba(255,255,255,.97);border:1px solid var(--line);padding:16px 18px;border-radius:var(--radius-sm);box-shadow:0 12px 30px rgba(15,24,61,.10)}
@@ -615,7 +622,7 @@ p{margin:0 0 1em}
   .section{padding:44px 0}
   .hero-inner{width:calc(100% - 36px);padding-top:40px;gap:28px}
   .hero-foot{width:calc(100% - 36px);font-size:8.5px}
-  .hero-title{font-size:clamp(2.7rem,12.5vw,3.6rem);max-width:12ch}
+  .hero-title{font-size:clamp(2.05rem,9.6vw,3rem);line-height:1.07;max-width:none}
   .hero-sub{font-size:1rem;margin-top:20px}
   .hero-ctas{gap:18px;margin-top:28px}
   .hero-trust{margin-top:30px;gap:6px 12px;font-size:11px}
@@ -654,6 +661,8 @@ p{margin:0 0 1em}
   .step .step-num{margin-bottom:18px}
   .team-grid{grid-template-columns:1fr}
   .ds-step{grid-template-columns:40px minmax(0,1fr)}
+  .ds-profit-example{gap:7px}
+  .ds-profit-example div{padding:10px}
   .duo-card{left:10px;right:10px;bottom:10px;padding:12px 14px}
   .duo-card .btn-link{width:100%}
   .form-head,.form-body{padding:22px}

@@ -151,6 +151,29 @@
       <div class="dm-composer-hint">Enter to send | Shift + Enter for a new line | / for quick replies</div>
     </div>
 
+    <section class="inbox-orders inbox-questions dm-hidden" id="inbox-questions" aria-label="Guest questions">
+      <header class="inbox-orders-head">
+        <div class="inbox-orders-title">
+          <b>Guest questions</b>
+          <small>First questions sent from /messages before signing in</small>
+        </div>
+        <div class="inbox-orders-tools">
+          <input id="inbox-questions-search" type="search" placeholder="Search guest questions" autocomplete="off" aria-label="Search guest questions">
+          <select id="inbox-questions-status" aria-label="Filter guest question status">
+            <option value="">All statuses</option>
+            <option value="new">New</option>
+            <option value="read">Read</option>
+            <option value="closed">Closed</option>
+          </select>
+          <button type="button" class="dm-btn dm-btn-primary" id="inbox-questions-refresh">Refresh</button>
+        </div>
+      </header>
+      <div class="inbox-orders-stats" id="inbox-questions-stats"></div>
+      <div class="inbox-orders-list" id="inbox-questions-list">
+        <div class="inbox-empty-list">Loading guest questions…</div>
+      </div>
+    </section>
+
     <section class="inbox-orders dm-hidden" id="inbox-orders" aria-label="Orders">
       <header class="inbox-orders-head">
         <div class="inbox-orders-title">
@@ -188,6 +211,9 @@
   <nav class="inbox-tabbar" id="inbox-tabbar" aria-label="Inbox sections">
     <button type="button" class="active" data-inbox-tab="chats" aria-current="page">
       <svg class="dm-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l2-5.2a8.4 8.4 0 1 1 16-4.3Z"/></svg><span>Chats</span>
+    </button>
+    <button type="button" data-inbox-tab="questions">
+      <svg class="dm-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.8c-.9.7-1.7 1.2-1.7 2.2"/><path d="M12 16h.01"/></svg><span>Questions</span><i class="dm-tab-badge dm-hidden" id="inbox-questions-badge"></i>
     </button>
     <button type="button" data-inbox-tab="orders">
       <svg class="dm-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l4 4v16H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg><span>Orders</span><i class="dm-tab-badge dm-hidden" id="inbox-orders-badge"></i>
@@ -291,6 +317,6 @@
 
 <div class="dm-toast" id="inbox-toast" role="status"></div>
 
-<script type="module" src="/js/inbox.js?v=voicefx3"></script>
+<script type="module" src="/js/inbox.js?v=guestq1"></script>
 </body>
 </html>

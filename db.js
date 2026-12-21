@@ -190,6 +190,7 @@ export async function initDb() {
         type TEXT NOT NULL,
         category TEXT DEFAULT '',
         url TEXT NOT NULL,
+        demo_url TEXT DEFAULT '',
         caption TEXT DEFAULT '',
         alt_text TEXT DEFAULT '',
         tags TEXT DEFAULT '',
@@ -576,6 +577,55 @@ export async function initDb() {
       CREATE UNIQUE INDEX IF NOT EXISTS idx_gmail_ai_followups_message ON gmail_ai_followups(inbound_message_id);
       CREATE INDEX IF NOT EXISTS idx_gmail_ai_followups_thread ON gmail_ai_followups(thread_id);
       CREATE INDEX IF NOT EXISTS idx_gmail_ai_followups_created ON gmail_ai_followups(created_at);
+      CREATE TABLE IF NOT EXISTS dm_guest_inquiries (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        body TEXT NOT NULL,
+        whatsapp TEXT DEFAULT '',
+        email TEXT DEFAULT '',
+        status TEXT DEFAULT 'new',
+        source TEXT DEFAULT 'messages',
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_dm_guest_inquiries_status ON dm_guest_inquiries(status);
+      CREATE INDEX IF NOT EXISTS idx_dm_guest_inquiries_created ON dm_guest_inquiries(created_at);
+      CREATE TABLE IF NOT EXISTS workspace_users (
+        id SERIAL PRIMARY KEY,
+        name TEXT DEFAULT '',
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT DEFAULT '',
+        role TEXT DEFAULT 'client',
+        email_verified_at TIMESTAMP,
+        google_id TEXT,
+        avatar_url TEXT DEFAULT '',
+        created_at TIMESTAMP DEFAULT NOW(),
+        last_login TIMESTAMP
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_users_google_id ON workspace_users(google_id);
+      CREATE INDEX IF NOT EXISTS idx_workspace_users_role ON workspace_users(role);
+      CREATE TABLE IF NOT EXISTS workspace_sessions (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        csrf_hash TEXT NOT NULL,
+        expires_at BIGINT NOT NULL,
+        user_agent TEXT DEFAULT '',
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_workspace_sessions_user ON workspace_sessions(user_id);
+      CREATE INDEX IF NOT EXISTS idx_workspace_sessions_expires ON workspace_sessions(expires_at);
+      CREATE TABLE IF NOT EXISTS workspace_tokens (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        expires_at BIGINT NOT NULL,
+        used_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_workspace_tokens_user_kind ON workspace_tokens(user_id, kind);
+      CREATE INDEX IF NOT EXISTS idx_workspace_tokens_expires ON workspace_tokens(expires_at);
     `);
   } else {
     db.exec(`
@@ -590,6 +640,7 @@ export async function initDb() {
       type TEXT NOT NULL,
       category TEXT DEFAULT '',
       url TEXT NOT NULL,
+      demo_url TEXT DEFAULT '',
       caption TEXT DEFAULT '',
       alt_text TEXT DEFAULT '',
       tags TEXT DEFAULT '',
@@ -976,6 +1027,55 @@ export async function initDb() {
     CREATE UNIQUE INDEX IF NOT EXISTS idx_gmail_ai_followups_message ON gmail_ai_followups(inbound_message_id);
     CREATE INDEX IF NOT EXISTS idx_gmail_ai_followups_thread ON gmail_ai_followups(thread_id);
     CREATE INDEX IF NOT EXISTS idx_gmail_ai_followups_created ON gmail_ai_followups(created_at);
+    CREATE TABLE IF NOT EXISTS dm_guest_inquiries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      body TEXT NOT NULL,
+      whatsapp TEXT DEFAULT '',
+      email TEXT DEFAULT '',
+      status TEXT DEFAULT 'new',
+      source TEXT DEFAULT 'messages',
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_dm_guest_inquiries_status ON dm_guest_inquiries(status);
+    CREATE INDEX IF NOT EXISTS idx_dm_guest_inquiries_created ON dm_guest_inquiries(created_at);
+    CREATE TABLE IF NOT EXISTS workspace_users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT DEFAULT '',
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT DEFAULT '',
+      role TEXT DEFAULT 'client',
+      email_verified_at TEXT,
+      google_id TEXT,
+      avatar_url TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now')),
+      last_login TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_users_google_id ON workspace_users(google_id);
+    CREATE INDEX IF NOT EXISTS idx_workspace_users_role ON workspace_users(role);
+    CREATE TABLE IF NOT EXISTS workspace_sessions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      csrf_hash TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      user_agent TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_workspace_sessions_user ON workspace_sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_workspace_sessions_expires ON workspace_sessions(expires_at);
+    CREATE TABLE IF NOT EXISTS workspace_tokens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at INTEGER NOT NULL,
+      used_at TEXT,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_workspace_tokens_user_kind ON workspace_tokens(user_id, kind);
+    CREATE INDEX IF NOT EXISTS idx_workspace_tokens_expires ON workspace_tokens(expires_at);
   `);
   }
   try{ await db.prepare("ALTER TABLE dm_push_subscriptions ADD COLUMN role TEXT DEFAULT 'user'").run(); }catch{}
@@ -985,6 +1085,7 @@ export async function initDb() {
   try{ await db.prepare("ALTER TABLE dm_users ADD COLUMN avatar_url TEXT DEFAULT ''").run(); }catch{}
   try{ await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_dm_users_google_id ON dm_users(google_id)').run(); }catch{}
   try{ await db.prepare("ALTER TABLE themes ADD COLUMN demo_url TEXT DEFAULT ''").run(); }catch{}
+  try{ await db.prepare("ALTER TABLE media ADD COLUMN demo_url TEXT DEFAULT ''").run(); }catch{}
   try{ await db.prepare("ALTER TABLE team ADD COLUMN tiktok_url TEXT DEFAULT ''").run(); }catch{}
   try{ await db.prepare("ALTER TABLE team ADD COLUMN instagram_url TEXT DEFAULT ''").run(); }catch{}
   try{ await db.prepare("UPDATE themes SET name=REPLACE(name, ?, ?) WHERE name LIKE ?").run('\uFFFD', 'é', '%\uFFFD%'); }catch{}
@@ -1007,10 +1108,10 @@ export async function initDb() {
       ['whatsapp_link', 'https://wa.me/447411200927', 'text'],
       ['calendly_url', '', 'text'],
       ['hero_badge', '', 'text'],
-      ['hero_title', '<span class="hero-line"><span>Products that sell,</span></span><span class="hero-line"><span><em>delivered without the inventory.</em></span></span>', 'text'],
-      ['hero_subtitle', 'We source, list and ship winning products so you can focus on growing the store.', 'text'],
-      ['hero_cta_primary', 'Start selling', 'text'],
-      ['hero_cta_secondary', 'See how it works', 'text'],
+      ['hero_title', '<span class="hero-line"><span>We build your dropshipping store in 7 to 14 days.</span></span><span class="hero-line"><span><em>You own 100%.</em></span></span>', 'text'],
+      ['hero_subtitle', 'Products, suppliers, payments and design, all set up and handed over to you. No hype, no guaranteed-sales promises, just a store built properly.', 'text'],
+      ['hero_cta_primary', 'See pricing', 'text'],
+      ['hero_cta_secondary', 'Chat with us', 'text'],
       ['social_proof_title', 'Trusted by ambitious founders', 'text'],
       ['portfolio_title', 'Store Portfolio', 'text'],
       ['portfolio_subtitle', 'Real stores we\'ve built explore by niche, see the numbers.', 'text'],
@@ -1163,11 +1264,11 @@ export async function initDb() {
       ['footer_themes_label', 'Themes', 'text'],
       ['footer_faq_label', 'FAQ', 'text'],
       ['footer_rss_label', 'RSS', 'text'],
-      ['trust_1_bold', 'Fast shipping.', 'text'],
+      ['trust_1_bold', 'Done-for-you build.', 'text'],
       ['trust_1_text', '', 'text'],
-      ['trust_2_bold', 'Vetted suppliers.', 'text'],
+      ['trust_2_bold', 'You own everything.', 'text'],
       ['trust_2_text', '', 'text'],
-      ['trust_3_bold', 'Real support.', 'text'],
+      ['trust_3_bold', 'Real support after handover.', 'text'],
       ['trust_3_text', '', 'text'],
       ['hero_visual_domain', 'nexatechds.com', 'text'],
       ['chip_1_title', 'New Sale $450', 'text'],
@@ -1206,14 +1307,21 @@ export async function initDb() {
       ['whatwedo_cta', 'See Our Packages', 'text'],
       ['dropshipping_eyebrow', 'Founder Explains', 'text'],
       ['dropshipping_title', 'Dropshipping Explanation by Akinyemi Ifeoluwa', 'text'],
-      ['dropshipping_subtitle', 'What dropshipping really is - in simple English, no big grammar.', 'text'],
+      ['dropshipping_subtitle', 'What dropshipping is, explained in simple English.', 'text'],
       ['dropshipping_step1', 'Someone buys something from your shop.', 'text'],
       ['dropshipping_step2', 'You send that order to another company (the supplier).', 'text'],
       ['dropshipping_step3', 'The supplier packs it and sends it straight to your customer.', 'text'],
       ['dropshipping_step4', 'You never see or touch the item yourself.', 'text'],
       ['dropshipping_job', "Your job is just to bring customers and sell. The supplier's job is to send the product.", 'text'],
       ['dropshipping_profit_title', 'How you make profit', 'text'],
-      ['dropshipping_profit_text', "You find a product that costs, say, $100 from the supplier. You sell it in your shop for $250. The supplier gets their $100, you keep the $150 difference. That's your profit. You don't pay for the product until someone actually buys it - so there's no risk of buying things that won't sell.", 'text'],
+      ['dropshipping_profit_text', "You don't pay for the product until a customer buys it, so you don't hold stock. Your main costs are your store, your marketing and your time, and results depend on your product, your marketing and your effort.", 'text'],
+      ['dropshipping_profit_supplier', '$20', 'text'],
+      ['dropshipping_profit_price', '$45', 'text'],
+      ['dropshipping_profit_margin', '$25', 'text'],
+      ['dropshipping_profit_note', 'This is before advertising and payment fees. Not every product or ad will be profitable.', 'text'],
+      ['messages_promo_title', 'Talk to me directly.', 'text'],
+      ['messages_promo_subtitle', 'Questions about products, payments, suppliers or the build? Send a private message and we will reply personally.', 'text'],
+      ['messages_promo_cta', 'Start a private chat', 'text'],
       ['dropshipping_image_url', 'https://nexatechds.com/uploads/1788949090415-102669406.webp', 'text'],
       ['dropshipping_name', 'Akinyemi Ifeoluwa', 'text'],
       ['dropshipping_role', 'Founder, Nexatech Dropshipping', 'text'],
@@ -1267,6 +1375,12 @@ export async function initDb() {
       ['social_tiktok_url', '', 'text'],
       ['social_facebook_url', '', 'text'],
       ['social_youtube_url', '', 'text'],
+      ['social_linkedin_url', '', 'text'],
+      ['nav_workspace_label', 'Client Login', 'text'],
+      ['footer_message_link', 'Send us a message', 'text'],
+      ['proof_empty', 'Sales proof is being added.', 'text'],
+      ['testimonials_empty', 'Client testimonials are on their way.', 'text'],
+      ['team_empty', 'Team profiles are being added.', 'text'],
       ['form_step_1', 'Step 1 of 3 Vision', 'text'],
       ['form_step_2', 'Step 2 of 3 Qualification', 'text'],
       ['form_step_3', 'Step 3 of 3 Contact & Delivery', 'text'],
@@ -1735,6 +1849,37 @@ export async function initDb() {
     if(emailOld && emailOld.includes('hello@')) {
       await db.prepare("UPDATE content SET value=? WHERE key='footer_email'").run('support@nexatechds.com');
     }
+    try{
+      const homepageMarker = await db.prepare("SELECT value FROM content WHERE key='homepage_refresh_2026'").get();
+      if(!homepageMarker){
+        const updates = [
+          ['hero_title', '<span class="hero-line"><span>Products that sell,</span></span><span class="hero-line"><span><em>delivered without the inventory.</em></span></span>', '<span class="hero-line"><span>We build your dropshipping store in 7 to 14 days.</span></span><span class="hero-line"><span><em>You own 100%.</em></span></span>'],
+          ['hero_subtitle', 'We source, list and ship winning products so you can focus on growing the store.', 'Products, suppliers, payments and design, all set up and handed over to you. No hype, no guaranteed-sales promises, just a store built properly.'],
+          ['hero_cta_primary', 'Start selling', 'See pricing'],
+          ['hero_cta_secondary', 'See how it works', 'Chat with us'],
+          ['trust_1_bold', 'Fast shipping.', 'Done-for-you build.'],
+          ['trust_2_bold', 'Vetted suppliers.', 'You own everything.'],
+          ['trust_3_bold', 'Real support.', 'Real support after handover.'],
+          ['trust_1_text', 'Delivery', ''],
+          ['trust_2_text', 'Ownership', ''],
+          ['trust_3_text', 'Proof', ''],
+          ['dropshipping_subtitle', 'What dropshipping really is - in simple English, no big grammar.', 'What dropshipping is, explained in simple English.'],
+          ['dropshipping_subtitle', 'What dropshipping really is - in simple English — no big grammar.', 'What dropshipping is, explained in simple English.'],
+          ['dropshipping_profit_text', "You find a product that costs, say, $100 from the supplier. You sell it in your shop for $250. The supplier gets their $100, you keep the $150 difference. That's your profit. You don't pay for the product until someone actually buys it - so there's no risk of buying things that won't sell.", "You don't pay for the product until a customer buys it, so you don't hold stock. Your main costs are your store, your marketing and your time, and results depend on your product, your marketing and your effort."],
+          ['dropshipping_profit_text', "You find a product that costs, say, $100 from the supplier. You sell it in your shop for $250. The supplier gets their $100, you keep the $150 difference. That's your profit. You don't pay for the product until someone actually buys it — so there's no risk of buying things that won't sell.", "You don't pay for the product until a customer buys it, so you don't hold stock. Your main costs are your store, your marketing and your time, and results depend on your product, your marketing and your effort."],
+          ['reviews_empty', 'No reviews uploaded yet add them in Admin - Media Manager - Review Screenshots.', 'Customer reviews are on their way.'],
+          ['certs_empty', 'No certificates uploaded yet - add them in Admin - Media Manager - Certificates & Awards.', 'Certificates and awards are on their way.'],
+          ['portfolio_empty', 'No stores in this category yet check back soon or view All.', 'No stores in this category yet - check back soon or view All.']
+        ];
+        for(const [key, from, to] of updates){
+          await db.prepare('UPDATE content SET value=? WHERE key=? AND value=?').run(to, key, from);
+        }
+        for(const legacyEmail of ['saheednexatech@gmail.com','hello@nexatechds.com']){
+          await db.prepare('UPDATE content SET value=? WHERE key=? AND value=?').run('support@nexatechds.com', 'footer_email', legacyEmail);
+        }
+        await db.prepare("INSERT INTO content (key,value,type) VALUES ('homepage_refresh_2026','1','text') ON CONFLICT(key) DO NOTHING").run();
+      }
+    }catch(e){ console.error('Homepage refresh migration failed:', e.message); }
     const phoneOld = (await db.prepare('SELECT value FROM content WHERE key=?').get('footer_phone'))?.value;
     if(phoneOld && (phoneOld.includes('234 812') || phoneOld.includes('928 382'))) {
       await db.prepare("UPDATE content SET value=? WHERE key='footer_phone'").run('+44 7411 200927');

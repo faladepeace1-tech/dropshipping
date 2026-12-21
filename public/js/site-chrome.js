@@ -98,6 +98,8 @@
     ['nav-whatsapp', 'drawer-wa'].forEach(id => { const el = document.getElementById(id); if(el) el.href = wa; });
     setText('nav-book', T(c, 'nav_book_label', 'Start a Chat'));
     setText('drawer-book', T(c, 'nav_book_label', 'Start a Chat'));
+    setText('nav-workspace', T(c, 'nav_workspace_label', 'Client Login'));
+    setText('drawer-workspace', T(c, 'nav_workspace_label', 'Client Login'));
     const foot = $('.nx-foot-inner');
     if(foot){
       const copy = foot.querySelector('span');

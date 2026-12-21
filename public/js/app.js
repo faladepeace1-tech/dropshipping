@@ -193,23 +193,8 @@ function initSmoothScroll(){
   return;
 }
 function initGsapReveals(){
-  // Lite reveals only: tiny fade-up, no 3D fly-through / scrub / blur.
-  // Heavy version (z:-220, rotationX, blur 10px, departure scrub, inner parallax)
-  // is what made sections feel spaced-out + janky - removed for speed.
-  try{
-    if(!window.gsap || !window.ScrollTrigger) return;
-    window.gsap.registerPlugin(window.ScrollTrigger);
-    if(reducedMotion()) return;
-    $$('[data-reveal]').forEach(sec=>{
-      window.gsap.fromTo(sec,
-        {y:22, opacity:0},
-        {y:0, opacity:1, duration:.55, ease:'power2.out',
-         scrollTrigger:{trigger:sec, start:'top 92%', once:true},
-         onComplete(){ try{ window.gsap.set(sec, {clearProps:'all'}); }catch{} }});
-    });
-    const pl=$('#progress-line');
-    if(pl){ pl.style.transform='scaleX(1)'; pl.classList.add('on'); }
-  }catch(e){ console.warn('gsap reveals off', e.message); }
+  // Content stays fully visible without scroll-triggered opacity gates on slow devices.
+  return;
 }
 
 // ================= THREE.JS HERO (lite, deferred, desktop-only) =================
@@ -450,7 +435,10 @@ function applyTheme(c){
   if(c.lead_form_subtitle) $('#lead-form-subtitle').textContent=c.lead_form_subtitle;
   if(c.cta_band_title) $('#cta-band-title').textContent=c.cta_band_title;
   if(c.cta_band_subtitle) $('#cta-band-subtitle').textContent=c.cta_band_subtitle;
-  if(c.footer_email) $('#footer-email').textContent=c.footer_email;
+  if(c.footer_email){
+    const el=$('#footer-email');
+    if(el && String(c.footer_email).trim()) el.textContent=c.footer_email;
+  }
   if(c.footer_phone){
     const phoneEl=$('#footer-phone');
     if(phoneEl){
@@ -487,22 +475,17 @@ function applyMicroCopy(){
   setText('nav-book', T('nav_book_label','Start a Chat'));
   setText('drawer-wa', T('nav_whatsapp_label','WhatsApp'));
   setText('drawer-book', T('nav_book_label','Start a Chat'));
+  setText('nav-workspace', T('nav_workspace_label','Client Login'));
+  setText('drawer-workspace', T('nav_workspace_label','Client Login'));
   setText('footer-link-portfolio', T('nav_link_portfolio','Work'));
   setText('footer-link-proof', T('nav_link_proof','Proof'));
   setText('footer-link-pricing', T('nav_link_pricing','Pricing'));
   setText('footer-link-themes', T('nav_link_themes','Themes'));
   setText('footer-link-faq', T('nav_link_faq','FAQ'));
   const trust=(id,b,t)=>{ const el=document.getElementById(id); if(el) el.innerHTML='<b>'+sanitize(b)+'</b> '+sanitize(t); };
-  const legacyTrust=/^(7 to 14 Day|100%|Real Sales)$/i.test(String(T('trust_1_bold','')).trim());
-  if(legacyTrust){
-    trust('trust-1','Fast shipping','');
-    trust('trust-2','Vetted suppliers','');
-    trust('trust-3','Real support','');
-  } else {
-    trust('trust-1', T('trust_1_bold','Fast shipping'), T('trust_1_text',''));
-    trust('trust-2', T('trust_2_bold','Vetted suppliers'), T('trust_2_text',''));
-    trust('trust-3', T('trust_3_bold','Real support'), T('trust_3_text',''));
-  }
+  trust('trust-1', T('trust_1_bold','Done-for-you build.'), T('trust_1_text',''));
+  trust('trust-2', T('trust_2_bold','You own everything.'), T('trust_2_text',''));
+  trust('trust-3', T('trust_3_bold','Real support after handover.'), T('trust_3_text',''));
   setText('hero-visual-domain', T('hero_visual_domain','nexatechds.com'));
   setText('chip-1-t', T('chip_1_title','Payments Connected'));
   setText('chip-1-s', T('chip_1_sub','Local and international'));
@@ -512,15 +495,22 @@ function applyMicroCopy(){
   setText('chip-3-s', T('chip_3_sub','You own 100%'));
   setText('portfolio-eyebrow', T('portfolio_eyebrow','Portfolio'));
   setText('dropshipping-eyebrow', T('dropshipping_eyebrow','Founder Explains'));
-  setText('dropshipping-title', T('dropshipping_title','Dropshipping Explanation by Akinyemi Ifeoluwa'));
-  setText('dropshipping-subtitle', T('dropshipping_subtitle','What dropshipping really is - in simple English, no big grammar.'));
+  setText('dropshipping-title', T('dropshipping_title','What Is Dropshipping? A Simple Explanation'));
+  setText('dropshipping-subtitle', T('dropshipping_subtitle','What dropshipping is, explained in simple English.'));
   setText('ds-step1', T('dropshipping_step1','Someone buys something from your shop.'));
   setText('ds-step2', T('dropshipping_step2','You send that order to another company (the supplier).'));
   setText('ds-step3', T('dropshipping_step3','The supplier packs it and sends it straight to your customer.'));
   setText('ds-step4', T('dropshipping_step4','You never see or touch the item yourself.'));
   setText('dropshipping-job', T('dropshipping_job',"Your job is just to bring customers and sell. The supplier's job is to send the product."));
   setText('dropshipping-profit-title', T('dropshipping_profit_title','How you make profit'));
-  setText('dropshipping-profit-text', T('dropshipping_profit_text',"You find a product that costs, say, $100 from the supplier. You sell it in your shop for $250. The supplier gets their $100, you keep the $150 difference. That's your profit. You don't pay for the product until someone actually buys it - so there's no risk of buying things that won't sell."));
+  setText('dropshipping-profit-text', T('dropshipping_profit_text',"You don't pay for the product until a customer buys it, so you don't hold stock. Your main costs are your store, your marketing and your time, and results depend on your product, your marketing and your effort."));
+  setText('dropshipping-profit-supplier', T('dropshipping_profit_supplier','$20'));
+  setText('dropshipping-profit-price', T('dropshipping_profit_price','$45'));
+  setText('dropshipping-profit-margin', T('dropshipping_profit_margin','$25'));
+  setText('dropshipping-profit-note', T('dropshipping_profit_note','This is before advertising and payment fees. Not every product or ad will be profitable.'));
+  setText('dm-promo-title', T('messages_promo_title','Talk to me directly.'));
+  setText('dm-promo-subtitle', T('messages_promo_subtitle','Questions about products, payments, suppliers or the build? Send a private message and we will reply personally.'));
+  setText('dm-promo-cta', T('messages_promo_cta','Start a private chat')+' →');
   setText('dropshipping-name', T('dropshipping_name','Akinyemi Ifeoluwa'));
   setText('dropshipping-role', T('dropshipping_role','Founder, Nexatech Dropshipping'));
   setText('dropshipping-cta', T('dropshipping_cta','Start Your Own Store')+' →');
@@ -580,12 +570,23 @@ function applyMicroCopy(){
   setText('privacy-link', T('privacy_link_label','Privacy Policy'));
   setText('terms-link', T('terms_link_label','Terms of Service'));
   setText('footer-built-note', T('footer_built_note','Built with honesty - all proof numbers are live from our database.'));
-  const socmap={'soc-instagram':'social_instagram_url','soc-x':'social_x_url','soc-tiktok':'social_tiktok_url','soc-facebook':'social_facebook_url','soc-youtube':'social_youtube_url'};
+  const socmap={'soc-instagram':'social_instagram_url','soc-x':'social_x_url','soc-tiktok':'social_tiktok_url','soc-facebook':'social_facebook_url','soc-youtube':'social_youtube_url','soc-linkedin':'social_linkedin_url'};
   for(const [id,key] of Object.entries(socmap)){
     const el=document.getElementById(id); if(!el) continue;
-    const url=(CONTENT[key]||'').trim();
-    if(url){ el.href=url; el.style.display=''; } else { el.style.display='none'; }
+    const url=T(key,'').trim();
+    if(/^https?:\/\//i.test(url)){ el.href=url; el.style.display=''; } else { el.removeAttribute('href'); el.style.display='none'; }
   }
+  const footerEmail=document.getElementById('footer-email');
+  if(footerEmail){
+    const email=String(CONTENT.footer_email||'').trim();
+    if(email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+      footerEmail.href='mailto:'+email; footerEmail.textContent=email; footerEmail.style.display='';
+    } else {
+      footerEmail.href='/messages'; footerEmail.textContent=T('footer_message_link','Send us a message'); footerEmail.style.display='';
+    }
+  }
+  const teamLink=document.getElementById('view-full-team');
+  if(teamLink){ teamLink.href='/pricing'; teamLink.classList.remove('hidden'); teamLink.textContent=T('team_view_all','View full team')+' →'; }
   setText('f-label-name', T('form_label_name','Full Name *'));
   setText('f-label-store', T('form_label_store','Desired Brand / Niche Name *'));
   setText('f-label-niche', T('form_label_niche','Preferred Niche *'));
@@ -632,16 +633,16 @@ async function loadContent(){
   const waNum=CONTENT.whatsapp_number||'447411200927';
   const chatLink='/messages';
   const legacyCta=/^(Talk to Us Directly|Chat on WhatsApp)$/i;
-  const heroSecondary = CONTENT.hero_cta_secondary && !legacyCta.test(CONTENT.hero_cta_secondary.trim()) ? CONTENT.hero_cta_secondary : 'See how it works';
-  const heroBook = CONTENT.hero_cta_primary && !legacyCta.test(CONTENT.hero_cta_primary.trim()) ? CONTENT.hero_cta_primary : 'Start selling';
+  const heroSecondary = CONTENT.hero_cta_secondary && !legacyCta.test(CONTENT.hero_cta_secondary.trim()) ? CONTENT.hero_cta_secondary : 'Chat with us';
+  const heroBook = CONTENT.hero_cta_primary && !legacyCta.test(CONTENT.hero_cta_primary.trim()) ? CONTENT.hero_cta_primary : 'See pricing';
   const heroBookEl=document.getElementById('hero-book');
-  if(heroBookEl) heroBookEl.innerHTML=sanitize(heroBook)+' <span aria-hidden="true">→</span>';
+  if(heroBookEl){ heroBookEl.innerHTML=sanitize(heroBook)+' <span aria-hidden="true">→</span>'; heroBookEl.href='/pricing'; heroBookEl.removeAttribute('target'); heroBookEl.removeAttribute('rel'); }
   const heroSecondaryEl=document.getElementById('hero-pricing');
-  if(heroSecondaryEl) heroSecondaryEl.innerHTML=sanitize(heroSecondary)+' <span aria-hidden="true">→</span>';
+  if(heroSecondaryEl){ heroSecondaryEl.innerHTML=sanitize(heroSecondary)+' <span aria-hidden="true">→</span>'; heroSecondaryEl.href=whatsappLink(waNum, 'Hi Nexatech! Quick question about your store packages.'); heroSecondaryEl.target='_blank'; heroSecondaryEl.rel='noopener'; }
   const navWa=document.getElementById('nav-whatsapp'); if(navWa) navWa.href=whatsappLink(waNum, `Hi Nexatech! Quick question about your store packages.`);
   const drawerWa=document.getElementById('drawer-wa'); if(drawerWa) drawerWa.href=whatsappLink(waNum, `Hi Nexatech! Quick question about your store packages.`);
   const ctaWa=document.getElementById('cta-wa'); if(ctaWa) ctaWa.href=whatsappLink(waNum, `Hi Nexatech! I'm ready to own a store that sells what's the next step?`);
-  for(const sel of ['#nav-book','#drawer-book','#hero-book','#cta-book']){
+  for(const sel of ['#nav-book','#drawer-book','#cta-book']){
     const el=document.querySelector(sel);
     if(el){ el.href=chatLink; el.removeAttribute('target'); el.removeAttribute('rel'); }
   }
@@ -737,7 +738,7 @@ function renderPortfolio(filter){
   const grid=$('#portfolio-grid'); if(!grid) return; grid.innerHTML='';
   const filtered = filter==='All'? PORTFOLIO : PORTFOLIO.filter(p=> (p.category||'').toLowerCase()===filter.toLowerCase() || (p.tags||'').toLowerCase().includes(filter.toLowerCase()));
   if(filtered.length===0){
-    grid.innerHTML='<p class="sub">'+sanitize(T('portfolio_empty','No stores in this category yet - check back soon or view All.'))+'</p>';
+    grid.innerHTML='<div class="empty-note">'+sanitize(T('portfolio_empty','No stores in this category yet - check back soon or view All.'))+'</div>';
     return;
   }
   // Fast path: cards + shadows render instantly (class 'in' from the start).
@@ -832,12 +833,26 @@ function updateModal(){
   $('#modal-title').textContent=item.caption||'Store';
   $('#modal-result').textContent=item.result_stat||'';
   $('#modal-desc').textContent=item.case_study_text||T('modal_fallback_desc','A fully-configured dropshipping store built for conversions - premium theme, winning products, and automated fulfillment.');
-  const waNum=CONTENT.whatsapp_number||'447411200927';
-  $('#modal-cta').textContent=T('modal_cta','Start a Store Like This')+' →';
-  $('#modal-cta').href=whatsappLink(waNum, `Hi Nexatech! I love the ${item.category||''} store "${item.caption||''}" I want a store like this. How do we start?`);
-  $('#modal-cta').onclick=()=>track('cta_click','modal-cta',{store:item.caption});
+  const modalCta=$('#modal-cta');
+  if(modalCta){
+    modalCta.textContent=T('modal_cta','Start a Store Like This')+' →';
+    modalCta.href='/pricing';
+    modalCta.removeAttribute('target');
+    modalCta.removeAttribute('rel');
+    modalCta.onclick=()=>track('cta_click','modal-cta',{store:item.caption});
+  }
   const modalDemo=$('#modal-demo');
-  if(modalDemo){ modalDemo.classList.add('hidden'); modalDemo.removeAttribute('href'); modalDemo.onclick=null; }
+  if(modalDemo){
+    const demoUrl=safeHttpUrl(item.demo_url);
+    if(demoUrl){
+      modalDemo.href=demoUrl; modalDemo.target='_blank'; modalDemo.rel='noopener';
+      modalDemo.textContent=T('modal_demo_cta','Live Demo')+' ↗';
+      modalDemo.classList.remove('hidden');
+      modalDemo.onclick=()=>track('cta_click','modal-demo',{store:item.caption});
+    } else {
+      modalDemo.classList.add('hidden'); modalDemo.removeAttribute('href'); modalDemo.onclick=null;
+    }
+  }
 }
 function closeModal(){
   $('#portfolio-modal').classList.remove('open');
@@ -877,6 +892,9 @@ async function loadMedia(){
     fetch('/api/team').then(r=>r.json()).catch(()=>[]),
   ]);
   const pGrid=$('#proof-grid'); if(pGrid){ pGrid.innerHTML='';
+  if(proof.length===0){
+    pGrid.innerHTML='<div class="empty-note">'+sanitize(T('proof_empty','Sales proof is being added.'))+'</div>';
+  }
   proof.forEach(item=>{
     const c=document.createElement('div'); c.className='proof-card in';
     const k=mediaKind(item.url);
@@ -889,6 +907,18 @@ async function loadMedia(){
   });
   watchLazyVideo(pGrid);}
   const tGrid=$('#testi-grid'); if(tGrid){ tGrid.innerHTML='';
+  const testiEmpty=$('#testi-empty');
+  const testiWrap=$('#testi-viewport')?.closest('.testi-carousel-wrap');
+  const testiDots=$('#testi-dots');
+  if(testi.length===0){
+    if(testiEmpty){ testiEmpty.textContent=T('testimonials_empty','Client testimonials are on their way.'); testiEmpty.classList.remove('hidden'); }
+    if(testiWrap) testiWrap.style.display='none';
+    if(testiDots) testiDots.style.display='none';
+  } else {
+    if(testiEmpty) testiEmpty.classList.add('hidden');
+    if(testiWrap) testiWrap.style.display='';
+    if(testiDots) testiDots.style.display='';
+  }
   testi.forEach(item=>{
     const k=mediaKind(item.url);
     const isVideo=k==='video';
@@ -901,16 +931,17 @@ async function loadMedia(){
   try{ initTestiCarousel(); }catch(e){ console.warn('testi carousel', e.message); }
   }
   try{
-    const revR=await fetch('/api/media?type=reviews'); const reviews=await revR.json();
+    const hasSection=key=>{ const s=SECTIONS.find(x=>x.key===key); return !s || !!s.visible; };
+    const showSection=(id,key,on)=>{ const sec=document.getElementById(id); if(!sec) return; const enabled=on&&hasSection(key); sec.hidden=!enabled; sec.style.display=enabled?'':'none'; };
     const rGrid=$('#reviews-grid'); const empty=$('#reviews-empty');
     if(rGrid){
       rGrid.innerHTML='';
       if(reviews.length===0){
-        if(empty) empty.classList.add('hidden');
-        const sec=$('#reviews'); if(sec){ sec.hidden=true; sec.style.display='none'; }
+        if(empty){ empty.textContent=T('reviews_empty','Customer reviews are on their way.'); empty.classList.remove('hidden'); empty.setAttribute('aria-hidden','false'); }
+        showSection('reviews','reviews',true);
       } else {
         if(empty) empty.classList.add('hidden');
-        const sec=$('#reviews'); if(sec){ sec.hidden=false; sec.style.display=''; }
+        showSection('reviews','reviews',true);
         reviews.forEach((item, idx)=>{
           const kind=mediaKind(item.url);
           const isVideo=kind==='video';
@@ -945,11 +976,11 @@ async function loadMedia(){
     if(cGrid){
       cGrid.innerHTML='';
       if(certs.length===0){
-        if(cEmpty) cEmpty.classList.add('hidden');
-        const sec=$('#certificates'); if(sec){ sec.hidden=true; sec.style.display='none'; }
+        if(cEmpty){ cEmpty.textContent=T('certs_empty','Certificates and awards are on their way.'); cEmpty.classList.remove('hidden'); cEmpty.setAttribute('aria-hidden','false'); }
+        showSection('certificates','certificates',true);
       } else {
         if(cEmpty) cEmpty.classList.add('hidden');
-        const sec=$('#certificates'); if(sec){ sec.hidden=false; sec.style.display=''; }
+        showSection('certificates','certificates',true);
         certs.forEach((item)=>{
           const card=document.createElement('div'); card.className='certs-card in';
           card.innerHTML=`<img src="${item.url}" alt="${sanitize(item.alt_text||item.caption||T('cert_caption_fallback','Certificate'))}" loading="lazy" decoding="async"><div class="caption">${sanitize(item.caption||T('cert_caption_fallback','Certificate'))}</div>`;
@@ -966,26 +997,15 @@ async function loadMedia(){
     }
   }catch(e){ console.error('certs load',e); }
   const tGrid2=$('#team-grid'); if(tGrid2){ tGrid2.innerHTML='';
-  let teamExpanded=false;
-  function renderTeamList(){
-    tGrid2.innerHTML='';
-    const vis=teamExpanded?team:team.slice(0,4);
-    vis.forEach((m)=>{
-      const card=document.createElement('div'); card.className='team-card in';
-      const socials=[[m.tiktok_url,'TikTok'],[m.instagram_url,'Instagram']].map(([url,label])=>{const href=safeHttpUrl(url);return href?`<a href="${href}" target="_blank" rel="noopener">${label} &rarr;</a>`:'';}).join('');
-      card.innerHTML=`<img src="${m.photo_url||'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=200'}" alt="${sanitize(m.name)}" loading="lazy" decoding="async"><div><h4>${sanitize(m.name)}</h4><small>${sanitize(m.role)}</small><p>${sanitize(m.credibility_note)}</p>${socials?`<div class="team-socials">${socials}</div>`:''}</div>`;
-      tGrid2.appendChild(card);
-    });
-    const more=$('#view-full-team');
-    if(more){
-      if(team.length>4){
-        more.classList.remove('hidden');
-        more.textContent=(teamExpanded ? 'Show less' : T('team_view_all','View full team')+' →');
-      } else more.classList.add('hidden');
-    }
+  if(team.length===0){
+    tGrid2.innerHTML='<div class="empty-note">'+sanitize(T('team_empty','Team profiles are being added.'))+'</div>';
   }
-  renderTeamList();
-  $('#view-full-team')?.addEventListener('click', e=>{ e.preventDefault(); teamExpanded=!teamExpanded; renderTeamList(); document.getElementById('experts')?.scrollIntoView({behavior:'smooth'}); });
+  team.forEach((m)=>{
+    const card=document.createElement('div'); card.className='team-card in';
+    const socials=[[m.tiktok_url,'TikTok'],[m.instagram_url,'Instagram']].map(([url,label])=>{const href=safeHttpUrl(url);return href?`<a href="${href}" target="_blank" rel="noopener">${label} &rarr;</a>`:'';}).join('');
+    card.innerHTML=`<img src="${m.photo_url||'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=200'}" alt="${sanitize(m.name)}" loading="lazy" decoding="async"><div><h4>${sanitize(m.name)}</h4><small>${sanitize(m.role)}</small><p>${sanitize(m.credibility_note)}</p>${socials?`<div class="team-socials">${socials}</div>`:''}</div>`;
+    tGrid2.appendChild(card);
+  });
   }
 }
 

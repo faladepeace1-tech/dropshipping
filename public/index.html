@@ -147,6 +147,7 @@
 <script type="text/javascript">(function(w,d,s,r,n){w.TrustpilotObject=n;w[n]=w[n]||function(){(w[n].q=w[n].q||[]).push(arguments)};var a=d.createElement(s),b=d.getElementsByTagName(s)[0];a.async=1;a.src=r;b.parentNode.insertBefore(a,b);})(window,document,'script','https://invitejs.trustpilot.com/tp.min.js','tp');tp('register','b3oK9myRNz8iUn4a');</script>
 <script src="/vendor/gsap/dist/gsap.min.js" defer></script>
 <script src="/vendor/gsap/dist/ScrollTrigger.min.js" defer></script>
+<script src="https://widget.trustpilot.com/bootstrap/v5/tp.widget.bootstrap.min.js" async></script>
 </head>
 <body class="nx-home">
 <a class="skip-link" href="#hero">Skip to content</a>
@@ -158,17 +159,18 @@
   <div class="hero-inner">
     <div class="hero-copy">
       <p class="hero-eyebrow"><span aria-hidden="true"></span>Nexatech Dropshipping</p>
-      <h1 class="hero-title" id="hero-title"><span class="hero-line"><span>Products that sell,</span></span><span class="hero-line"><span><em>delivered without the inventory.</em></span></span></h1>
-      <p class="hero-sub" id="hero-subtitle">We source, list and ship winning products so you can focus on growing the store.</p>
+      <h1 class="hero-title" id="hero-title"><span class="hero-line"><span>We build your dropshipping store in 7 to 14 days.</span></span><span class="hero-line"><span><em>You own 100%.</em></span></span></h1>
+      <p class="hero-sub" id="hero-subtitle">Products, suppliers, payments and design, all set up and handed over to you. No hype, no guaranteed-sales promises, just a store built properly.</p>
       <div class="hero-ctas">
-        <a class="btn btn-primary" id="hero-book" href="/messages">Start selling <span aria-hidden="true">→</span></a>
-        <a class="btn btn-link" id="hero-pricing" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></a>
+        <a class="btn btn-primary" id="hero-book" href="/pricing">See pricing <span aria-hidden="true">→</span></a>
+        <a class="btn btn-link" id="hero-pricing" href="https://wa.me/447411200927?text=Hi%20Nexatech!%20Quick%20question%20about%20your%20store%20packages." target="_blank" rel="noopener">Chat with us <span aria-hidden="true">→</span></a>
       </div>
       <ul class="hero-trust" aria-label="Service highlights">
-        <li id="trust-1"><b>Fast shipping.</b></li>
-        <li id="trust-2"><b>Vetted suppliers.</b></li>
-        <li id="trust-3"><b>Real support.</b></li>
+        <li id="trust-1"><b>Done-for-you build.</b></li>
+        <li id="trust-2"><b>You own everything.</b></li>
+        <li id="trust-3"><b>Real support after handover.</b></li>
       </ul>
+      <div class="hero-trustpilot trustpilot-widget" data-locale="en-GB" data-template-id="5419b6ffb0d04a076446a9af" data-businessunit-id="b3oK9myRNz8iUn4a" data-style-height="24px" data-style-width="100%" data-theme="light"><a href="https://www.trustpilot.com/review/nexatechds.com" target="_blank" rel="noopener">Review us on Trustpilot</a></div>
     </div>
     <div class="hero-visual" id="hero-visual">
       <div class="hero-stage" id="hero-stage" data-scene="store">
@@ -246,14 +248,14 @@
         <div class="dm-promo-copy">
           <div class="section-kicker"><span>01</span><span class="eyebrow">Private Messages</span></div>
           <h2 class="dm-promo-title" id="dm-promo-title">Talk to me directly.</h2>
-          <p class="dm-promo-sub">Questions about products, payments, suppliers or the build? Send a private message and we will answer in the open.</p>
+          <p class="dm-promo-sub" id="dm-promo-subtitle">Questions about products, payments, suppliers or the build? Send a private message and we will reply personally.</p>
           <div class="dm-promo-points">
             <span>Private thread</span>
             <span>Files and offers in one place</span>
             <span>No mailing list</span>
           </div>
           <div class="dm-promo-actions">
-            <a class="btn btn-primary" href="/messages">Start a private chat <span aria-hidden="true">→</span></a>
+            <a class="btn btn-primary" id="dm-promo-cta" href="/messages">Start a private chat <span aria-hidden="true">→</span></a>
             <a class="btn btn-link" href="/faq">Read the FAQ</a>
           </div>
         </div>
@@ -306,7 +308,7 @@
       <div>
         <div class="eyebrow" id="dropshipping-eyebrow">What Is Dropshipping?</div>
         <h2 class="h2" id="dropshipping-title">What Is Dropshipping? A Simple Explanation</h2>
-        <p class="sub" id="dropshipping-subtitle">What dropshipping really is, in simple English — no big grammar.</p>
+        <p class="sub" id="dropshipping-subtitle">What dropshipping is, explained in simple English.</p>
       </div>
     </div>
     <div class="duo">
@@ -320,7 +322,13 @@
         <p class="ds-job" id="dropshipping-job">Your job is just to bring customers and sell. The supplier's job is to send the product.</p>
         <div class="ds-profit">
           <b id="dropshipping-profit-title">How you make profit</b>
-          <p id="dropshipping-profit-text">You find a product that costs, say, $100 from the supplier. You sell it in your shop for $250. The supplier gets their $100, you keep the $150 difference. That's your profit. You don't pay for the product until someone actually buys it — so there's no risk of buying things that won't sell.</p>
+          <p id="dropshipping-profit-text">You don't pay for the product until a customer buys it, so you don't hold stock. Your main costs are your store, your marketing and your time, and results depend on your product, your marketing and your effort.</p>
+          <div class="ds-profit-example" aria-label="Profit example">
+            <div><span>Supplier charges</span><b id="dropshipping-profit-supplier">$20</b></div>
+            <div><span>You sell it for</span><b id="dropshipping-profit-price">$45</b></div>
+            <div><span>Gross margin</span><b id="dropshipping-profit-margin">$25</b></div>
+          </div>
+          <p class="ds-profit-note" id="dropshipping-profit-note">This is before advertising and payment fees. Not every product or ad will be profitable.</p>
         </div>
       </div>
       <figure class="duo-media">
@@ -390,7 +398,7 @@
       </div>
     </div>
     <div class="team-grid" id="team-grid"></div>
-    <div class="section-action"><a href="#" id="view-full-team" class="btn btn-link hidden">View full team <span aria-hidden="true">→</span></a></div>
+    <div class="section-action"><a href="/pricing" id="view-full-team" class="btn btn-link">View full team <span aria-hidden="true">→</span></a></div>
   </div>
 </section>
 
@@ -479,6 +487,7 @@
         <p class="sub" id="testimonials-subtitle">Honest feedback from store owners.</p>
       </div>
     </div>
+    <div id="testi-empty" class="empty-note hidden">Client testimonials are on their way.</div>
     <div class="testi-carousel-wrap">
       <button class="testi-nav prev" id="testi-prev" aria-label="Previous testimonials">‹</button>
       <div class="testi-viewport" id="testi-viewport">
@@ -646,6 +655,7 @@
           <a href="#" id="soc-tiktok" aria-label="TikTok" target="_blank" rel="noopener">TikTok</a>
           <a href="#" id="soc-facebook" aria-label="Facebook" target="_blank" rel="noopener" style="display:none">Facebook</a>
           <a href="#" id="soc-youtube" aria-label="YouTube" target="_blank" rel="noopener" style="display:none">YouTube</a>
+          <a href="#" id="soc-linkedin" aria-label="LinkedIn" target="_blank" rel="noopener" style="display:none">LinkedIn</a>
         </div>
       </div>
       <nav class="footer-col" aria-label="Explore">
@@ -693,7 +703,7 @@
       <h3 id="modal-title">Store Name</h3>
       <div id="modal-result"></div>
       <p id="modal-desc"></p>
-      <a id="modal-cta" href="#" target="_blank" class="btn btn-primary">Start a Store Like This <span aria-hidden="true">→</span></a>
+      <a id="modal-cta" href="/pricing" class="btn btn-primary">Start a Store Like This <span aria-hidden="true">→</span></a>
       <a id="modal-demo" href="#" target="_blank" rel="noopener" class="btn btn-ghost hidden">Live Demo ↗</a>
     </div>
   </div>

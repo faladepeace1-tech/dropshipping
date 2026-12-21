@@ -37,7 +37,8 @@ const state = {
   ordersLoading: false,
   pendingEmail: '',
   resendUntil: 0,
-  resendTimer: null
+  resendTimer: null,
+  guestSending: false
 };
 
 try {
@@ -47,6 +48,18 @@ try {
 
 const els = {
   auth: $('#dm-auth'),
+  guest: $('#dm-guest'),
+  guestForm: $('#dm-guest-form'),
+  guestName: $('#dm-guest-name'),
+  guestWhatsapp: $('#dm-guest-whatsapp'),
+  guestBody: $('#dm-guest-body'),
+  guestWebsite: $('#dm-guest-website'),
+  guestError: $('#dm-guest-error'),
+  guestSubmit: $('#dm-guest-submit'),
+  guestSuccess: $('#dm-guest-success'),
+  guestSuccessText: $('#dm-guest-success-text'),
+  guestAgain: $('#dm-guest-again'),
+  guestNotice: $('#dm-guest-notice'),
   chat: $('#dm-chat'),
   emailForm: $('#dm-email-form'),
   emailInput: $('#dm-email'),
@@ -207,12 +220,80 @@ window.NexatechHandleBack = () => {
 function showAuth(message) {
   state.me = null;
   state.pendingEmail = '';
+  state.guestSending = false;
   clearInterval(state.resendTimer);
+  clearToken();
+  try { Promise.resolve(clearDmPush('user')).catch(() => {}); } catch {}
   calls.stopWatching?.();
+  closePayment();
   disconnectStream();
   clearInterval(state.pollTimer);
-  const error = message && /closed/i.test(message) ? 'session_closed' : 'session_expired';
-  location.replace('/login?error=' + encodeURIComponent(error));
+  setHidden(els.chat, true);
+  setHidden(els.guest, false);
+  setHidden(els.guestForm, false);
+  setHidden(els.guestSuccess, true);
+  document.body.classList.remove('dm-keyboard-open');
+  if (els.guestNotice) {
+    const notice = message
+      ? (/closed/i.test(message)
+        ? 'That chat was closed by Nexatech. Ask a new question below, or sign in to start a fresh private chat.'
+        : 'Your session expired. Ask a quick question below, or sign in to reopen your private chat.')
+      : '';
+    els.guestNotice.textContent = notice;
+    setHidden(els.guestNotice, !notice);
+  }
+  if (els.guestName) setTimeout(() => els.guestName?.focus(), 80);
+}
+
+async function submitGuest() {
+  if (state.guestSending) return;
+  const name = String(els.guestName?.value || '').replace(/\s+/g, ' ').trim();
+  const whatsapp = String(els.guestWhatsapp?.value || '').trim();
+  const body = String(els.guestBody?.value || '').trim();
+  const website = String(els.guestWebsite?.value || '').trim();
+  if (els.guestError) els.guestError.textContent = '';
+  if (name.length < 2) {
+    if (els.guestError) els.guestError.textContent = 'Please enter your name.';
+    els.guestName?.focus();
+    return;
+  }
+  if (body.length < 2) {
+    if (els.guestError) els.guestError.textContent = 'Type your first question.';
+    els.guestBody?.focus();
+    return;
+  }
+  state.guestSending = true;
+  if (els.guestSubmit) {
+    els.guestSubmit.disabled = true;
+    els.guestSubmit.textContent = 'Sending...';
+  }
+  try {
+    const data = await api('/api/dm/guest', {
+      method: 'POST',
+      body: JSON.stringify({ name, whatsapp, body, website })
+    });
+    if (els.guestSuccessText) els.guestSuccessText.textContent = data.message || 'Thanks. Your question is with our team.';
+    setHidden(els.guestForm, true);
+    setHidden(els.guestSuccess, false);
+    setHidden(els.guestNotice, true);
+    try { localStorage.setItem('dm_guest_name', name); } catch {}
+  } catch (e) {
+    if (els.guestError) els.guestError.textContent = e.message || 'Could not send your question. Please try again.';
+  } finally {
+    state.guestSending = false;
+    if (els.guestSubmit) {
+      els.guestSubmit.disabled = false;
+      els.guestSubmit.textContent = 'Send my question';
+    }
+  }
+}
+
+function resetGuestForm() {
+  setHidden(els.guestSuccess, true);
+  setHidden(els.guestForm, false);
+  if (els.guestError) els.guestError.textContent = '';
+  if (els.guestBody) els.guestBody.value = '';
+  setTimeout(() => els.guestBody?.focus(), 60);
 }
 
 async function loadBrand() {
@@ -235,12 +316,19 @@ async function loadBrand() {
     if (wa && waLink) {
       waLink.href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Hi Nexatech, I need help with my Messages account');
     }
+    if (wa) {
+      const guestText = encodeURIComponent('Hi Nexatech, I have a question about getting a dropshipping store.');
+      [$('#dm-guest-wa'), $('#dm-guest-wa-success')].forEach((link) => {
+        if (link) link.href = 'https://wa.me/' + wa + '?text=' + guestText;
+      });
+    }
   } catch {}
 }
 
 function showChat(user) {
   state.me = user;
   setHidden(els.auth, true);
+  setHidden(els.guest, true);
   setHidden(els.chat, false);
   if (els.input) setTimeout(() => els.input.focus(), 80);
 }
@@ -1236,6 +1324,10 @@ function resetViewportBaseline() {
 
 function bind() {
   setupTheme(els.themeBtn);
+  els.guestForm?.addEventListener('submit', (e) => { e.preventDefault(); submitGuest(); });
+  els.guestAgain?.addEventListener('click', resetGuestForm);
+  els.guestBody?.addEventListener('input', () => { if (els.guestError) els.guestError.textContent = ''; });
+  els.guestName?.addEventListener('input', () => { if (els.guestError) els.guestError.textContent = ''; });
   setupQuickReplies(els.quickReplies, els.input);
   setupTabKeyboard(els.tabbar);
   $$('[data-dm-tab]', els.tabbar || document).forEach((button) => {
@@ -1397,6 +1489,8 @@ function bind() {
 async function boot() {
   bind();
   loadBrand();
+  const savedGuestName = localStorage.getItem('dm_guest_name') || '';
+  if (els.guestName && savedGuestName) els.guestName.value = savedGuestName;
   const savedEmail = localStorage.getItem('dm_user_email') || '';
   if (els.emailInput && savedEmail) els.emailInput.value = savedEmail;
   try {

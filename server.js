@@ -18,6 +18,8 @@ import { initDb, getDb, reseedDefaults, usePg } from './db.js';
 import { COUNTRY_GUIDE_COUNT, REVIEWED_COUNTRY_GUIDE_COUNT, reviewedCountryGuideSitemapEntries, countryGuidePageCount, getCountryGuide, renderCountryGuide, renderCountryHub } from './country-guides.js';
 import { SERVICE_PAGES, getServicePage, renderServicesHub, renderServicePage, serviceSitemapEntries } from './service-pages.js';
 import { dmGoogleConfig, buildGoogleAuthUrl, validateGoogleProfile, exchangeGoogleCode } from './dm-auth.js';
+import { validateGuestInquiry } from './guest-messages.js';
+import { registerWorkspaceRoutes } from './workspace.js';
 let googleModule = null;
 async function loadGoogle(){
   if(!googleModule) googleModule = await import('googleapis');
@@ -27,7 +29,23 @@ async function loadGoogle(){
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PORT = process.env.PORT || 3000;
-const SITE_URL = (process.env.SITE_URL || 'https://nexatechds.com').trim().replace(/\/+$/, '').replace(/^(https?:\/\/)www\./i, '$1');
+const CANONICAL_ORIGIN = 'https://nexatechds.com';
+const CANONICAL_HOST = 'nexatechds.com';
+function normalizeConfiguredSiteUrl(value){
+  const raw = String(value || '').trim();
+  if(!raw) return CANONICAL_ORIGIN;
+  try {
+    const url = new URL(raw);
+    if(!/^https?:$/.test(url.protocol)) return CANONICAL_ORIGIN;
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    if(host === CANONICAL_HOST || host === 'www.' + CANONICAL_HOST || host.endsWith('.onrender.com') || host === 'dropshippingstore.dpdns.org' || host.endsWith('.dropshippingstore.dpdns.org')) return CANONICAL_ORIGIN;
+    return url.origin;
+  } catch {
+    return CANONICAL_ORIGIN;
+  }
+}
+const SITE_URL = normalizeConfiguredSiteUrl(process.env.SITE_URL);
+const SEO_SITE_URL = CANONICAL_ORIGIN;
 const MS_STORE_URL = 'https://apps.microsoft.com/store/detail/9NMCWRF12RZL?cid=DevShareMCLPCS';
 const VISIT_HOME_URL = (() => {
   const fallback = 'https://nexatechds.com/';
@@ -318,13 +336,45 @@ try {
 
 const app = express();
 app.set('trust proxy', 1); // Required for Render + Cloudflare (X-Forwarded-For) + express-rate-limit
-app.use((req, res, next) => {
-  const host = String(req.headers.host || '').split(':')[0].toLowerCase();
-  if (host === 'www.nexatechds.com') {
-    const status = req.method === 'GET' || req.method === 'HEAD' ? 301 : 308;
-    return res.redirect(status, `https://nexatechds.com${req.originalUrl || '/'}`);
+const HEALTH_CHECK_PATHS = new Set(['/health', '/healthz', '/api/health']);
+function firstHeaderValue(value){
+  return String(Array.isArray(value) ? value[0] : value || '').split(',')[0].trim();
+}
+function hostnameFromHeader(value){
+  const raw = firstHeaderValue(value);
+  if(!raw) return '';
+  if(raw.startsWith('[')){
+    const end = raw.indexOf(']');
+    return (end > 0 ? raw.slice(0, end + 1) : raw).toLowerCase();
   }
-  next();
+  return raw.split(':')[0].toLowerCase().replace(/\.$/, '');
+}
+function requestHostname(req){
+  return hostnameFromHeader(req.headers['x-forwarded-host']) || hostnameFromHeader(req.headers.host);
+}
+function requestProtocol(req){
+  return (firstHeaderValue(req.headers['x-forwarded-proto']) || req.protocol || 'http').toLowerCase();
+}
+function isLocalHostname(host){
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+}
+app.use((req, res, next) => {
+  const pathname = String(req.path || '/');
+  const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  if (HEALTH_CHECK_PATHS.has(normalizedPath)) return next();
+  const host = requestHostname(req);
+  if (!host || isLocalHostname(host)) return next();
+  const proto = requestProtocol(req);
+  const isApex = host === CANONICAL_HOST;
+  const shouldCanonicalize = isApex || host === 'www.' + CANONICAL_HOST || host.endsWith('.onrender.com');
+  if (!shouldCanonicalize) return next();
+  const needsHttps = isApex && proto !== 'https';
+  if (isApex && !needsHttps) return next();
+  const target = `${CANONICAL_ORIGIN}${req.originalUrl || '/'}`;
+  const current = `${proto}://${host}${req.originalUrl || '/'}`;
+  if (target === current) return next();
+  const status = req.method === 'GET' || req.method === 'HEAD' ? 301 : 308;
+  return res.redirect(status, target);
 });
 // gzip (70%+ smaller JS/CSS/JSON/HTML) - biggest speedup on slow mobile networks.
 // Versioned assets (?v=) are immutable; HTML revalidates via ETag.
@@ -335,7 +385,7 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net', 'https://www.googletagmanager.com', 'https://www.google-analytics.com', 'https://www.clarity.ms', 'https://scripts.clarity.ms'],
+      scriptSrc: ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net', 'https://www.googletagmanager.com', 'https://www.google-analytics.com', 'https://www.clarity.ms', 'https://scripts.clarity.ms', 'https://invitejs.trustpilot.com', 'https://widget.trustpilot.com'],
       scriptSrcAttr: ["'unsafe-inline'"],
       styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
       fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
@@ -402,6 +452,7 @@ const leadLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, message: { er
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: { error: 'Too many login attempts' } });
 const dmAuthLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts - please try again in a few minutes.' } });
 const dmMsgLimiter = rateLimit({ windowMs: 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false, message: { error: 'You are sending messages too fast - please slow down.' } });
+const dmGuestLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 6, standardHeaders: true, legacyHeaders: false, message: { error: 'You have sent several questions already - please wait a few minutes or use WhatsApp.' } });
 app.use('/api/', generalLimiter);
 
 // Static
@@ -448,6 +499,7 @@ function publicHeaderHtml(file){
       ${navLink('tools', '/tools', 'Tools')}
       ${navLink('app', '/nexatech-message', 'App')}
       ${navLink('about', '/why-nexatech', 'About')}
+      <a href="/workspace" id="nav-workspace">Client Login</a>
     </nav>
     <div class="nx-site-actions">
       <select id="fx-select" class="nx-site-fx" aria-label="Currency"></select>
@@ -471,6 +523,7 @@ function publicHeaderHtml(file){
     ${drawerLink('tools', '/tools', 'Tools')}
     ${drawerLink('app', '/nexatech-message', 'App')}
     ${drawerLink('about', '/why-nexatech', 'About')}
+    <a href="/workspace" id="drawer-workspace">Client Login</a>
     <label class="nx-site-drawer-currency">Currency <select id="fx-select-drawer" class="nx-site-fx" aria-label="Currency"></select></label>
     <a id="drawer-wa" href="${wa}" target="_blank" rel="noopener" class="nx-site-btn nx-site-ghost">WhatsApp</a>
     <a id="drawer-book" href="/messages" class="nx-site-btn nx-site-primary">Start a Chat</a>
@@ -485,7 +538,36 @@ function applyPublicHeader(html, file){
   return html.replace(/<body([^>]*)>/i, `<body$1>\n${header}`);
 }
 function normalizeSiteUrls(html){
-  return String(html || '').replace(/https?:\/\/(?:(?:www\.)?dropshippingstore\.dpdns\.org|www\.nexatechds\.com)/gi, SITE_URL);
+  return String(html || '').replace(/https?:\/\/(?:(?:www\.)?dropshippingstore\.dpdns\.org|(?:[a-z0-9-]+\.)*onrender\.com|(?:www\.)?nexatechds\.com)(?=[\/:?#"'\s<)]|$)/gi, SEO_SITE_URL);
+}
+function canonicalPathForFile(file){
+  const key = normalizePageKey(file).toLowerCase();
+  if(!key) return '';
+  if(key === 'index.html') return '/';
+  if(key === 'services/index.html') return '/services';
+  if(key === 'themes/index.html') return '/themes';
+  if(key === 'blog/index.html') return '/blog';
+  if(key === 'blog/countries.html') return '/blog/countries';
+  const countryPage = key.match(/^blog\/countries-page-(\d+)\.html$/);
+  if(countryPage) return Number(countryPage[1]) <= 1 ? '/blog/countries' : `/blog/countries/page/${Number(countryPage[1])}`;
+  if(key === 'privacy.html') return '/privacy';
+  if(key === 'terms.html') return '/terms';
+  if(/^(themes|blog|services)\/[a-z0-9-]+\.html$/.test(key)) return '/' + key.replace(/\.html$/, '');
+  if(/^[a-z0-9-]+\.html$/.test(key)) return '/' + key.replace(/\.html$/, '');
+  return '';
+}
+function ensureSeoHead(html, file){
+  const canonicalPath = canonicalPathForFile(file);
+  if(!canonicalPath || !/<\/head>/i.test(html)) return html;
+  const canonicalUrl = SEO_SITE_URL + canonicalPath;
+  const canonicalTag = `<link rel="canonical" href="${escapeHtml(canonicalUrl)}">`;
+  const ogTag = `<meta property="og:url" content="${escapeHtml(canonicalUrl)}">`;
+  const twitterTag = `<meta name="twitter:url" content="${escapeHtml(canonicalUrl)}">`;
+  let out = String(html)
+    .replace(/<link\b[^>]*\brel=["']canonical["'][^>]*>\s*/gi, '')
+    .replace(/<meta\b[^>]*\bproperty=["']og:url["'][^>]*>\s*/gi, '')
+    .replace(/<meta\b[^>]*\bname=["']twitter:url["'][^>]*>\s*/gi, '');
+  return out.replace(/<\/head>/i, `${canonicalTag}\n${ogTag}\n${twitterTag}\n</head>`);
 }
 function ensureHomeAppPromo(html, file){
   if(normalizePageKey(file) !== 'index.html') return html;
@@ -576,6 +658,7 @@ function finalizeHtml(html, file){
              .split('/css/pages.css').join('/css/pages.css?v='+ASSET_VER)
              .split('/css/premium.css').join('/css/premium.css?v='+ASSET_VER);
   const publicPage = /^(index|pricing|themes|faq|blog|tools|offers|privacy|terms|404|why-nexatech|nexatech-message)\.html$/i.test(file) || /(^|[\\/])(themes|blog|services)[\\/]/i.test(file);
+  if (publicPage) html = ensureSeoHead(html, file);
   const uiPage = publicPage || /^(checkout|messages|login)\.html$/i.test(file);
   const isHomePage = normalizePageKey(file) === 'index.html';
   const head = [];
@@ -632,7 +715,8 @@ function visitHomeRedirect(req){
   if (!VISIT_HOME_URL) return '';
   try {
     const target = new URL(VISIT_HOME_URL);
-    const requestHost = String(req.headers.host || '').split(':')[0].toLowerCase().replace(/^www\./,'');
+    const requestHost = requestHostname(req).replace(/^www\./, '');
+    if (!requestHost || isLocalHostname(requestHost)) return '';
     if (target.hostname.toLowerCase().replace(/^www\./,'') === requestHost) return '';
     return target.href;
   } catch {
@@ -671,11 +755,7 @@ app.get(['/pricing', '/pricing.html'], noCacheHtml((req, res)=>{
   catch(e){ return res.status(500).type('html').send('<h1>Pricing unavailable</h1><p><a href="/">Back to Home</a></p>'); }
 }));
 app.get(['/messages', '/messages.html'], noCacheHtml(async (req, res)=>{
-  try{
-    const user = await dmCurrentUser(req);
-    if(!user) return res.redirect(302, '/login');
-    return res.type('html').send(versionedHtml('messages.html'));
-  }
+  try{ return res.type('html').send(versionedHtml('messages.html')); }
   catch(e){ return res.status(500).type('html').send('<h1>Messages unavailable</h1><p><a href="/">Back to Home</a></p>'); }
 }));
 app.get(['/inbox', '/inbox.html'], noCacheHtml((req, res)=>{
@@ -687,6 +767,7 @@ app.get(['/privacy.html', '/privacy', '/terms.html', '/terms'], noCacheHtml((req
   try { return res.type('html').send(versionedHtml(file)); }
   catch(e){ return res.status(500).type('html').send('<h1>Page unavailable</h1><p><a href="/">Back to Home</a></p>'); }
 }));
+registerWorkspaceRoutes({ app, db, siteUrl: SITE_URL, assetVersion: ASSET_VER, sendGmailRaw, brandName: BRAND_NAME });
 const SEO_POSTS = [
   { slug:'how-to-start-dropshipping-with-500-dollars', title:'How to Start Dropshipping With $500', desc:'A realistic budget, validation steps, supplier checks and a 30-day launch plan.', date:'2026-11-16' },
   { slug:'ai-dropshipping-product-research', title:'How to Use AI for Dropshipping Product Research', desc:'An AI workflow that still depends on real demand, supplier and margin evidence.', date:'2026-11-14' },
@@ -760,12 +841,12 @@ function buildSitemapXml(themes = SEO_THEMES){
     ...serviceSitemapEntries().map(entry => ({ changefreq:'monthly', ...entry })),
     { loc:'/blog/countries', lastmod:countryHubLastmod, changefreq:'monthly', priority:'0.8' },
     ...reviewedEntries.map(entry => ({ ...entry, changefreq:'monthly', priority:'0.7' })),
-    { loc:'/privacy.html', lastmod:now, changefreq:'yearly', priority:'0.3' },
-    { loc:'/terms.html', lastmod:now, changefreq:'yearly', priority:'0.3' },
+    { loc:'/privacy', lastmod:now, changefreq:'yearly', priority:'0.3' },
+    { loc:'/terms', lastmod:now, changefreq:'yearly', priority:'0.3' },
     ...themes.map(t => ({ loc:'/themes/'+t.slug, lastmod:t.date || now, changefreq:'monthly', priority:'0.7' })),
     ...SEO_POSTS.map(p => ({ loc:'/blog/'+p.slug, lastmod:p.date, changefreq:'monthly', priority:'0.7' }))
   ];
-  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map(u => `  <url><loc>${xmlEscape(SITE_URL+u.loc)}</loc><lastmod>${u.lastmod}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`).join('\n') + '\n</urlset>\n';
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map(u => `  <url><loc>${xmlEscape(SEO_SITE_URL+u.loc)}</loc><lastmod>${/^\d{4}-\d{2}-\d{2}$/.test(String(u.lastmod || '')) ? u.lastmod : now}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`).join('\n') + '\n</urlset>\n';
 }
 function buildRssXml(){
   const items = SEO_POSTS.map(p => `    <item><title>${xmlEscape(p.title)}</title><link>${xmlEscape(SITE_URL+'/blog/'+p.slug)}</link><guid isPermaLink="true">${xmlEscape(SITE_URL+'/blog/'+p.slug)}</guid><pubDate>${new Date(p.date+'T09:00:00Z').toUTCString()}</pubDate><description>${xmlEscape(p.desc)}</description></item>`).join('\n');
@@ -787,10 +868,27 @@ function pageDefaultContent(def){
   if(def.key === 'llms-full.txt') return buildLlmsFullTxt();
   return fs.readFileSync(path.join(__dirname, 'public', def.key), 'utf8');
 }
+function normalizeSitemapXml(xml, fallback){
+  let out = normalizeSiteUrls(applyLivePrices(xml, 'sitemap.xml')).replace(/^\uFEFF/, '').trim();
+  if(!/<urlset\b/i.test(out)) out = normalizeSiteUrls(applyLivePrices(fallback, 'sitemap.xml')).replace(/^\uFEFF/, '').trim();
+  out = out.replace(/^\s*<\?xml[^>]*\?>\s*/i, '');
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' + out + '\n';
+}
 function sendTextPage(res, key, fallback, contentType){
   const override = getPageOverride(key);
-  if(override != null) return res.set('Cache-Control','no-cache').type(contentType).send(applyLivePrices(override, key));
-  return res.set('Cache-Control','public, max-age=3600').type(contentType).send(applyLivePrices(fallback, key));
+  let body = override != null ? applyLivePrices(override, key) : applyLivePrices(fallback, key);
+  if(key === 'sitemap.xml') body = normalizeSitemapXml(body, fallback);
+  const type = String(contentType || 'text/plain').toLowerCase();
+  res.set('Cache-Control', override != null ? 'no-cache' : 'public, max-age=3600');
+  res.set('Content-Type', type.includes('charset=') ? contentType : `${contentType}; charset=utf-8`);
+  return res.send(body);
+}
+function buildRobotsTxt(){
+  let raw = '';
+  try { raw = fs.readFileSync(path.join(__dirname, 'public', 'robots.txt'), 'utf8'); } catch {}
+  if(!raw) raw = 'User-agent: *\nAllow: /\n';
+  raw = normalizeSiteUrls(raw).replace(/^Sitemap:.*$/gmi, '').trimEnd();
+  return `${raw}\n\nSitemap: ${SEO_SITE_URL}/sitemap.xml\n`;
 }
 
 function escapeRegExp(value){
@@ -806,7 +904,7 @@ function absoluteUrl(value){
   if(!s) return '';
   if(/^https?:\/\//i.test(s)) return s;
   if(s.startsWith('//')) return 'https:' + s;
-  return SITE_URL + '/' + s.replace(/^\/+/, '');
+  return SEO_SITE_URL + '/' + s.replace(/^\/+/, '');
 }
 function safeThemeImage(value){
   let s = String(value || '').trim();
@@ -865,18 +963,18 @@ function themeListSchema(themes){
     '@graph': [
       {
         '@type': 'CollectionPage',
-        '@id': SITE_URL + '/themes#webpage',
-        url: SITE_URL + '/themes',
+        '@id': SEO_SITE_URL + '/themes#webpage',
+        url: SEO_SITE_URL + '/themes',
         name: 'Dropshipping Store Themes',
         description: 'Dropshipping store themes for fashion, beauty, gadgets and general ecommerce niches.',
-        isPartOf: { '@id': SITE_URL + '/#website' },
+        isPartOf: { '@id': SEO_SITE_URL + '/#website' },
         inLanguage: 'en'
       },
       {
         '@type': 'BreadcrumbList',
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_URL + '/' },
-          { '@type': 'ListItem', position: 2, name: 'Themes', item: SITE_URL + '/themes' }
+          { '@type': 'ListItem', position: 1, name: 'Home', item: SEO_SITE_URL + '/' },
+          { '@type': 'ListItem', position: 2, name: 'Themes', item: SEO_SITE_URL + '/themes' }
         ]
       },
       {
@@ -885,7 +983,7 @@ function themeListSchema(themes){
         itemListElement: themes.map((t, i) => ({
           '@type': 'ListItem',
           position: i + 1,
-          url: SITE_URL + themeHref(t),
+          url: SEO_SITE_URL + themeHref(t),
           name: t.name || 'Store Theme'
         }))
       }
@@ -900,7 +998,7 @@ function themeDetailSchema(theme){
     '@graph': [
       {
         '@type': 'Product',
-        '@id': SITE_URL + themeHref(theme) + '#product',
+        '@id': SEO_SITE_URL + themeHref(theme) + '#product',
         name: theme.name || 'Store Theme',
         description: theme.description || 'Dropshipping store theme from Nexatech.',
         image: absoluteUrl(safeThemeImage(theme.preview_url)),
@@ -910,15 +1008,15 @@ function themeDetailSchema(theme){
           price: price.toFixed(2),
           priceCurrency: currency,
           availability: 'https://schema.org/InStock',
-          url: SITE_URL + '/checkout?kind=theme&item=' + encodeURIComponent(String(theme.slug || ''))
+          url: SEO_SITE_URL + '/checkout?kind=theme&item=' + encodeURIComponent(String(theme.slug || ''))
         }
       },
       {
         '@type': 'BreadcrumbList',
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_URL + '/' },
-          { '@type': 'ListItem', position: 2, name: 'Themes', item: SITE_URL + '/themes' },
-          { '@type': 'ListItem', position: 3, name: theme.name || 'Store Theme', item: SITE_URL + themeHref(theme) }
+          { '@type': 'ListItem', position: 1, name: 'Home', item: SEO_SITE_URL + '/' },
+          { '@type': 'ListItem', position: 2, name: 'Themes', item: SEO_SITE_URL + '/themes' },
+          { '@type': 'ListItem', position: 3, name: theme.name || 'Store Theme', item: SEO_SITE_URL + themeHref(theme) }
         ]
       }
     ]
@@ -962,7 +1060,7 @@ function updateThemeHead(html, theme, metaDescription, imageUrl){
   const name = String(theme.name || 'Store Theme');
   const title = escapeHtml(name + ' | Nexatech');
   const desc = escapeHtml(metaDescription);
-  const canonical = escapeHtml(SITE_URL + themeHref(theme));
+  const canonical = escapeHtml(SEO_SITE_URL + themeHref(theme));
   const image = escapeHtml(absoluteUrl(imageUrl));
   html = replaceWith(html, /<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`);
   html = replaceWith(html, /<meta\s+name="description"\s+content="[^"]*"[^>]*>/i, `<meta name="description" content="${desc}">`);
@@ -1042,12 +1140,12 @@ function renderGenericThemeHtml(theme, themes){
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${escapeHtml(name)} | Nexatech</title>
 <meta name="description" content="${escapeHtml(clipText(desc, 160))}">
-<link rel="canonical" href="${escapeHtml(SITE_URL + themeHref(theme))}">
+<link rel="canonical" href="${escapeHtml(SEO_SITE_URL + themeHref(theme))}">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <meta property="og:title" content="${escapeHtml(name)} | Nexatech">
 <meta property="og:description" content="${escapeHtml(clipText(desc, 160))}">
 <meta property="og:type" content="product">
-<meta property="og:url" content="${escapeHtml(SITE_URL + themeHref(theme))}">
+<meta property="og:url" content="${escapeHtml(SEO_SITE_URL + themeHref(theme))}">
 <meta property="og:image" content="${escapeHtml(absoluteUrl(image))}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${escapeHtml(name)} | Nexatech">
@@ -1180,7 +1278,7 @@ app.get(['/blog', '/blog.html'], noCacheHtml((req, res)=> res.type('html').send(
 app.get(['/blog/dropshipping-payment-gateways-nigeria', '/blog/dropshipping-payment-gateways-nigeria.html'], (req, res)=> res.redirect(301, '/blog/how-to-start-dropshipping-in-nigeria'));
 app.get('/blog/countries.html', (req, res)=> res.redirect(301, '/blog/countries'));
 app.get('/blog/countries', noCacheHtml((req, res, next)=>{
-  try { return res.type('html').send(finalizeHtml(renderCountryHub(SITE_URL, { page: 1 }), 'blog/countries.html')); }
+  try { return res.type('html').send(finalizeHtml(renderCountryHub(SEO_SITE_URL, { page: 1 }), 'blog/countries.html')); }
   catch(e){ return next(); }
 }));
 app.get('/blog/countries/page/:page', noCacheHtml((req, res, next)=>{
@@ -1190,7 +1288,7 @@ app.get('/blog/countries/page/:page', noCacheHtml((req, res, next)=>{
   if(page === 1) return res.redirect(301, '/blog/countries');
   if(page < 1 || page > countryGuidePageCount()) return next();
   if(raw !== String(page)) return res.redirect(301, `/blog/countries/page/${page}`);
-  try { return res.type('html').send(finalizeHtml(renderCountryHub(SITE_URL, { page }), `blog/countries-page-${page}.html`)); }
+  try { return res.type('html').send(finalizeHtml(renderCountryHub(SEO_SITE_URL, { page }), `blog/countries-page-${page}.html`)); }
   catch(e){ return next(); }
 }));
 app.get('/blog/how-to-start-dropshipping-in-:slug.html', (req, res, next)=>{
@@ -1202,7 +1300,7 @@ app.get('/blog/how-to-start-dropshipping-in-:slug', noCacheHtml((req, res, next)
   const slug = String(req.params.slug || '').toLowerCase();
   const country = getCountryGuide(slug);
   if(!country) return next();
-  try { return res.type('html').send(finalizeHtml(renderCountryGuide(country, SITE_URL), 'blog/how-to-start-dropshipping-in-'+country.slug+'.html')); }
+  try { return res.type('html').send(finalizeHtml(renderCountryGuide(country, SEO_SITE_URL), 'blog/how-to-start-dropshipping-in-'+country.slug+'.html')); }
   catch(e){ return next(); }
 }));
 app.get(['/blog/:slug', '/blog/:slug.html'], noCacheHtml((req, res, next)=>{
@@ -1213,7 +1311,7 @@ app.get(['/blog/:slug', '/blog/:slug.html'], noCacheHtml((req, res, next)=>{
 }));
 app.get('/services.html', (req, res)=> res.redirect(301, '/services'));
 app.get('/services', noCacheHtml((req, res)=>{
-  try { return res.type('html').send(finalizeHtml(renderServicesHub(SITE_URL), 'services/index.html')); }
+  try { return res.type('html').send(finalizeHtml(renderServicesHub(SEO_SITE_URL), 'services/index.html')); }
   catch(e){ return res.status(500).type('text').send('Services page unavailable'); }
 }));
 app.get('/services/:slug.html', (req, res, next)=>{
@@ -1226,7 +1324,7 @@ app.get('/services/:slug', noCacheHtml((req, res, next)=>{
   const slug = String(req.params.slug || '').toLowerCase();
   const service = getServicePage(slug);
   if(!service) return next();
-  try { return res.type('html').send(finalizeHtml(renderServicePage(service, SITE_URL), 'services/'+service.slug+'.html')); }
+  try { return res.type('html').send(finalizeHtml(renderServicePage(service, SEO_SITE_URL), 'services/'+service.slug+'.html')); }
   catch(e){ return next(); }
 }));
 app.get('/tools.html', (req, res)=> res.redirect(301, '/tools'));
@@ -1248,8 +1346,12 @@ app.get('/llms.txt', (req, res)=> sendTextPage(res, 'llms.txt', buildLlmsTxt(), 
 app.get('/llms-full.txt', (req, res)=> sendTextPage(res, 'llms-full.txt', buildLlmsFullTxt(), 'text/plain'));
 app.get('/robots.txt', (req, res)=>{
   const override = getPageOverride('robots.txt');
-  if(override != null) return res.set('Cache-Control','no-cache').type('text/plain').send(override);
-  return res.sendFile(path.join(__dirname, 'public', 'robots.txt'));
+  let body = override != null ? normalizeSiteUrls(override) : buildRobotsTxt();
+  if(!/^User-agent:/mi.test(body) || !/^\s*Allow:\s*\/\s*$/mi.test(body)) body = buildRobotsTxt();
+  body = body.replace(/^Sitemap:.*$/gmi, '').trimEnd() + `\n\nSitemap: ${SEO_SITE_URL}/sitemap.xml\n`;
+  res.set('Cache-Control', override != null ? 'no-cache' : 'public, max-age=3600');
+  res.set('Content-Type', 'text/plain; charset=utf-8');
+  return res.status(200).send(body);
 });
 for(const manifest of ['site.webmanifest','manifest.webmanifest','inbox.webmanifest']){
   app.get('/'+manifest, (req, res)=>{
@@ -1444,6 +1546,18 @@ app.get('/api/content', async (req, res) => {
     else if (r.type === 'boolean') v = v === 'true';
     obj[r.key] = v;
   });
+  const envContent = {
+    social_instagram_url: process.env.SOCIAL_INSTAGRAM,
+    social_x_url: process.env.SOCIAL_X,
+    social_tiktok_url: process.env.SOCIAL_TIKTOK,
+    social_facebook_url: process.env.SOCIAL_FACEBOOK,
+    social_youtube_url: process.env.SOCIAL_YOUTUBE,
+    social_linkedin_url: process.env.SOCIAL_LINKEDIN,
+    footer_email: process.env.CONTACT_EMAIL
+  };
+  for(const [key,val] of Object.entries(envContent)){
+    if(typeof val === 'string' && val.trim()) obj[key] = val.trim();
+  }
   // also inject computed stats
   const stats = await db.prepare('SELECT metric,value FROM stats_cache').all();
   const statsObj = {};
@@ -1687,14 +1801,14 @@ app.get('/api/media', async (req, res) => {
 });
 
 app.post('/api/media', requireAuth, upload.single('file'), async (req, res) => {
-  const { type, category, url, caption, alt_text, tags, result_stat, case_study_text } = req.body;
+  const { type, category, url, demo_url, caption, alt_text, tags, result_stat, case_study_text } = req.body;
   let finalUrl = url;
   if (req.file) finalUrl = await persistUpload(req.file);
   if (!finalUrl) return res.status(400).json({ error: 'url or file required' });
   if (!type) return res.status(400).json({ error: 'type required (portfolio|hero|sales_proof|testimonials|reviews|certificates)' });
   const _orderRow = await db.prepare('SELECT COALESCE(MAX(display_order),0)+1 as n FROM media WHERE type=?').get(type);
   const order = _orderRow ? _orderRow.n : 1;
-  const info = await db.prepare('INSERT INTO media (type,category,url,caption,alt_text,tags,result_stat,case_study_text,display_order,published) VALUES (?,?,?,?,?,?,?,?,?,1)').run(type, category||'', finalUrl, caption||'', alt_text||'', tags||'', result_stat||'', case_study_text||'', order);
+  const info = await db.prepare('INSERT INTO media (type,category,url,demo_url,caption,alt_text,tags,result_stat,case_study_text,display_order,published) VALUES (?,?,?,?,?,?,?,?,?,?,1)').run(type, category||'', finalUrl, demo_url||'', caption||'', alt_text||'', tags||'', result_stat||'', case_study_text||'', order);
   const row = await db.prepare('SELECT * FROM media WHERE id=?').get(info.lastInsertRowid);
   // Hero uploads go live instantly
   if(type==='hero' && finalUrl){
@@ -1705,11 +1819,11 @@ app.post('/api/media', requireAuth, upload.single('file'), async (req, res) => {
 
 // URL-only upload (no file)
 app.post('/api/media/url', requireAuth, async (req, res) => {
-  const { type, category, url, caption, alt_text, tags, result_stat, case_study_text } = req.body;
+  const { type, category, url, demo_url, caption, alt_text, tags, result_stat, case_study_text } = req.body;
   if (!url || !type) return res.status(400).json({ error: 'url and type required' });
   const _orderRow2 = await db.prepare('SELECT COALESCE(MAX(display_order),0)+1 as n FROM media WHERE type=?').get(type);
   const order = _orderRow2 ? _orderRow2.n : 1;
-  const info = await db.prepare('INSERT INTO media (type,category,url,caption,alt_text,tags,result_stat,case_study_text,display_order,published) VALUES (?,?,?,?,?,?,?,?,?,1)').run(type, category||'', url, caption||'', alt_text||'', tags||'', result_stat||'', case_study_text||'', order);
+  const info = await db.prepare('INSERT INTO media (type,category,url,demo_url,caption,alt_text,tags,result_stat,case_study_text,display_order,published) VALUES (?,?,?,?,?,?,?,?,?,?,1)').run(type, category||'', url, demo_url||'', caption||'', alt_text||'', tags||'', result_stat||'', case_study_text||'', order);
   const row = await db.prepare('SELECT * FROM media WHERE id=?').get(info.lastInsertRowid);
   res.json(row);
 });
@@ -1724,6 +1838,7 @@ app.patch('/api/media/:id', requireAuth, upload.single('file'), async (req, res)
     type: req.body.type ?? existing.type,
     category: req.body.category ?? existing.category,
     url,
+    demo_url: req.body.demo_url ?? existing.demo_url,
     caption: req.body.caption ?? existing.caption,
     alt_text: req.body.alt_text ?? existing.alt_text,
     tags: req.body.tags ?? existing.tags,
@@ -1732,8 +1847,8 @@ app.patch('/api/media/:id', requireAuth, upload.single('file'), async (req, res)
     display_order: req.body.display_order ?? existing.display_order,
     published: req.body.published !== undefined ? parseBool(req.body.published) : existing.published
   };
-  await db.prepare('UPDATE media SET type=?,category=?,url=?,caption=?,alt_text=?,tags=?,result_stat=?,case_study_text=?,display_order=?,published=? WHERE id=?')
-    .run(fields.type, fields.category, fields.url, fields.caption, fields.alt_text, fields.tags, fields.result_stat, fields.case_study_text, fields.display_order, fields.published, id);
+  await db.prepare('UPDATE media SET type=?,category=?,url=?,demo_url=?,caption=?,alt_text=?,tags=?,result_stat=?,case_study_text=?,display_order=?,published=? WHERE id=?')
+    .run(fields.type, fields.category, fields.url, fields.demo_url, fields.caption, fields.alt_text, fields.tags, fields.result_stat, fields.case_study_text, fields.display_order, fields.published, id);
   const row = await db.prepare('SELECT * FROM media WHERE id=?').get(id);
   res.json(row);
 });
@@ -3157,7 +3272,7 @@ function sweepStaleChunks(maxAgeMs){
   }catch{}
 }
 app.post('/api/media/chunk-init', requireAuth, async (req, res) => {
-  const { filename, totalSize, totalChunks, mime, type, mode, category, caption, alt_text, tags, result_stat, case_study_text } = req.body || {};
+  const { filename, totalSize, totalChunks, mime, type, mode, category, caption, alt_text, tags, result_stat, case_study_text, demo_url } = req.body || {};
   const cleanName = path.basename(String(filename || '')).slice(0, 120);
   const size = parseInt(totalSize, 10);
   const n = parseInt(totalChunks, 10);
@@ -3178,7 +3293,7 @@ app.post('/api/media/chunk-init', requireAuth, async (req, res) => {
       mode: m, type: String(type || ''), category: String(category || '').slice(0,80),
       caption: String(caption || '').slice(0,300), alt_text: String(alt_text || '').slice(0,300),
       tags: String(tags || '').slice(0,300), result_stat: String(result_stat || '').slice(0,200),
-      case_study_text: String(case_study_text || '').slice(0,2000), createdAt: Date.now()
+      case_study_text: String(case_study_text || '').slice(0,2000), demo_url: String(demo_url || '').slice(0,500), createdAt: Date.now()
     }));
   }catch(e){ return res.status(500).json({ error: 'cannot stage upload: ' + e.message }); }
   res.json({ ok: true, uploadId });
@@ -3270,8 +3385,8 @@ async function assembleChunkedUpload(uploadId){
     } else {
       const _o = await db.prepare('SELECT COALESCE(MAX(display_order),0)+1 as n FROM media WHERE type=?').get(meta.type);
       const order = _o ? _o.n : 1;
-      const info = await db.prepare('INSERT INTO media (type,category,url,caption,alt_text,tags,result_stat,case_study_text,display_order,published) VALUES (?,?,?,?,?,?,?,?,?,1)')
-        .run(meta.type, meta.category || '', url, meta.caption || '', meta.alt_text || '', meta.tags || '', meta.result_stat || '', meta.case_study_text || '', order);
+      const info = await db.prepare('INSERT INTO media (type,category,url,demo_url,caption,alt_text,tags,result_stat,case_study_text,display_order,published) VALUES (?,?,?,?,?,?,?,?,?,?,1)')
+        .run(meta.type, meta.category || '', url, meta.demo_url || '', meta.caption || '', meta.alt_text || '', meta.tags || '', meta.result_stat || '', meta.case_study_text || '', order);
       const row = await db.prepare('SELECT * FROM media WHERE id=?').get(info.lastInsertRowid);
       done = { ...row, status: 'done' };
       if(meta.type === 'hero' && url){
@@ -6434,6 +6549,37 @@ app.post('/api/dm/push/test', requireDmUser, dmSameOrigin, async (req, res) => {
   }catch(e){ res.status(500).json({ error:'Could not send the test notification.' }); }
 });
 
+app.post('/api/dm/guest', dmGuestLimiter, dmSameOrigin, async (req, res) => {
+  try{
+    const parsed = validateGuestInquiry(req.body || {});
+    if(parsed.spam) return res.json({ ok:true, message:'Thanks - your question is with our team.' });
+    if(!parsed.ok) return res.status(400).json({ error: parsed.error });
+    const { name, body, whatsapp, email } = parsed.value;
+    const now = new Date().toISOString();
+    const info = await db.prepare(
+      'INSERT INTO dm_guest_inquiries (name,body,whatsapp,email,status,source,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)'
+    ).run(name, body, whatsapp, email, 'new', 'messages', now, now);
+    const id = info.lastInsertRowid || null;
+    const contactLines = [];
+    if(whatsapp) contactLines.push('WhatsApp: ' + escapeHtml(whatsapp));
+    if(email) contactLines.push('Email: ' + escapeHtml(email));
+    notifyOwner({
+      subject: 'New guest question from ' + name,
+      html: `<div style="font-family:Inter,sans-serif;line-height:1.6"><h3>New guest question</h3><p><b>${escapeHtml(name)}</b></p><p style="white-space:pre-wrap;background:#f5f6fa;padding:12px;border-radius:8px">${escapeHtml(body)}</p>${contactLines.length ? `<p>${contactLines.join('<br>')}</p>` : ''}<p><a href="/inbox">Open the Questions tab in Nexatech Inbox</a></p></div>`,
+      text: `New guest question from ${name}${whatsapp ? ' (WhatsApp: ' + whatsapp + ')' : ''}${email ? ' (' + email + ')' : ''}:\n\n${body}\n\nOpen /inbox`
+    });
+    dmPushOwner({ title: 'New guest question', body: `${name}: ${body.slice(0, 140)}`, url: '/inbox', tag: 'dm-guest-' + (id || Date.now()) });
+    return res.status(201).json({
+      ok: true,
+      reference: id ? 'G-' + id : '',
+      message: 'Thanks - your question is with our team. Sign in to save your chat and see replies, or continue on WhatsApp.'
+    });
+  }catch(e){
+    console.error('guest inquiry failed:', e.message);
+    return res.status(500).json({ error: 'Could not send your question right now. Please try again or use WhatsApp.' });
+  }
+});
+
 // --- Orders (buyer + DM owner) ---
 const DM_ORDER_STATUSES = ['pending', 'paid', 'failed', 'expired', 'cancelled'];
 function dmOrderOut(row, owner){
@@ -6971,6 +7117,49 @@ app.post('/api/dm/owner/push/test', requireDmOwner, dmSameOrigin, async (req, re
     await dmSendPush('owner', null, { title:'Nexatech Inbox test', body:'Owner notifications are working.', url:'/inbox', tag:'dm-owner-test' });
     res.json({ ok:true, web_ready:!!DM_PUSH, fcm_ready:!!DM_FCM, apns_ready:!!DM_APNS });
   }catch(e){ res.status(500).json({ error:'Could not send the test notification.' }); }
+});
+
+const DM_GUEST_STATUSES = ['new', 'read', 'closed'];
+app.get('/api/dm/owner/inquiries', requireDmOwner, async (req, res) => {
+  try{
+    const status = String(req.query.status || '').toLowerCase();
+    const limit = Math.min(300, Math.max(1, parseInt(req.query.limit, 10) || 150));
+    const rows = DM_GUEST_STATUSES.includes(status)
+      ? await db.prepare('SELECT * FROM dm_guest_inquiries WHERE status=? ORDER BY id DESC LIMIT ?').all(status, limit)
+      : await db.prepare('SELECT * FROM dm_guest_inquiries ORDER BY id DESC LIMIT ?').all(limit);
+    const fresh = await db.prepare("SELECT COUNT(*) AS n FROM dm_guest_inquiries WHERE status='new'").get();
+    res.json({ ok:true, inquiries: rows, new_count: Number(fresh && fresh.n) || 0 });
+  }catch(e){
+    console.error('dm owner inquiries failed:', e.message);
+    res.status(500).json({ error: 'Could not load guest questions.' });
+  }
+});
+
+app.patch('/api/dm/owner/inquiries/:id', requireDmOwner, dmSameOrigin, async (req, res) => {
+  try{
+    const status = String(req.body?.status || '').toLowerCase();
+    if(!DM_GUEST_STATUSES.includes(status)) return res.status(400).json({ error: 'Status must be new, read or closed.' });
+    const row = await db.prepare('SELECT * FROM dm_guest_inquiries WHERE id=?').get(req.params.id);
+    if(!row) return res.status(404).json({ error: 'Guest question not found.' });
+    const now = new Date().toISOString();
+    await db.prepare('UPDATE dm_guest_inquiries SET status=?, updated_at=? WHERE id=?').run(status, now, row.id);
+    res.json({ ok:true, inquiry: { ...row, status, updated_at: now } });
+  }catch(e){
+    console.error('dm owner inquiry update failed:', e.message);
+    res.status(500).json({ error: 'Could not update this guest question.' });
+  }
+});
+
+app.delete('/api/dm/owner/inquiries/:id', requireDmOwner, dmSameOrigin, async (req, res) => {
+  try{
+    const row = await db.prepare('SELECT id FROM dm_guest_inquiries WHERE id=?').get(req.params.id);
+    if(!row) return res.status(404).json({ error: 'Guest question not found.' });
+    await db.prepare('DELETE FROM dm_guest_inquiries WHERE id=?').run(row.id);
+    res.json({ ok:true });
+  }catch(e){
+    console.error('dm owner inquiry delete failed:', e.message);
+    res.status(500).json({ error: 'Could not delete this guest question.' });
+  }
 });
 
 app.get('/api/dm/owner/conversations', requireDmOwner, async (req, res) => {
@@ -8477,7 +8666,7 @@ async function restoreBackup(dump){
     try{ const hit = await db.prepare('SELECT id FROM gmail_ai_followups WHERE inbound_message_id=?').get(String(r.inbound_message_id)); return !!hit; }catch{ return false; }
   };
   const added = {};
-  added.media = await appendMissing('media', ['id','type','category','url','caption','alt_text','tags','result_stat','case_study_text','display_order','published']);
+  added.media = await appendMissing('media', ['id','type','category','url','demo_url','caption','alt_text','tags','result_stat','case_study_text','display_order','published']);
   added.team = await appendMissing('team', ['id','name','role','credibility_note','photo_url','social_url','tiktok_url','instagram_url','display_order','published']);
   added.email_templates = await appendMissing('email_templates', ['id','name','subject','body_html','body_text','category']);
   added.leads = await appendMissing('leads', ['id','name','storeName','preferredNiche','preferredNicheOther','investmentRange','storeStatus','wasScammed','scamDetails','whatsapp','email','preferredContactTime','source','trafficPlan','consent','submittedAt','pageUrl','sessionId','utm_source','utm_medium','utm_campaign','webhook_status','webhook_attempts','pipeline_stage','created_at']);

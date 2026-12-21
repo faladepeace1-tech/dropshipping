@@ -175,6 +175,7 @@ const CONTENT_SCHEMA = {
     {key:'nav_link_messages', label:'Nav Link: Messages'},
     {key:'nav_whatsapp_label', label:'Nav WhatsApp Button Label'},
     {key:'nav_book_label', label:'Nav Chat Button Label'},
+    {key:'nav_workspace_label', label:'Nav Client Login Label'},
   ],
   hero: [
     {key:'hero_title', label:'Hero Title'},
@@ -203,6 +204,9 @@ const CONTENT_SCHEMA = {
     {key:'stat_sales_label', label:'Stat 2 Label (Sales)'},
     {key:'stat_clients_label', label:'Stat 3 Label (Clients)'},
     {key:'stat_launch_label', label:'Stat 4 Label (Launch time)'},
+    {key:'messages_promo_title', label:'Messages Promo Title'},
+    {key:'messages_promo_subtitle', label:'Messages Promo Subtitle', type:'textarea'},
+    {key:'messages_promo_cta', label:'Messages Promo Button Label'},
   ],
   portfolio: [
     {key:'portfolio_title', label:'Portfolio Title'},
@@ -225,6 +229,7 @@ const CONTENT_SCHEMA = {
     {key:'sales_proof_subtitle', label:'Sales Proof Subtitle', type:'textarea'},
     {key:'proof_eyebrow', label:'Proof Eyebrow'},
     {key:'proof_caption_fallback', label:'Fallback Caption (no caption uploaded)'},
+    {key:'proof_empty', label:'Empty Proof Message', type:'textarea'},
   ],
   dropshipping: [
     {key:'dropshipping_eyebrow', label:'Eyebrow'},
@@ -237,6 +242,10 @@ const CONTENT_SCHEMA = {
     {key:'dropshipping_job', label:'Your Job Line', type:'textarea'},
     {key:'dropshipping_profit_title', label:'Profit Box Title'},
     {key:'dropshipping_profit_text', label:'Profit Box Text', type:'textarea'},
+    {key:'dropshipping_profit_supplier', label:'Example: Supplier Charges'},
+    {key:'dropshipping_profit_price', label:'Example: Selling Price'},
+    {key:'dropshipping_profit_margin', label:'Example: Gross Margin'},
+    {key:'dropshipping_profit_note', label:'Profit Example Note', type:'textarea'},
     {key:'dropshipping_image_url', label:'Founder Photo URL', type:'image_upload'},
     {key:'dropshipping_name', label:'Founder Name'},
     {key:'dropshipping_role', label:'Founder Role'},
@@ -257,6 +266,7 @@ const CONTENT_SCHEMA = {
     {key:'experts_subtitle', label:'Experts Subtitle', type:'textarea'},
     {key:'experts_eyebrow', label:'Experts Eyebrow'},
     {key:'team_view_all', label:'View Full Team Link'},
+    {key:'team_empty', label:'Empty Team Message', type:'textarea'},
   ],
   how: [
     {key:'how_it_works_title', label:'How It Works Title'},
@@ -315,6 +325,7 @@ const CONTENT_SCHEMA = {
     {key:'testimonials_eyebrow', label:'Testimonials Eyebrow'},
     {key:'testi_fallback', label:'Fallback Quote (no caption)', type:'textarea'},
     {key:'testi_role_fallback', label:'Fallback Role Line'},
+    {key:'testimonials_empty', label:'Empty Testimonials Message', type:'textarea'},
   ],
   reviews: [
     {key:'reviews_title', label:'Reviews Wall Title'},
@@ -345,6 +356,7 @@ const CONTENT_SCHEMA = {
   ],
   footer: [
     {key:'footer_email', label:'Footer Email'},
+    {key:'footer_message_link', label:'Footer Message Link (shown if email empty)'},
     {key:'footer_phone', label:'Footer Phone'},
     {key:'footer_address', label:'Footer Address'},
     {key:'footer_copyright', label:'Footer Copyright'},
@@ -364,6 +376,7 @@ const CONTENT_SCHEMA = {
     {key:'social_tiktok_url', label:'TikTok URL (paste full https://www.tiktok.com/@handle link; empty = hidden)'},
     {key:'social_facebook_url', label:'Facebook URL (empty = hidden)'},
     {key:'social_youtube_url', label:'YouTube URL (empty = hidden)'},
+    {key:'social_linkedin_url', label:'LinkedIn URL (empty = hidden)'},
   ],
   leadform: [
     {key:'form_step_1', label:'Step Indicator 1'},
@@ -2021,7 +2034,8 @@ $('#media-form').addEventListener('submit', async e=>{
           alt_text: fd.get('alt_text')||'',
           tags: fd.get('tags')||'',
           result_stat: files.length>1 ? '' : (fd.get('result_stat')||''),
-          case_study_text: files.length>1 ? '' : (fd.get('case_study_text')||'')
+          case_study_text: files.length>1 ? '' : (fd.get('case_study_text')||''),
+          demo_url: files.length>1 ? '' : (fd.get('demo_url')||'')
         };
         try{
           if(file.size > CHUNK_THRESHOLD){
@@ -2054,7 +2068,8 @@ $('#media-form').addEventListener('submit', async e=>{
         alt_text: fd.get('alt_text')||'',
         tags: fd.get('tags')||'',
         result_stat: fd.get('result_stat')||'',
-        case_study_text: fd.get('case_study_text')||''
+        case_study_text: fd.get('case_study_text')||'',
+        demo_url: fd.get('demo_url')||''
       };
       const r=await fetch('/api/media/url',{method:'POST',headers:{'Content-Type':'application/json', ...authHeaders()},body:JSON.stringify(payload)});
       if(!r.ok) throw new Error((await r.json()).error||'Failed');
@@ -2083,6 +2098,7 @@ function openEditMedia(id){
     <label>Alt text<input id="em-alt" value="${escAttr(it.alt_text)}"></label>
     <label>Tags<input id="em-tags" value="${escAttr(it.tags)}"></label>
     <label>Result stat<input id="em-result" value="${escAttr(it.result_stat)}"></label>
+    <label>Live store demo URL (portfolio only - empty hides the button)<input id="em-demo" value="${escAttr(it.demo_url)}"></label>
     <label>Case study text<textarea id="em-case" rows="3">${escAttr(it.case_study_text)}</textarea></label>
     <label>Replace file (optional)<input type="file" id="em-file" accept="image/*,video/*"></label>
     <label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="em-pub" ${it.published?'checked':''}> Published</label>
@@ -2099,6 +2115,7 @@ $('#edit-media-save').addEventListener('click', async e=>{
   fd.append('alt_text', $('#em-alt').value);
   fd.append('tags', $('#em-tags').value);
   fd.append('result_stat', $('#em-result').value);
+  fd.append('demo_url', $('#em-demo').value);
   fd.append('case_study_text', $('#em-case').value);
   fd.append('published', $('#em-pub').checked ? '1' : '0');
   const btn=$('#edit-media-save'); if(btn){ btn.disabled=true; btn.textContent='Saving...'; }

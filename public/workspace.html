@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>Workspace - Nexatech</title>
+<meta name="description" content="Your Nexatech Workspace account.">
+<meta name="theme-color" content="#0F183D">
+<link rel="icon" id="ws-favicon" href="/icons/icon-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/workspace.css">
+</head>
+<body class="workspace-page ws-app-page">
+<header class="ws-topbar">
+  <a class="ws-brand" href="/workspace">
+    <img data-ws-logo src="/icons/icon-512.png" alt="" hidden>
+    <span data-ws-logo-fallback class="ws-logo-fallback">N</span>
+    <span data-ws-brand-name>Nexatech</span>
+    <span class="ws-topbar-divider" aria-hidden="true"></span>
+    <span class="ws-topbar-product">Workspace</span>
+  </a>
+  <nav class="ws-topbar-actions" aria-label="Workspace navigation">
+    <a class="ws-top-link" href="/messages">Messages</a>
+    <a class="ws-top-link" href="/pricing">Pricing</a>
+    <a class="ws-top-link" href="/workspace/admin" id="ws-admin-link" hidden>Admin</a>
+    <a class="ws-top-link" href="/">Website</a>
+    <div class="ws-user-chip" title="Signed-in account">
+      <span class="ws-user-avatar" id="ws-user-initial">N</span>
+      <span class="ws-user-meta"><b id="ws-user-name">Loading...</b><small id="ws-user-email"></small></span>
+    </div>
+    <button class="ws-btn ws-btn-ghost ws-btn-sm" id="ws-logout-btn" type="button">Sign out</button>
+  </nav>
+</header>
+
+<main class="ws-main">
+  <div class="ws-alert ws-alert-error" id="ws-page-alert" role="alert" hidden></div>
+
+  <section class="ws-hero">
+    <span class="ws-eyebrow">Workspace</span>
+    <h1>Welcome, <span id="ws-welcome-name">there</span>.</h1>
+    <p>Your Nexatech account is ready. This is the first step of your Workspace: secure account access. Project tools will appear here as they are released.</p>
+    <div class="ws-hero-actions">
+      <a class="ws-btn ws-btn-primary" href="/messages">Open Messages</a>
+      <a class="ws-btn ws-btn-ghost" href="/pricing">View pricing</a>
+    </div>
+  </section>
+
+  <div class="ws-grid">
+    <section class="ws-card">
+      <span class="ws-card-tag">Account</span>
+      <h2>Account &amp; security</h2>
+      <p>You are signed in with a secure session. Here is what is on file for your Workspace account.</p>
+      <dl class="ws-details">
+        <div><dt>Name</dt><dd id="ws-detail-name">-</dd></div>
+        <div><dt>Email</dt><dd id="ws-detail-email">-</dd></div>
+        <div><dt>Email status</dt><dd><span class="ws-badge ws-badge-ok" id="ws-detail-verified">Verified</span></dd></div>
+        <div><dt>Sign-in method</dt><dd id="ws-detail-method">-</dd></div>
+        <div><dt>Role</dt><dd><span class="ws-badge" id="ws-detail-role">Client</span></dd></div>
+        <div><dt>Member since</dt><dd id="ws-detail-joined">-</dd></div>
+      </dl>
+      <button class="ws-btn ws-btn-ghost" id="ws-signout-btn" type="button">Sign out of Workspace</button>
+    </section>
+
+    <section class="ws-card ws-card-accent">
+      <span class="ws-card-tag">Support</span>
+      <h2>Talk to Nexatech</h2>
+      <p>Use Messages to ask questions, receive custom offers, and keep your conversation in one private thread. Your signed-in chat history stays in Messages.</p>
+      <div class="ws-card-actions">
+        <a class="ws-btn ws-btn-primary" href="/messages">Open Messages</a>
+        <a class="ws-btn ws-btn-ghost" href="/">Back to website</a>
+      </div>
+      <div class="ws-note">
+        <b>Need to reset your password?</b>
+        <span>Sign out and choose <a href="/workspace/forgot">Forgot password</a> on the sign-in page.</span>
+      </div>
+    </section>
+  </div>
+
+  <p class="ws-footnote">Need help with your account? <a href="/messages">Send us a message</a>.</p>
+</main>
+
+<script type="module" src="/js/workspace-app.js"></script>
+</body>
+</html>

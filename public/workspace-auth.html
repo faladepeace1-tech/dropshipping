@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>Workspace sign in - Nexatech</title>
+<meta name="description" content="Sign in or create your Nexatech Workspace account.">
+<meta name="theme-color" content="#0F183D">
+<link rel="icon" id="ws-favicon" href="/icons/icon-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/workspace.css">
+</head>
+<body class="workspace-page ws-auth-page">
+<div class="ws-auth-shell">
+  <aside class="ws-auth-aside">
+    <a class="ws-brand ws-brand-light" href="/">
+      <img data-ws-logo src="/icons/icon-512.png" alt="" hidden>
+      <span data-ws-logo-fallback class="ws-logo-fallback">N</span>
+      <span data-ws-brand-name>Nexatech</span>
+    </a>
+    <div class="ws-auth-pitch">
+      <span class="ws-eyebrow ws-eyebrow-light">Nexatech Workspace</span>
+      <h1 id="ws-aside-title">Your Nexatech account, in one secure place.</h1>
+      <p id="ws-aside-copy">Sign in to manage your account and stay connected with our team.</p>
+      <ul class="ws-auth-points">
+        <li><b>Secure sign-in.</b> Protected sessions and single-use email links.</li>
+        <li><b>One identity.</b> Use email and password or Google.</li>
+        <li><b>Built to grow.</b> Your Workspace will expand as new client tools are released.</li>
+      </ul>
+    </div>
+    <a class="ws-back-link" href="/">Back to website</a>
+  </aside>
+
+  <main class="ws-auth-panel">
+    <a class="ws-brand ws-auth-mobile-brand" href="/">
+      <img data-ws-logo src="/icons/icon-512.png" alt="" hidden>
+      <span data-ws-logo-fallback class="ws-logo-fallback">N</span>
+      <span data-ws-brand-name>Nexatech</span>
+    </a>
+
+    <div class="ws-auth-card">
+      <div class="ws-auth-head">
+        <span class="ws-eyebrow" id="ws-auth-kicker">Client Workspace</span>
+        <h2 id="ws-auth-title">Sign in to Workspace</h2>
+        <p id="ws-auth-sub">Use your email and password or continue with Google.</p>
+      </div>
+
+      <div class="ws-alert ws-alert-error" id="ws-auth-alert" role="alert" hidden></div>
+      <div class="ws-alert ws-alert-success" id="ws-auth-success" role="status" hidden></div>
+
+      <section data-ws-view="login">
+        <a class="ws-google-btn" href="/workspace/auth/google">
+          <span class="ws-google-mark" aria-hidden="true">G</span>
+          <span>Continue with Google</span>
+        </a>
+        <div class="ws-divider"><span>or sign in with email</span></div>
+        <form id="ws-login-form" novalidate>
+          <label class="ws-field">
+            <span>Email address</span>
+            <input id="ws-login-email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required>
+          </label>
+          <label class="ws-field">
+            <span>Password</span>
+            <input id="ws-login-password" name="password" type="password" autocomplete="current-password" placeholder="Your password" required minlength="8">
+          </label>
+          <div class="ws-row-between">
+            <span></span>
+            <a href="/workspace/forgot">Forgot password?</a>
+          </div>
+          <button class="ws-btn ws-btn-primary ws-btn-block" id="ws-login-submit" type="submit">Sign in</button>
+        </form>
+        <div class="ws-resend-box" id="ws-resend-box" hidden>
+          <p>Your email is not verified yet. Check your inbox for the verification link, or request a new one.</p>
+          <button class="ws-btn ws-btn-ghost" id="ws-resend-btn" type="button">Resend verification email</button>
+        </div>
+        <div class="ws-dev-link" id="ws-login-dev" hidden></div>
+        <p class="ws-switch">New to Nexatech Workspace? <a href="/workspace/signup">Create an account</a></p>
+      </section>
+
+      <section data-ws-view="signup" hidden>
+        <a class="ws-google-btn" href="/workspace/auth/google">
+          <span class="ws-google-mark" aria-hidden="true">G</span>
+          <span>Sign up with Google</span>
+        </a>
+        <div class="ws-divider"><span>or create an account with email</span></div>
+        <form id="ws-signup-form" novalidate>
+          <label class="ws-field">
+            <span>Full name</span>
+            <input id="ws-signup-name" name="name" type="text" autocomplete="name" maxlength="120" placeholder="Your full name" required>
+          </label>
+          <label class="ws-field">
+            <span>Email address</span>
+            <input id="ws-signup-email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required>
+          </label>
+          <label class="ws-field">
+            <span>Password</span>
+            <input id="ws-signup-password" name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" required minlength="8" maxlength="200">
+            <small>Use at least 8 characters. A passphrase works well.</small>
+          </label>
+          <label class="ws-check">
+            <input id="ws-signup-terms" name="accept_terms" type="checkbox" required>
+            <span>I agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span>
+          </label>
+          <button class="ws-btn ws-btn-primary ws-btn-block" id="ws-signup-submit" type="submit">Create account</button>
+        </form>
+        <div class="ws-done-box" id="ws-signup-done" hidden>
+          <span class="ws-done-icon" aria-hidden="true">✓</span>
+          <b>Check your email</b>
+          <p id="ws-signup-done-text">We sent a verification link to your inbox. Open it to activate your Workspace account.</p>
+          <div class="ws-dev-link" id="ws-signup-dev" hidden></div>
+          <a class="ws-btn ws-btn-ghost ws-btn-block" href="/workspace/login">Go to sign in</a>
+        </div>
+        <p class="ws-switch">Already have an account? <a href="/workspace/login">Sign in</a></p>
+      </section>
+
+      <section data-ws-view="forgot" hidden>
+        <p class="ws-view-lead">Enter the email linked to your Workspace account and we will send a secure link to reset your password.</p>
+        <form id="ws-forgot-form" novalidate>
+          <label class="ws-field">
+            <span>Email address</span>
+            <input id="ws-forgot-email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required>
+          </label>
+          <button class="ws-btn ws-btn-primary ws-btn-block" id="ws-forgot-submit" type="submit">Send reset link</button>
+        </form>
+        <div class="ws-done-box" id="ws-forgot-done" hidden>
+          <span class="ws-done-icon" aria-hidden="true">✓</span>
+          <b>Check your email</b>
+          <p id="ws-forgot-done-text">If an account exists for that email, a password reset link is on its way. It expires in 1 hour.</p>
+          <div class="ws-dev-link" id="ws-forgot-dev" hidden></div>
+        </div>
+        <p class="ws-switch">Remembered your password? <a href="/workspace/login">Back to sign in</a></p>
+      </section>
+
+      <section data-ws-view="reset" hidden>
+        <p class="ws-view-lead">Choose a new password for your Workspace account. For security, this link works once and expires after 1 hour.</p>
+        <form id="ws-reset-form" novalidate>
+          <label class="ws-field">
+            <span>New password</span>
+            <input id="ws-reset-password" name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" required minlength="8" maxlength="200">
+          </label>
+          <label class="ws-field">
+            <span>Confirm new password</span>
+            <input id="ws-reset-confirm" name="confirm_password" type="password" autocomplete="new-password" placeholder="Type it again" required minlength="8" maxlength="200">
+          </label>
+          <button class="ws-btn ws-btn-primary ws-btn-block" id="ws-reset-submit" type="submit">Set new password</button>
+        </form>
+        <div class="ws-done-box" id="ws-reset-done" hidden>
+          <span class="ws-done-icon" aria-hidden="true">✓</span>
+          <b>Password updated</b>
+          <p>You can now sign in with your new password.</p>
+          <a class="ws-btn ws-btn-primary ws-btn-block" href="/workspace/login?reset=1">Go to sign in</a>
+        </div>
+        <p class="ws-switch"><a href="/workspace/forgot">Request a new reset link</a> or <a href="/workspace/login">back to sign in</a></p>
+      </section>
+
+      <section data-ws-view="verify" hidden>
+        <div class="ws-verify-box">
+          <span class="ws-done-icon" aria-hidden="true">✓</span>
+          <p>Click below to verify your email address and activate your Workspace account. This link can be used once.</p>
+          <button class="ws-btn ws-btn-primary ws-btn-block" id="ws-verify-btn" type="button">Verify email</button>
+        </div>
+        <p class="ws-switch">Link expired? <a href="/workspace/login">Go to sign in</a> to request a new verification email.</p>
+      </section>
+
+      <p class="ws-security-note">Protected with secure session cookies and single-use email links.</p>
+    </div>
+  </main>
+</div>
+<script type="module" src="/js/workspace-auth.js"></script>
+</body>
+</html>

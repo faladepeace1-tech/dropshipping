@@ -27,6 +27,76 @@
 </head>
 <body class="dm-page">
 
+<!-- ============ GUEST FIRST QUESTION ============ -->
+<div class="dm-guest" id="dm-guest">
+  <header class="dm-guest-top">
+    <a class="dm-guest-brand" href="/" aria-label="Nexatech home">
+      <img class="dm-logo" data-brand-logo alt="Nexatech logo" hidden>
+      <span class="dm-logo-fallback" data-brand-fallback>N</span>
+      <b data-brand-name>NEXATECH</b>
+    </a>
+    <nav class="dm-guest-nav" aria-label="Account">
+      <a href="/login">Sign in</a>
+      <a class="dm-guest-nav-cta" href="/signup">Create account</a>
+    </nav>
+  </header>
+  <main class="dm-guest-main">
+    <section class="dm-guest-copy">
+      <span class="dm-guest-eyebrow">Messages</span>
+      <h1>Ask your first question.<br><em>No account needed.</em></h1>
+      <p>Tell us what you want to build, or what is holding you back. Your question goes straight to the Nexatech team.</p>
+      <ul class="dm-guest-points">
+        <li><b>Quick start.</b> No sign-in just to ask your first question.</li>
+        <li><b>Personal reply.</b> A real person from Nexatech gets back to you.</li>
+        <li><b>Keep the thread.</b> Sign in to save your chat and see replies in Messages.</li>
+      </ul>
+    </section>
+    <section class="dm-guest-card" aria-labelledby="dm-guest-card-title">
+      <div class="dm-guest-card-head">
+        <img class="dm-logo" data-brand-logo alt="Nexatech logo" hidden>
+        <span class="dm-logo-fallback" data-brand-fallback>N</span>
+        <div>
+          <b id="dm-guest-card-title">Send us a question</b>
+          <small>We usually reply as soon as we can.</small>
+        </div>
+      </div>
+      <div class="dm-guest-notice dm-hidden" id="dm-guest-notice" role="status"></div>
+      <form id="dm-guest-form" novalidate>
+        <label class="dm-guest-field">
+          <span>Your name</span>
+          <input id="dm-guest-name" name="name" type="text" maxlength="120" autocomplete="name" placeholder="First and last name" required>
+        </label>
+        <label class="dm-guest-field">
+          <span>WhatsApp number <em>optional</em></span>
+          <input id="dm-guest-whatsapp" name="whatsapp" type="tel" maxlength="40" autocomplete="tel" placeholder="+44 7411 200927">
+        </label>
+        <label class="dm-guest-field">
+          <span>Your question</span>
+          <textarea id="dm-guest-body" name="body" rows="4" maxlength="2000" placeholder="What do you want to build? What is your budget or timeline?" required></textarea>
+        </label>
+        <div class="dm-guest-hp" aria-hidden="true">
+          <label>Website <input id="dm-guest-website" name="website" type="text" tabindex="-1" autocomplete="off"></label>
+        </div>
+        <p class="dm-guest-error" id="dm-guest-error" role="alert"></p>
+        <button class="dm-guest-submit" id="dm-guest-submit" type="submit">Send my question</button>
+      </form>
+      <div class="dm-guest-success dm-hidden" id="dm-guest-success" role="status">
+        <span class="dm-guest-success-icon" aria-hidden="true">✓</span>
+        <b>Question sent</b>
+        <p id="dm-guest-success-text">Thanks. Your question is with our team.</p>
+        <a class="dm-guest-wa-btn" id="dm-guest-wa-success" href="https://wa.me/447411200927" target="_blank" rel="noopener">Continue on WhatsApp</a>
+        <a class="dm-guest-signin-btn" href="/login">Sign in to save your chat</a>
+        <button type="button" class="dm-guest-again" id="dm-guest-again">Ask another question</button>
+      </div>
+      <div class="dm-guest-alt">
+        <span>Prefer WhatsApp?</span>
+        <a id="dm-guest-wa" href="https://wa.me/447411200927" target="_blank" rel="noopener">Chat on WhatsApp</a>
+      </div>
+      <p class="dm-guest-fine">By sending, you agree to our <a href="/privacy.html">Privacy Policy</a> and <a href="/terms.html">Terms</a>. Already have an account? <a href="/login">Sign in</a>.</p>
+    </section>
+  </main>
+</div>
+
 <!-- ============ CHAT ============ -->
 <div class="dm-shell dm-hidden" id="dm-chat">
   <header class="dm-header">
