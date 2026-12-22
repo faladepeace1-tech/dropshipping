@@ -6,6 +6,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
 import { dmGoogleConfig, buildGoogleAuthUrl, validateGoogleProfile, exchangeGoogleCode } from './dm-auth.js';
+import { registerWorkspaceProjectRoutes } from './workspace-projects.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -230,7 +231,7 @@ export async function sendWorkspaceEmail({ to, subject, html, text, brandName = 
 function versionWorkspaceHtml(file, assetVersion){
   let html = fs.readFileSync(path.join(PUBLIC_DIR, file), 'utf8');
   const version = encodeURIComponent(String(assetVersion || Date.now()));
-  for(const asset of ['/css/workspace.css', '/js/workspace-common.js', '/js/workspace-auth.js', '/js/workspace-app.js', '/js/workspace-admin.js']){
+  for(const asset of ['/css/workspace.css', '/css/workspace-admin.css', '/css/dm.css', '/js/workspace-common.js', '/js/workspace-auth.js', '/js/workspace-app.js', '/js/workspace-views.js', '/js/workspace-view-shared.js', '/js/workspace-view-project.js', '/js/workspace-view-actions.js', '/js/workspace-messages.js', '/js/workspace-admin.js', '/js/messages.js', '/js/theme.js', '/js/push.js', '/js/native-push.js', '/js/call.js', '/js/quick-replies.js', '/js/dm-attachments.js']){
     html = html.split(asset).join(`${asset}?v=${version}`);
   }
   return html;
@@ -257,7 +258,7 @@ function oauthCookieOptions(req){
   return { httpOnly: true, sameSite: 'lax', secure: cookieSecure(req), path: '/auth/google', maxAge: WS_OAUTH_STATE_TTL_MS };
 }
 
-export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGmailRaw, env = process.env, brandName = 'Nexatech Dropshipping' }){
+export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGmailRaw, env = process.env, brandName = 'Nexatech Dropshipping', dmBridge = {} }){
   const secret = workspaceSessionSecret(env);
   const publicSite = String(siteUrl || '').trim().replace(/\/+$/, '');
   const devTokens = isDevTokenExposure(env, publicSite);
@@ -426,7 +427,7 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
 
   async function sendVerification(user){
     const raw = await issueToken(user.id, 'verify_email', WS_VERIFY_TTL_MS);
-    const url = `${publicSite}/workspace/verify?token=${encodeURIComponent(raw)}`;
+    const url = `${publicSite}/workspace/verify/${encodeURIComponent(raw)}`;
     const mail = buildVerificationEmail({ name: user.name, url, brandName });
     let sent = true;
     try{
@@ -490,7 +491,18 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
     }
   });
 
-  app.get(['/workspace/login', '/workspace/signup', '/workspace/forgot', '/workspace/reset', '/workspace/verify'], async (req, res) => {
+  app.get(['/workspace/messages', '/workspace/messages/'], async (req, res) => {
+    try{
+      const session = await loadSession(req);
+      if(!session) return res.redirect(302, '/workspace/login?next=' + encodeURIComponent('/workspace/messages'));
+      return sendPage(res, 'workspace-messages.html');
+    }catch(error){
+      console.error('workspace messages page failed:', error.message);
+      return res.status(500).type('html').send('<h1>Workspace unavailable</h1><p><a href="/">Back to home</a></p>');
+    }
+  });
+
+  app.get(['/workspace/login', '/workspace/signup', '/workspace/forgot', '/workspace/reset', '/workspace/reset/:token', '/workspace/verify', '/workspace/verify/:token'], async (req, res) => {
     try{
       const page = req.path.replace(/\/+$/, '');
       if((page === '/workspace/login' || page === '/workspace/signup') && await loadSession(req)){
@@ -617,7 +629,7 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
       let devUrl = '';
       if(user){
         const raw = await issueToken(user.id, 'password_reset', WS_RESET_TTL_MS);
-        const url = `${publicSite}/workspace/reset?token=${encodeURIComponent(raw)}`;
+        const url = `${publicSite}/workspace/reset/${encodeURIComponent(raw)}`;
         const mail = buildResetEmail({ name: user.name, url, brandName });
         try{
           await sendWorkspaceEmail({ to: user.email, ...mail, brandName, sendGmailRaw, env });
@@ -672,7 +684,22 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
   });
 
   app.get('/api/workspace/me', requireUser, async (req, res) => {
-    return res.json({ ok: true, user: req.workspaceUser });
+    const badges = { messages:0, approvals:0 };
+    try{
+      const dmUser = await db.prepare('SELECT id FROM dm_users WHERE LOWER(email)=?').get(String(req.workspaceUser.email || '').toLowerCase());
+      if(dmUser){
+        const unread = await db.prepare('SELECT COALESCE(SUM(user_unread),0) AS n FROM dm_conversations WHERE user_id=?').get(dmUser.id);
+        badges.messages = Math.max(0, Number(unread?.n || 0));
+      }
+    }catch{}
+    try{
+      const project = await db.prepare('SELECT id FROM workspace_projects WHERE user_id=?').get(req.workspaceUser.id);
+      if(project){
+        const pending = await db.prepare("SELECT COUNT(*) AS n FROM workspace_approvals WHERE project_id=? AND status='pending'").get(project.id);
+        badges.approvals = Math.max(0, Number(pending?.n || 0));
+      }
+    }catch{}
+    return res.json({ ok: true, user: req.workspaceUser, badges });
   });
 
   app.get('/api/workspace/admin/overview', requireUser, requireAdmin, async (req, res) => {
@@ -755,4 +782,13 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
       return authErrorRedirect(res, known.includes(error.code) ? error.code : 'google_failed');
     }
   });
+
+  registerWorkspaceProjectRoutes({
+    app, db, siteUrl: publicSite, env, brandName, secret, requireUser, requireCsrf, requireAdmin,
+    publicWorkspaceUser, issueToken, sendWorkspaceEmail, sendGmailRaw, devTokens,
+    normalizeEmail: normalizeWorkspaceEmail, hashPassword: hashWorkspacePassword, validatePassword: validateWorkspacePassword,
+    dmBridge
+  });
+
+  return { loadSession, csrfMatches, clearSessionCookies, sendPage };
 }

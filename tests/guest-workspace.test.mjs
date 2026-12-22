@@ -229,7 +229,9 @@ test('Workspace and guest-message assets and route wiring are present', () => {
   assert.ok(workspace.includes('workspaceSessionSecret'));
 
   const server = readProjectFile('server.js');
-  assert.ok(server.includes("app.post('/api/dm/guest'"));
+  assert.ok(server.includes("app.all('/api/dm/guest'"));
+  assert.ok(server.includes("status(410).json({"));
+  assert.ok(server.includes("code: 'workspace_auth'"));
   assert.ok(server.includes("app.get('/api/dm/owner/inquiries'"));
   assert.ok(server.includes("app.patch('/api/dm/owner/inquiries/:id'"));
   assert.ok(server.includes("app.delete('/api/dm/owner/inquiries/:id'"));

@@ -2,15 +2,23 @@ import { $, $$, api, loadBrand, setButtonLoading } from './workspace-common.js';
 
 const params = new URLSearchParams(location.search);
 const path = location.pathname.replace(/\/+$/, '');
-const view = path.endsWith('/signup')
-  ? 'signup'
-  : path.endsWith('/forgot')
-    ? 'forgot'
-    : path.endsWith('/reset')
-      ? 'reset'
-      : path.endsWith('/verify')
-        ? 'verify'
-        : 'login';
+const segments = path.split('/').filter(Boolean);
+const view = ['signup', 'forgot', 'reset', 'verify'].find((name) => segments.includes(name)) || 'login';
+
+function pathToken(kind) {
+  const index = segments.indexOf(kind);
+  if (index < 0 || !segments[index + 1]) return '';
+  try { return decodeURIComponent(segments[index + 1]); } catch { return segments[index + 1]; }
+}
+
+function tokenFor(kind) {
+  return String(params.get('token') || pathToken(kind) || '').trim();
+}
+
+function nextAfterLogin() {
+  const next = String(params.get('next') || '');
+  return /^\/workspace(?:\/|$)/.test(next) && !next.startsWith('//') && !next.includes('\\') ? next : '/workspace';
+}
 
 const COPY = {
   login: {
@@ -101,7 +109,11 @@ const els = {
   resetConfirm: $('#ws-reset-confirm'),
   resetSubmit: $('#ws-reset-submit'),
   resetDone: $('#ws-reset-done'),
-  verifyBtn: $('#ws-verify-btn')
+  verifyBtn: $('#ws-verify-btn'),
+  verifyResendBox: $('#ws-verify-resend-box'),
+  verifyEmail: $('#ws-verify-email'),
+  verifyResendBtn: $('#ws-verify-resend-btn'),
+  verifyDev: $('#ws-verify-dev')
 };
 
 let pendingUnverifiedEmail = '';
@@ -179,7 +191,7 @@ function bindLogin() {
     setButtonLoading(els.loginSubmit, true, 'Signing in...');
     try {
       await api('/api/workspace/login', { method: 'POST', body: JSON.stringify({ email, password }) });
-      location.replace('/workspace');
+      location.replace(nextAfterLogin());
     } catch (error) {
       setButtonLoading(els.loginSubmit, false);
       if (error.code === 'email_unverified') {
@@ -286,7 +298,7 @@ function bindForgot() {
 }
 
 function bindReset() {
-  const token = String(params.get('token') || '');
+  const token = tokenFor('reset');
   if (!token) {
     if (els.resetForm) els.resetForm.hidden = true;
     showAlert('This reset link is missing a token. Request a new password reset link.');
@@ -321,11 +333,15 @@ function bindReset() {
 }
 
 function bindVerify() {
-  const token = String(params.get('token') || '');
+  const token = tokenFor('verify');
+  let resending = false;
+  const showResend = (message) => {
+    showAlert(message);
+    if (els.verifyResendBox) els.verifyResendBox.hidden = false;
+  };
   if (!token) {
-    showAlert('This verification link is missing a token. Sign in to request a new verification email.');
+    showResend('This verification link is missing a token. Enter your email to request a new verification email.');
     if (els.verifyBtn) els.verifyBtn.disabled = true;
-    return;
   }
   els.verifyBtn?.addEventListener('click', async () => {
     clearMessages();
@@ -339,7 +355,33 @@ function bindVerify() {
       setTimeout(() => location.replace('/workspace/login?verified=1'), 1100);
     } catch (error) {
       setButtonLoading(els.verifyBtn, false);
+      if (error.code === 'token_invalid') {
+        els.verifyBtn.disabled = true;
+        showResend(error.message);
+      } else {
+        showAlert(error.message);
+      }
+    }
+  });
+  els.verifyResendBtn?.addEventListener('click', async () => {
+    if (resending) return;
+    const email = String(els.verifyEmail?.value || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showAlert('Enter the email address you signed up with.');
+      els.verifyEmail?.focus();
+      return;
+    }
+    resending = true;
+    setButtonLoading(els.verifyResendBtn, true, 'Sending...');
+    try {
+      const data = await api('/api/workspace/resend-verification', { method: 'POST', body: JSON.stringify({ email }) });
+      showSuccess(data.message || 'If that account still needs verification, a new link is on its way.');
+      showDevLink(els.verifyDev, data.dev_verification_url, 'Open verification link (local development)');
+    } catch (error) {
       showAlert(error.message);
+    } finally {
+      resending = false;
+      setButtonLoading(els.verifyResendBtn, false);
     }
   });
 }

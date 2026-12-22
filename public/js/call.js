@@ -1,3 +1,5 @@
+import { csrfToken } from './workspace-common.js';
+
 const $ = (sel, root = document) => root.querySelector(sel);
 
 function remoteControlApi() {
@@ -2331,10 +2333,13 @@ export function createCallController({ role, api, toast, startPath, basePath, ge
     stopWatching();
     if (!c) return;
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      const csrf = csrfToken();
+      if (csrf) headers['X-Workspace-CSRF'] = csrf;
       fetch(basePath + c.id + '/hangup', {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: '{}',
         keepalive: true
       }).catch(() => {});

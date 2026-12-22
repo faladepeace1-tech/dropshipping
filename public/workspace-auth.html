@@ -163,6 +163,14 @@
           <p>Click below to verify your email address and activate your Workspace account. This link can be used once.</p>
           <button class="ws-btn ws-btn-primary ws-btn-block" id="ws-verify-btn" type="button">Verify email</button>
         </div>
+        <div class="ws-resend-box" id="ws-verify-resend-box" hidden>
+          <label class="ws-field">
+            <span>Email address</span>
+            <input id="ws-verify-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254">
+          </label>
+          <button class="ws-btn ws-btn-ghost ws-btn-block" id="ws-verify-resend-btn" type="button">Send a new verification email</button>
+          <div class="ws-dev-link" id="ws-verify-dev" hidden></div>
+        </div>
         <p class="ws-switch">Link expired? <a href="/workspace/login">Go to sign in</a> to request a new verification email.</p>
       </section>
 

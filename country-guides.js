@@ -201,6 +201,7 @@ function countryPageShell({ title, description, canonical, jsonLd, body, siteUrl
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/pages.css">
+<link rel="stylesheet" href="/css/redesign.css">
 <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
 </head>
 <body class="nx-page">

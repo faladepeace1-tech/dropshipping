@@ -67,7 +67,10 @@ export async function loadBrand() {
     const icon = brand.favicon_url || brand.logo_url || '/icons/icon-512.png';
     const favicon = document.getElementById('ws-favicon');
     if (favicon) favicon.href = icon;
-  } catch {}
+    return brand;
+  } catch {
+    return null;
+  }
 }
 
 export function formatDate(value) {

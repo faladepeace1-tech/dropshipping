@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
 <title>Workspace - Nexatech</title>
-<meta name="description" content="Your Nexatech Workspace account.">
+<meta name="description" content="Your Nexatech Client Workspace: project progress, approvals, messages, files, billing and handover.">
 <meta name="theme-color" content="#0F183D">
 <link rel="icon" id="ws-favicon" href="/icons/icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,73 +15,96 @@
 <link rel="stylesheet" href="/css/workspace.css">
 </head>
 <body class="workspace-page ws-app-page">
-<header class="ws-topbar">
-  <a class="ws-brand" href="/workspace">
-    <img data-ws-logo src="/icons/icon-512.png" alt="" hidden>
-    <span data-ws-logo-fallback class="ws-logo-fallback">N</span>
-    <span data-ws-brand-name>Nexatech</span>
-    <span class="ws-topbar-divider" aria-hidden="true"></span>
-    <span class="ws-topbar-product">Workspace</span>
-  </a>
-  <nav class="ws-topbar-actions" aria-label="Workspace navigation">
-    <a class="ws-top-link" href="/messages">Messages</a>
-    <a class="ws-top-link" href="/pricing">Pricing</a>
-    <a class="ws-top-link" href="/workspace/admin" id="ws-admin-link" hidden>Admin</a>
-    <a class="ws-top-link" href="/">Website</a>
-    <div class="ws-user-chip" title="Signed-in account">
-      <span class="ws-user-avatar" id="ws-user-initial">N</span>
-      <span class="ws-user-meta"><b id="ws-user-name">Loading...</b><small id="ws-user-email"></small></span>
+<a class="ws-skip-link" href="#ws-content">Skip to content</a>
+
+<div class="ws-shell" id="ws-shell">
+  <aside class="ws-sidebar" id="ws-sidebar" aria-label="Workspace sidebar">
+    <div class="ws-side-head">
+      <a class="ws-side-brand" href="/workspace" aria-label="Nexatech Workspace home">
+        <img class="ws-side-logo" data-ws-logo src="/icons/icon-512.png" alt="" hidden>
+        <span class="ws-side-logo-fallback" data-ws-logo-fallback aria-hidden="true">N</span>
+        <span class="ws-side-brand-text">
+          <b data-ws-brand-name>Nexatech</b>
+          <small>Client Workspace</small>
+        </span>
+      </a>
+      <button class="ws-side-toggle" id="ws-sidebar-toggle" type="button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
     </div>
-    <button class="ws-btn ws-btn-ghost ws-btn-sm" id="ws-logout-btn" type="button">Sign out</button>
-  </nav>
-</header>
 
-<main class="ws-main">
-  <div class="ws-alert ws-alert-error" id="ws-page-alert" role="alert" hidden></div>
+    <nav class="ws-side-nav" id="ws-side-nav" aria-label="Client Workspace"></nav>
 
-  <section class="ws-hero">
-    <span class="ws-eyebrow">Workspace</span>
-    <h1>Welcome, <span id="ws-welcome-name">there</span>.</h1>
-    <p>Your Nexatech account is ready. This is the first step of your Workspace: secure account access. Project tools will appear here as they are released.</p>
-    <div class="ws-hero-actions">
-      <a class="ws-btn ws-btn-primary" href="/messages">Open Messages</a>
-      <a class="ws-btn ws-btn-ghost" href="/pricing">View pricing</a>
+    <div class="ws-side-foot">
+      <div class="ws-side-user" aria-live="polite">
+        <span class="ws-side-avatar" id="ws-side-avatar">
+          <img id="ws-user-avatar" alt="" hidden>
+          <span id="ws-user-initial" aria-hidden="true">N</span>
+        </span>
+        <div class="ws-side-user-meta">
+          <b id="ws-user-name">Loading...</b>
+          <small id="ws-user-email"></small>
+          <span class="ws-side-role" id="ws-user-role" hidden></span>
+        </div>
+      </div>
+      <div class="ws-side-links">
+        <a class="ws-side-link ws-side-admin" id="ws-admin-link" href="/workspace/admin" title="Admin console" hidden>
+          <span class="ws-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+          <span class="ws-side-text">Admin console</span>
+        </a>
+        <a class="ws-side-link" id="ws-account-link" href="#account" data-ws-view="account" title="Account settings">
+          <span class="ws-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+          <span class="ws-side-text">Account settings</span>
+        </a>
+        <button class="ws-side-link ws-side-logout" id="ws-logout-btn" type="button" title="Sign out">
+          <span class="ws-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M21 19V5a2 2 0 0 0-2-2h-6"/></svg></span>
+          <span class="ws-side-text">Sign out</span>
+        </button>
+      </div>
     </div>
-  </section>
+  </aside>
 
-  <div class="ws-grid">
-    <section class="ws-card">
-      <span class="ws-card-tag">Account</span>
-      <h2>Account &amp; security</h2>
-      <p>You are signed in with a secure session. Here is what is on file for your Workspace account.</p>
-      <dl class="ws-details">
-        <div><dt>Name</dt><dd id="ws-detail-name">-</dd></div>
-        <div><dt>Email</dt><dd id="ws-detail-email">-</dd></div>
-        <div><dt>Email status</dt><dd><span class="ws-badge ws-badge-ok" id="ws-detail-verified">Verified</span></dd></div>
-        <div><dt>Sign-in method</dt><dd id="ws-detail-method">-</dd></div>
-        <div><dt>Role</dt><dd><span class="ws-badge" id="ws-detail-role">Client</span></dd></div>
-        <div><dt>Member since</dt><dd id="ws-detail-joined">-</dd></div>
-      </dl>
-      <button class="ws-btn ws-btn-ghost" id="ws-signout-btn" type="button">Sign out of Workspace</button>
-    </section>
+  <div class="ws-side-backdrop" id="ws-side-backdrop" hidden></div>
 
-    <section class="ws-card ws-card-accent">
-      <span class="ws-card-tag">Support</span>
-      <h2>Talk to Nexatech</h2>
-      <p>Use Messages to ask questions, receive custom offers, and keep your conversation in one private thread. Your signed-in chat history stays in Messages.</p>
-      <div class="ws-card-actions">
-        <a class="ws-btn ws-btn-primary" href="/messages">Open Messages</a>
-        <a class="ws-btn ws-btn-ghost" href="/">Back to website</a>
+  <div class="ws-shell-main">
+    <header class="ws-content-topbar">
+      <button class="ws-menu-btn" id="ws-menu-btn" type="button" aria-label="Open navigation menu" aria-controls="ws-sidebar" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="ws-topbar-title">
+        <span class="ws-topbar-eyebrow">Workspace</span>
+        <h1 id="ws-page-title">Overview</h1>
       </div>
-      <div class="ws-note">
-        <b>Need to reset your password?</b>
-        <span>Sign out and choose <a href="/workspace/forgot">Forgot password</a> on the sign-in page.</span>
+      <div class="ws-topbar-actions">
+        <div class="ws-notify-wrap">
+          <button class="ws-icon-btn" id="ws-notify-btn" type="button" aria-label="Notifications" aria-haspopup="true" aria-expanded="false" aria-controls="ws-notify-panel">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg>
+            <span class="ws-notify-dot" id="ws-notify-dot" hidden></span>
+          </button>
+          <div class="ws-notify-panel" id="ws-notify-panel" role="dialog" aria-label="Notifications" hidden>
+            <div class="ws-notify-head">
+              <b>Notifications</b>
+              <button class="ws-text-btn" id="ws-notify-close" type="button">Close</button>
+            </div>
+            <p class="ws-notify-empty" id="ws-notify-empty">You&rsquo;re all caught up.</p>
+            <div class="ws-notify-list" id="ws-notify-list"></div>
+          </div>
+        </div>
+        <a class="ws-btn ws-btn-primary ws-topbar-wa" id="ws-whatsapp-btn" href="https://wa.me/447411200927?text=Hi%20Nexatech%2C%20I%20need%20support%20with%20my%20Workspace." target="_blank" rel="noopener" aria-label="Chat with Nexatech support on WhatsApp">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l2-2.2a8.4 8.4 0 1 1 16-7.3Z"/></svg>
+          <span>WhatsApp <span class="ws-wa-extra">support</span></span>
+        </a>
       </div>
-    </section>
+    </header>
+
+    <main class="ws-content" id="ws-content" tabindex="-1">
+      <div class="ws-alert ws-alert-error" id="ws-page-alert" role="alert" hidden></div>
+      <section class="ws-view" id="ws-view-host" aria-live="polite">
+        <div class="ws-view-loading">Loading your Workspace...</div>
+      </section>
+    </main>
   </div>
-
-  <p class="ws-footnote">Need help with your account? <a href="/messages">Send us a message</a>.</p>
-</main>
+</div>
 
 <script type="module" src="/js/workspace-app.js"></script>
 </body>

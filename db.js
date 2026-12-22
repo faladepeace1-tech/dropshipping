@@ -385,6 +385,7 @@ export async function initDb() {
         currency TEXT DEFAULT 'USD',
         preview_url TEXT DEFAULT '',
         demo_url TEXT DEFAULT '',
+        demo_password TEXT DEFAULT '',
         zip_filename TEXT DEFAULT '',
         zip_size INTEGER DEFAULT 0,
         published INTEGER DEFAULT 1,
@@ -626,6 +627,210 @@ export async function initDb() {
       );
       CREATE INDEX IF NOT EXISTS idx_workspace_tokens_user_kind ON workspace_tokens(user_id, kind);
       CREATE INDEX IF NOT EXISTS idx_workspace_tokens_expires ON workspace_tokens(expires_at);
+      CREATE TABLE IF NOT EXISTS workspace_projects (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL UNIQUE,
+        package_name TEXT DEFAULT '',
+        package_price_cents INTEGER DEFAULT 0,
+        currency TEXT DEFAULT 'USD',
+        start_date TEXT,
+        launch_date TEXT,
+        support_days INTEGER DEFAULT 30,
+        revision_limit INTEGER DEFAULT 2,
+        revisions_used INTEGER DEFAULT 0,
+        contract_required INTEGER DEFAULT 0,
+        status TEXT DEFAULT 'active',
+        source_lead_id INTEGER,
+        source_order_id INTEGER,
+        referral_code TEXT,
+        handover_completed_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_projects_referral ON workspace_projects(referral_code);
+      CREATE INDEX IF NOT EXISTS idx_workspace_projects_user ON workspace_projects(user_id);
+      CREATE TABLE IF NOT EXISTS workspace_stages (
+        id SERIAL PRIMARY KEY,
+        project_id INTEGER NOT NULL,
+        stage_key TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        status TEXT DEFAULT 'pending',
+        admin_note TEXT DEFAULT '',
+        sort_order INTEGER DEFAULT 0,
+        started_at TIMESTAMP,
+        completed_at TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_stages_project_key ON workspace_stages(project_id, stage_key);
+      CREATE TABLE IF NOT EXISTS workspace_onboarding (
+        id SERIAL PRIMARY KEY,
+        project_id INTEGER NOT NULL UNIQUE,
+        data_json TEXT DEFAULT '{}',
+        completed_at TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS workspace_approvals (
+        id SERIAL PRIMARY KEY,
+        project_id INTEGER NOT NULL,
+        kind TEXT DEFAULT 'product',
+        title TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        preview_url TEXT DEFAULT '',
+        meta_json TEXT DEFAULT '{}',
+        status TEXT DEFAULT 'pending',
+        client_comment TEXT DEFAULT '',
+        admin_response TEXT DEFAULT '',
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW(),
+        decided_at TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_workspace_approvals_project ON workspace_approvals(project_id);
+      CREATE TABLE IF NOT EXISTS workspace_files (
+        id SERIAL PRIMARY KEY,
+        project_id INTEGER NOT NULL,
+        uploaded_by_role TEXT DEFAULT 'admin',
+        uploaded_by_id INTEGER,
+        category TEXT DEFAULT 'document',
+        name TEXT NOT NULL,
+        mime TEXT DEFAULT 'application/octet-stream',
+        size INTEGER DEFAULT 0,
+        content_base64 TEXT,
+        url TEXT DEFAULT '',
+        description TEXT DEFAULT '',
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_workspace_files_project ON workspace_files(project_id);
+      CREATE TABLE IF NOT EXISTS workspace_timeline (
+        id SERIAL PRIMARY KEY,
+        project_id INTEGER NOT NULL,
+        type TEXT DEFAULT 'update',
+        title TEXT NOT NULL,
+        body TEXT DEFAULT '',
+        visible_to_client INTEGER DEFAULT 1,
+        created_by_id INTEGER,
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_workspace_timeline_project ON workspace_timeline(project_id);
+      CREATE TABLE IF NOT EXISTS workspace_activity (
+        id SERIAL PRIMARY KEY,
+        project_id INTEGER NOT NULL,
+        actor_id INTEGER,
+        action TEXT NOT NULL,
+        detail TEXT DEFAULT '',
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_workspace_activity_project ON workspace_activity(project_id);
+      CREATE TABLE IF NOT EXISTS workspace_invoices (
+        id SERIAL PRIMARY KEY,
+        project_id INTEGER NOT NULL,
+        number TEXT NOT NULL UNIQUE,
+        description TEXT DEFAULT '',
+        amount_cents INTEGER NOT NULL DEFAULT 0,
+        currency TEXT DEFAULT 'USD',
+        status TEXT DEFAULT 'draft',
+        due_date TEXT,
+        issued_at TIMESTAMP,
+        paid_at TIMESTAMP,
+        payment_method TEXT DEFAULT '',
+        notes TEXT DEFAULT '',
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_workspace_invoices_project ON workspace_invoices(project_id);
+      CREATE TABLE IF NOT EXISTS workspace_contracts (
+        id SERIAL PRIMARY KEY,
+        project_id INTEGER NOT NULL UNIQUE,
+        title TEXT DEFAULT 'Client Services Agreement',
+        scope TEXT DEFAULT '',
+        timeline TEXT DEFAULT '',
+        refund_policy TEXT DEFAULT '',
+        status TEXT DEFAULT 'draft',
+        prepared_at TIMESTAMP,
+        signed_name TEXT DEFAULT '',
+        signed_email TEXT DEFAULT '',
+        signed_at TIMESTAMP,
+        signed_ip TEXT DEFAULT '',
+        signer_user_agent TEXT DEFAULT '',
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS workspace_store_access (
+        id SERIAL PRIMARY KEY,
+        project_id INTEGER NOT NULL UNIQUE,
+        store_url TEXT DEFAULT '',
+        platform TEXT DEFAULT '',
+        collaborator_email TEXT DEFAULT '',
+        status TEXT DEFAULT 'requested',
+        admin_note TEXT DEFAULT '',
+        client_note TEXT DEFAULT '',
+        requested_at TIMESTAMP DEFAULT NOW(),
+        submitted_at TIMESTAMP,
+        verified_at TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS workspace_handover_items (
+        id SERIAL PRIMARY KEY,
+        project_id INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        category TEXT DEFAULT 'launch',
+        status TEXT DEFAULT 'pending',
+        sort_order INTEGER DEFAULT 0,
+        completed_at TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_workspace_handover_project ON workspace_handover_items(project_id);
+      CREATE TABLE IF NOT EXISTS workspace_tickets (
+        id SERIAL PRIMARY KEY,
+        project_id INTEGER NOT NULL,
+        subject TEXT NOT NULL,
+        category TEXT DEFAULT 'general',
+        priority TEXT DEFAULT 'normal',
+        status TEXT DEFAULT 'open',
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW(),
+        closed_at TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_workspace_tickets_project ON workspace_tickets(project_id);
+      CREATE TABLE IF NOT EXISTS workspace_ticket_replies (
+        id SERIAL PRIMARY KEY,
+        ticket_id INTEGER NOT NULL,
+        project_id INTEGER NOT NULL,
+        author_role TEXT DEFAULT 'client',
+        author_id INTEGER,
+        body TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_workspace_ticket_replies_ticket ON workspace_ticket_replies(ticket_id);
+      CREATE TABLE IF NOT EXISTS workspace_learn_resources (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        category TEXT DEFAULT 'getting-started',
+        kind TEXT DEFAULT 'guide',
+        url TEXT DEFAULT '',
+        content TEXT DEFAULT '',
+        sort_order INTEGER DEFAULT 0,
+        published INTEGER DEFAULT 1,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS workspace_reviews (
+        id SERIAL PRIMARY KEY,
+        project_id INTEGER NOT NULL UNIQUE,
+        rating INTEGER DEFAULT 0,
+        testimonial TEXT DEFAULT '',
+        display_name TEXT DEFAULT '',
+        portfolio_permission INTEGER DEFAULT 0,
+        status TEXT DEFAULT 'submitted',
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS workspace_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT DEFAULT '',
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
     `);
   } else {
     db.exec(`
@@ -835,6 +1040,7 @@ export async function initDb() {
       currency TEXT DEFAULT 'USD',
       preview_url TEXT DEFAULT '',
       demo_url TEXT DEFAULT '',
+      demo_password TEXT DEFAULT '',
       zip_filename TEXT DEFAULT '',
       zip_size INTEGER DEFAULT 0,
       published INTEGER DEFAULT 1,
@@ -1076,6 +1282,210 @@ export async function initDb() {
     );
     CREATE INDEX IF NOT EXISTS idx_workspace_tokens_user_kind ON workspace_tokens(user_id, kind);
     CREATE INDEX IF NOT EXISTS idx_workspace_tokens_expires ON workspace_tokens(expires_at);
+    CREATE TABLE IF NOT EXISTS workspace_projects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL UNIQUE,
+      package_name TEXT DEFAULT '',
+      package_price_cents INTEGER DEFAULT 0,
+      currency TEXT DEFAULT 'USD',
+      start_date TEXT,
+      launch_date TEXT,
+      support_days INTEGER DEFAULT 30,
+      revision_limit INTEGER DEFAULT 2,
+      revisions_used INTEGER DEFAULT 0,
+      contract_required INTEGER DEFAULT 0,
+      status TEXT DEFAULT 'active',
+      source_lead_id INTEGER,
+      source_order_id INTEGER,
+      referral_code TEXT,
+      handover_completed_at TEXT,
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_projects_referral ON workspace_projects(referral_code);
+    CREATE INDEX IF NOT EXISTS idx_workspace_projects_user ON workspace_projects(user_id);
+    CREATE TABLE IF NOT EXISTS workspace_stages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL,
+      stage_key TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      status TEXT DEFAULT 'pending',
+      admin_note TEXT DEFAULT '',
+      sort_order INTEGER DEFAULT 0,
+      started_at TEXT,
+      completed_at TEXT,
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_stages_project_key ON workspace_stages(project_id, stage_key);
+    CREATE TABLE IF NOT EXISTS workspace_onboarding (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL UNIQUE,
+      data_json TEXT DEFAULT '{}',
+      completed_at TEXT,
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS workspace_approvals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL,
+      kind TEXT DEFAULT 'product',
+      title TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      preview_url TEXT DEFAULT '',
+      meta_json TEXT DEFAULT '{}',
+      status TEXT DEFAULT 'pending',
+      client_comment TEXT DEFAULT '',
+      admin_response TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now')),
+      decided_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_workspace_approvals_project ON workspace_approvals(project_id);
+    CREATE TABLE IF NOT EXISTS workspace_files (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL,
+      uploaded_by_role TEXT DEFAULT 'admin',
+      uploaded_by_id INTEGER,
+      category TEXT DEFAULT 'document',
+      name TEXT NOT NULL,
+      mime TEXT DEFAULT 'application/octet-stream',
+      size INTEGER DEFAULT 0,
+      content_base64 TEXT,
+      url TEXT DEFAULT '',
+      description TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_workspace_files_project ON workspace_files(project_id);
+    CREATE TABLE IF NOT EXISTS workspace_timeline (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL,
+      type TEXT DEFAULT 'update',
+      title TEXT NOT NULL,
+      body TEXT DEFAULT '',
+      visible_to_client INTEGER DEFAULT 1,
+      created_by_id INTEGER,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_workspace_timeline_project ON workspace_timeline(project_id);
+    CREATE TABLE IF NOT EXISTS workspace_activity (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL,
+      actor_id INTEGER,
+      action TEXT NOT NULL,
+      detail TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_workspace_activity_project ON workspace_activity(project_id);
+    CREATE TABLE IF NOT EXISTS workspace_invoices (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL,
+      number TEXT NOT NULL UNIQUE,
+      description TEXT DEFAULT '',
+      amount_cents INTEGER NOT NULL DEFAULT 0,
+      currency TEXT DEFAULT 'USD',
+      status TEXT DEFAULT 'draft',
+      due_date TEXT,
+      issued_at TEXT,
+      paid_at TEXT,
+      payment_method TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_workspace_invoices_project ON workspace_invoices(project_id);
+    CREATE TABLE IF NOT EXISTS workspace_contracts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL UNIQUE,
+      title TEXT DEFAULT 'Client Services Agreement',
+      scope TEXT DEFAULT '',
+      timeline TEXT DEFAULT '',
+      refund_policy TEXT DEFAULT '',
+      status TEXT DEFAULT 'draft',
+      prepared_at TEXT,
+      signed_name TEXT DEFAULT '',
+      signed_email TEXT DEFAULT '',
+      signed_at TEXT,
+      signed_ip TEXT DEFAULT '',
+      signer_user_agent TEXT DEFAULT '',
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS workspace_store_access (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL UNIQUE,
+      store_url TEXT DEFAULT '',
+      platform TEXT DEFAULT '',
+      collaborator_email TEXT DEFAULT '',
+      status TEXT DEFAULT 'requested',
+      admin_note TEXT DEFAULT '',
+      client_note TEXT DEFAULT '',
+      requested_at TEXT DEFAULT (datetime('now')),
+      submitted_at TEXT,
+      verified_at TEXT,
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS workspace_handover_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      category TEXT DEFAULT 'launch',
+      status TEXT DEFAULT 'pending',
+      sort_order INTEGER DEFAULT 0,
+      completed_at TEXT,
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_workspace_handover_project ON workspace_handover_items(project_id);
+    CREATE TABLE IF NOT EXISTS workspace_tickets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL,
+      subject TEXT NOT NULL,
+      category TEXT DEFAULT 'general',
+      priority TEXT DEFAULT 'normal',
+      status TEXT DEFAULT 'open',
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now')),
+      closed_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_workspace_tickets_project ON workspace_tickets(project_id);
+    CREATE TABLE IF NOT EXISTS workspace_ticket_replies (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ticket_id INTEGER NOT NULL,
+      project_id INTEGER NOT NULL,
+      author_role TEXT DEFAULT 'client',
+      author_id INTEGER,
+      body TEXT NOT NULL,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_workspace_ticket_replies_ticket ON workspace_ticket_replies(ticket_id);
+    CREATE TABLE IF NOT EXISTS workspace_learn_resources (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      category TEXT DEFAULT 'getting-started',
+      kind TEXT DEFAULT 'guide',
+      url TEXT DEFAULT '',
+      content TEXT DEFAULT '',
+      sort_order INTEGER DEFAULT 0,
+      published INTEGER DEFAULT 1,
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS workspace_reviews (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL UNIQUE,
+      rating INTEGER DEFAULT 0,
+      testimonial TEXT DEFAULT '',
+      display_name TEXT DEFAULT '',
+      portfolio_permission INTEGER DEFAULT 0,
+      status TEXT DEFAULT 'submitted',
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS workspace_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT DEFAULT '',
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
   `);
   }
   try{ await db.prepare("ALTER TABLE dm_push_subscriptions ADD COLUMN role TEXT DEFAULT 'user'").run(); }catch{}
@@ -1085,6 +1495,7 @@ export async function initDb() {
   try{ await db.prepare("ALTER TABLE dm_users ADD COLUMN avatar_url TEXT DEFAULT ''").run(); }catch{}
   try{ await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_dm_users_google_id ON dm_users(google_id)').run(); }catch{}
   try{ await db.prepare("ALTER TABLE themes ADD COLUMN demo_url TEXT DEFAULT ''").run(); }catch{}
+  try{ await db.prepare("ALTER TABLE themes ADD COLUMN demo_password TEXT DEFAULT ''").run(); }catch{}
   try{ await db.prepare("ALTER TABLE media ADD COLUMN demo_url TEXT DEFAULT ''").run(); }catch{}
   try{ await db.prepare("ALTER TABLE team ADD COLUMN tiktok_url TEXT DEFAULT ''").run(); }catch{}
   try{ await db.prepare("ALTER TABLE team ADD COLUMN instagram_url TEXT DEFAULT ''").run(); }catch{}
@@ -2104,9 +2515,9 @@ export async function initDb() {
     const themeCount = await getCount('themes');
     if(themeCount === 0){
       const samples = [
-        ['Elégance Fashion Theme','elegance-fashion','High-converting fashion theme with lookbook sections, size guide, quick-add cart and UGC reviews wall.',4900,'USD','https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=800',1,0],
-        ['GlowLab Beauty Theme','glowlab-beauty','Skincare/beauty theme with quiz funnel, bundle offers, before-after sliders and subscriptions.',3900,'USD','https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800',1,1],
-        ['TechNest Gadget Theme','technest-gadget','Gadget theme with comparison tables, high-ticket upsells, video demos and trust badges.',5900,'USD','https://images.unsplash.com/photo-1468495244123-6c6c332eeece?w=800',1,2],
+        ['Elegance Fashion Dropshipping Store Theme','elegance-fashion','Shopify-ready fashion dropshipping store theme with lookbook sections, size guide, quick-add cart and a UGC reviews wall for clothing and accessory stores.',4900,'USD','https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=800',1,0],
+        ['GlowLab Beauty Dropshipping Store Theme','glowlab-beauty','Shopify-ready beauty and skincare dropshipping store theme with a quiz funnel, bundles, before-and-after sliders and subscription sections.',3900,'USD','https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800',1,1],
+        ['TechNest Gadget Dropshipping Store Theme','technest-gadget','Shopify-ready gadget and electronics dropshipping store theme with comparison tables, high-ticket upsells, video demos and trust badges.',5900,'USD','https://images.unsplash.com/photo-1468495244123-6c6c332eeece?w=800',1,2],
       ];
       for(const s of samples){
         await db.prepare('INSERT INTO themes (name,slug,description,price_cents,currency,preview_url,published,display_order) VALUES (?,?,?,?,?,?,?,?)').run(s[0],s[1],s[2],s[3],s[4],s[5],s[6],s[7]);
@@ -2114,6 +2525,55 @@ export async function initDb() {
       console.log(`Seeded ${samples.length} sample themes`);
     }
   }catch(e){ console.error('themes seed error', e.message); }
+
+  // One-time SEO metadata upgrade for the three built-in themes.
+  try{
+    const themeSeoMarker = await db.prepare("SELECT value FROM content WHERE key='theme_seo_v2'").get();
+    if(!themeSeoMarker){
+      const themeSeoUpdates = [
+        ['elegance-fashion', ['Elégance Premium Theme', 'Elegance Fashion Theme'], 'High-converting fashion theme with lookbook sections, size guide, quick-add cart and UGC reviews wall.', 'Elegance Fashion Dropshipping Store Theme', 'Shopify-ready fashion dropshipping store theme with lookbook sections, size guide, quick-add cart and a UGC reviews wall for clothing and accessory stores.'],
+        ['glowlab-beauty', ['Aurora Beauty Theme', 'GlowLab Beauty Theme'], 'Skincare/beauty theme with quiz funnel, bundle offers, before-after sliders and subscriptions.', 'GlowLab Beauty Dropshipping Store Theme', 'Shopify-ready beauty and skincare dropshipping store theme with a quiz funnel, bundles, before-and-after sliders and subscription sections.']
+      ];
+      for(const [slug, oldNames, oldDesc, newName, newDesc] of themeSeoUpdates){
+        const row = await db.prepare('SELECT * FROM themes WHERE slug=?').get(slug);
+        if(!row) continue;
+        const name = oldNames.includes(String(row.name || '').trim()) ? newName : row.name;
+        const description = String(row.description || '').trim() === oldDesc ? newDesc : row.description;
+        if(name !== row.name || description !== row.description){
+          await db.prepare('UPDATE themes SET name=?, description=? WHERE id=?').run(name, description, row.id);
+        }
+      }
+      const gadgetNewName = 'TechNest Gadget Dropshipping Store Theme';
+      const gadgetNewDesc = 'Shopify-ready gadget and electronics dropshipping store theme with comparison tables, high-ticket upsells, video demos and trust badges.';
+      const gadgetRows = await db.prepare("SELECT * FROM themes WHERE slug IN ('technest-gadget','nexatech-themes') ORDER BY CASE WHEN slug='technest-gadget' THEN 0 ELSE 1 END").all();
+      const gadget = gadgetRows && gadgetRows[0];
+      if(gadget){
+        let slug = gadget.slug;
+        let renamedFrom = '';
+        if(slug === 'nexatech-themes'){
+          const clash = await db.prepare("SELECT id FROM themes WHERE slug='technest-gadget'").get();
+          if(!clash){
+            slug = 'technest-gadget';
+            renamedFrom = 'nexatech-themes';
+          }
+        }
+        const oldName = String(gadget.name || '').trim();
+        const name = (!oldName || /^(Nexatech Premium Themes|TechNest Gadget Theme)$/i.test(oldName)) ? gadgetNewName : oldName;
+        let description = String(gadget.description || '');
+        let demoPassword = String(gadget.demo_password || '').trim();
+        const passwordMatch = description.match(/\bpassword\s*[:=-]?\s*([A-Za-z0-9._-]+)/i);
+        if(passwordMatch && !demoPassword) demoPassword = passwordMatch[1];
+        if(!description.trim() || /Gadget theme with comparison tables/i.test(description) || description.trim() === gadgetNewDesc){
+          description = gadgetNewDesc;
+        }
+        await db.prepare('UPDATE themes SET slug=?, name=?, description=?, demo_password=? WHERE id=?').run(slug, name, description, demoPassword, gadget.id);
+        if(renamedFrom){
+          await db.prepare("UPDATE orders SET item_ref='technest-gadget' WHERE kind='theme' AND item_ref=?").run(renamedFrom);
+        }
+      }
+      await db.prepare("INSERT INTO content (key,value,type) VALUES ('theme_seo_v2','1','text') ON CONFLICT(key) DO UPDATE SET value='1'").run();
+    }
+  }catch(e){ console.error('Theme SEO migration failed:', e.message); }
 }
 
 export async function reseedDefaults() {

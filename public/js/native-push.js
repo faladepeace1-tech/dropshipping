@@ -1,3 +1,5 @@
+import { csrfToken } from './workspace-common.js';
+
 const TOKEN_PREFIX = 'dm_fcm_token_';
 let listenersBound = false;
 
@@ -19,14 +21,6 @@ function pushPlugin() {
   }
 }
 
-function authToken(role) {
-  try {
-    return localStorage.getItem(role === 'owner' ? 'dm_owner_session_token' : 'dm_session_token') || '';
-  } catch {
-    return '';
-  }
-}
-
 function deviceEndpoint(role) {
   return role === 'owner' ? '/api/dm/owner/push/device' : '/api/dm/push/device';
 }
@@ -43,15 +37,14 @@ function currentPlatform() {
 async function saveDeviceToken(role, token) {
   if (!token) return false;
   try { localStorage.setItem(TOKEN_PREFIX + role, token); } catch {}
-  const auth = authToken(role);
+  const headers = { 'Content-Type': 'application/json' };
+  const csrf = csrfToken();
+  if (csrf) headers['X-Workspace-CSRF'] = csrf;
   try {
     const res = await fetch(deviceEndpoint(role), {
       method: 'POST',
       credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(auth ? { Authorization: 'Bearer ' + auth } : {})
-      },
+      headers,
       body: JSON.stringify({ token, platform: currentPlatform(), user_agent: navigator.userAgent })
     });
     return res.ok;
@@ -138,15 +131,14 @@ export async function clearNativePush(role = 'user') {
     localStorage.removeItem(TOKEN_PREFIX + role);
   } catch {}
 
-  const auth = authToken(role);
+  const headers = { 'Content-Type': 'application/json' };
+  const csrf = csrfToken();
+  if (csrf) headers['X-Workspace-CSRF'] = csrf;
   try {
     await fetch(deviceEndpoint(role), {
       method: 'DELETE',
       credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(auth ? { Authorization: 'Bearer ' + auth } : {})
-      },
+      headers,
       body: JSON.stringify(token ? { token } : {})
     });
   } catch {}

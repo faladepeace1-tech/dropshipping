@@ -6,78 +6,59 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
 <title>Workspace admin - Nexatech</title>
-<meta name="description" content="Read-only overview of Nexatech Workspace accounts.">
+<meta name="description" content="Manage Nexatech Client Workspace clients, projects, approvals, billing, messages and support.">
 <meta name="theme-color" content="#0F183D">
+<script>try{if(new URLSearchParams(location.search).get('embed')==='1')document.documentElement.classList.add('ws-admin-embed')}catch(e){}</script>
 <link rel="icon" id="ws-favicon" href="/icons/icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/workspace.css">
+<link rel="stylesheet" href="/css/workspace-admin.css">
 </head>
-<body class="workspace-page ws-app-page">
-<header class="ws-topbar">
-  <a class="ws-brand" href="/workspace">
+<body class="workspace-page ws-admin-page">
+<a class="ws-skip-link" href="#ws-admin-main">Skip to admin content</a>
+
+<header class="ws-topbar ws-admin-topbar">
+  <a class="ws-brand" href="/workspace/admin">
     <img data-ws-logo src="/icons/icon-512.png" alt="" hidden>
-    <span data-ws-logo-fallback class="ws-logo-fallback">N</span>
+    <span data-ws-logo-fallback class="ws-logo-fallback" aria-hidden="true">N</span>
     <span data-ws-brand-name>Nexatech</span>
     <span class="ws-topbar-divider" aria-hidden="true"></span>
     <span class="ws-topbar-product">Workspace Admin</span>
   </a>
   <nav class="ws-topbar-actions" aria-label="Workspace admin navigation">
     <a class="ws-top-link" href="/workspace">Back to Workspace</a>
-    <a class="ws-top-link" href="/inbox">Inbox</a>
+    <a class="ws-top-link" href="/admin">Legacy admin</a>
     <a class="ws-top-link" href="/">Website</a>
     <button class="ws-btn ws-btn-ghost ws-btn-sm" id="ws-admin-logout" type="button">Sign out</button>
   </nav>
 </header>
 
-<main class="ws-main ws-main-wide">
-  <div class="ws-alert ws-alert-error" id="ws-admin-alert" role="alert" hidden></div>
+<div class="ws-admin-layout">
+  <nav class="ws-admin-nav" id="ws-admin-nav" aria-label="Workspace admin sections">
+    <span class="ws-admin-nav-label">Workspace</span>
+    <button type="button" class="ws-admin-nav-btn" data-admin-section="dashboard"><span>Dashboard</span></button>
+    <button type="button" class="ws-admin-nav-btn" data-admin-section="clients"><span>Clients</span></button>
+    <button type="button" class="ws-admin-nav-btn" data-admin-section="messages"><span>Messages</span><i class="ws-admin-nav-dot" id="ws-admin-msg-dot" hidden></i></button>
+    <button type="button" class="ws-admin-nav-btn" data-admin-section="billing"><span>Billing</span></button>
+    <button type="button" class="ws-admin-nav-btn" data-admin-section="tickets"><span>Support Tickets</span><i class="ws-admin-nav-dot" id="ws-admin-ticket-dot" hidden></i></button>
+    <button type="button" class="ws-admin-nav-btn" data-admin-section="content"><span>Content</span></button>
+    <button type="button" class="ws-admin-nav-btn" data-admin-section="settings"><span>Settings</span></button>
+  </nav>
 
-  <section class="ws-hero ws-hero-compact">
-    <span class="ws-eyebrow">Workspace admin</span>
-    <h1>Accounts overview</h1>
-    <p>Read-only overview of Workspace accounts. Admin access is controlled by the <code>ADMIN_EMAILS</code> allowlist and checked on every request.</p>
-  </section>
-
-  <div id="ws-admin-content">
-    <div class="ws-stats" aria-label="Workspace account statistics">
-      <div class="ws-stat"><span>Total accounts</span><b id="ws-stat-total">-</b></div>
-      <div class="ws-stat"><span>Verified</span><b id="ws-stat-verified">-</b></div>
-      <div class="ws-stat"><span>Pending verification</span><b id="ws-stat-unverified">-</b></div>
-      <div class="ws-stat"><span>Admins</span><b id="ws-stat-admins">-</b></div>
-      <div class="ws-stat"><span>New in 7 days</span><b id="ws-stat-recent">-</b></div>
+  <main class="ws-admin-main" id="ws-admin-main" tabindex="-1">
+    <div class="ws-alert ws-alert-error" id="ws-admin-alert" role="alert" hidden></div>
+    <div class="ws-admin-hero">
+      <span class="ws-eyebrow" id="ws-admin-eyebrow">Workspace admin</span>
+      <h1 id="ws-admin-title">Dashboard</h1>
+      <p id="ws-admin-subtitle">Manage Client Workspace accounts, projects, approvals, billing and support.</p>
     </div>
-
-    <section class="ws-card ws-table-card">
-      <div class="ws-card-head">
-        <div>
-          <h2>Recent accounts</h2>
-          <p>Newest 100 Workspace accounts, including unverified sign-ups.</p>
-        </div>
-        <button class="ws-btn ws-btn-ghost ws-btn-sm" id="ws-admin-refresh" type="button">Refresh</button>
-      </div>
-      <div class="ws-table-wrap">
-        <table class="ws-table">
-          <thead>
-            <tr>
-              <th scope="col">Account</th>
-              <th scope="col">Role</th>
-              <th scope="col">Status</th>
-              <th scope="col">Joined</th>
-              <th scope="col">Last sign-in</th>
-            </tr>
-          </thead>
-          <tbody id="ws-users-body">
-            <tr><td colspan="5" class="ws-table-empty">Loading accounts...</td></tr>
-          </tbody>
-        </table>
-      </div>
+    <section id="ws-admin-content" aria-live="polite">
+      <div class="ws-view-loading">Loading Workspace admin...</div>
     </section>
-  </div>
-
-  <p class="ws-footnote">Workspace phase 1 admin is read-only. Role changes are managed with the <code>ADMIN_EMAILS</code> environment variable.</p>
-</main>
+  </main>
+</div>
 
 <script type="module" src="/js/workspace-admin.js"></script>
 </body>

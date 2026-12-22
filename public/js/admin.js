@@ -112,7 +112,7 @@ $('#btn-preview-booking')?.addEventListener('click', ()=> window.open('/', '_bla
 
 
 // Tabs
-$$('.side-nav button').forEach(b=> b.addEventListener('click', ()=>{
+$$('.side-nav button[data-tab]').forEach(b=> b.addEventListener('click', ()=>{
   $$('.side-nav button').forEach(x=>x.classList.remove('active'));
   b.classList.add('active');
   const tab=b.dataset.tab;
@@ -3219,6 +3219,7 @@ function editThemeAdmin(id){
   $('#theme-desc').value = t.description || '';
   $('#theme-preview-url').value = t.preview_url || '';
   $('#theme-demo-url').value = t.demo_url || '';
+  $('#theme-demo-password').value = t.demo_password || '';
   $('#theme-published').checked = !!t.published;
   updateThemePreview();
   $('#theme-form-title').innerHTML = 'Edit Theme <small style="font-weight:500;color:#64748B">/' + escAttr(t.slug) + '</small>';
@@ -3276,6 +3277,7 @@ $('#theme-form')?.addEventListener('submit', (e) => {
   fd.append('description', $('#theme-desc').value);
   fd.append('preview_url', $('#theme-preview-url').value.trim());
   fd.append('demo_url', $('#theme-demo-url').value.trim());
+  fd.append('demo_password', $('#theme-demo-password').value.trim());
   fd.append('published', $('#theme-published').checked ? '1' : '0');
   const pf = $('#theme-preview-file').files[0];
   if(pf) fd.append('preview', pf);
@@ -3542,5 +3544,91 @@ $('#btn-dm-save-pass')?.addEventListener('click', async () => {
   }finally{
     btn.disabled = false;
     btn.textContent = original;
+  }
+});
+
+// ---- Client Workspace console (embedded in legacy admin) ----
+const WS_SECTION_LABELS = { dashboard:'Workspace Dashboard', clients:'Workspace Clients', create:'Create Client', messages:'Workspace Messages', tickets:'Support Tickets', content:'Learn Content', settings:'Workspace Settings' };
+const wsConsole = { ready:false, pending:null, current:{ section:'dashboard', clientMode:false, userId:null, tab:null } };
+function wsFrameEl(){ return $('#ws-console-frame'); }
+function wsBuildUrl(target){
+  if (target.clientMode && target.userId) return `/workspace/admin?embed=1&section=client&userId=${encodeURIComponent(target.userId)}&tab=${encodeURIComponent(target.tab || 'overview')}`;
+  return `/workspace/admin?embed=1&section=${encodeURIComponent(target.section || 'dashboard')}`;
+}
+function wsStandaloneUrl(target){
+  if (target.clientMode && target.userId) return `/workspace/admin#client/${encodeURIComponent(target.userId)}/${encodeURIComponent(target.tab || 'overview')}`;
+  return `/workspace/admin#${encodeURIComponent(target.section || 'dashboard')}`;
+}
+function wsPost(payload){
+  const frame = wsFrameEl();
+  if (!frame || !frame.contentWindow) return;
+  frame.contentWindow.postMessage(payload, location.origin);
+}
+function wsDeliver(payload){
+  if (!wsConsole.ready) { wsConsole.pending = payload; return; }
+  wsPost(payload);
+}
+function wsSetBadge(id, n){
+  const el = $(id); if (!el) return;
+  const count = Number(n) || 0;
+  el.hidden = count <= 0;
+  el.textContent = count > 99 ? '99+' : String(count);
+}
+function wsShowPanel(target){
+  const next = { section: target.section || 'dashboard', clientMode: !!target.clientMode, userId: target.userId || null, tab: target.tab || 'overview' };
+  wsConsole.current = next;
+  $$('[data-panel]').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== 'workspace'));
+  const activeKey = next.clientMode ? 'clients' : next.section;
+  $$('.side-nav button').forEach(x => x.classList.toggle('active', x.dataset.wsSection === activeKey));
+  const label = next.clientMode ? 'Workspace Client' : (WS_SECTION_LABELS[next.section] || 'Client Workspace');
+  $('#tab-title').textContent = label;
+  const titleEl = $('#ws-embed-title'); if (titleEl) titleEl.textContent = next.clientMode ? 'Client workspace' : label;
+  const open = $('#ws-embed-open'); if (open) open.href = wsStandaloneUrl(next);
+  const frame = wsFrameEl(); if (!frame) return;
+  if (!frame.dataset.loaded) {
+    frame.dataset.loaded = '1';
+    frame.src = wsBuildUrl(next);
+    return;
+  }
+  wsDeliver(next.clientMode
+    ? { type:'ws-admin-goto', userId: next.userId, tab: next.tab }
+    : { type:'ws-admin-nav', section: next.section });
+}
+$$('.side-nav button[data-ws-section]').forEach(btn => btn.addEventListener('click', () => {
+  wsShowPanel({ section: btn.dataset.wsSection, clientMode:false });
+}));
+$('#ws-embed-refresh')?.addEventListener('click', () => {
+  const frame = wsFrameEl(); if (!frame) return;
+  wsConsole.ready = false; wsConsole.pending = null;
+  const target = wsConsole.current || { section:'dashboard', clientMode:false };
+  frame.dataset.loaded = '1';
+  frame.src = wsBuildUrl(target);
+});
+window.addEventListener('message', (event) => {
+  if (event.origin !== location.origin) return;
+  const data = event.data;
+  if (!data || typeof data !== 'object') return;
+  if (data.type === 'ws-admin-ready') {
+    wsConsole.ready = true;
+    const pending = wsConsole.pending;
+    wsConsole.pending = null;
+    if (pending) wsPost(pending);
+    return;
+  }
+  if (data.type === 'ws-admin-dots') {
+    wsSetBadge('#ws-side-msg', data.messages);
+    wsSetBadge('#ws-side-tickets', data.tickets);
+    return;
+  }
+  if (data.type === 'ws-admin-section') {
+    const sec = String(data.section || '');
+    const navKey = sec === 'client' ? 'clients' : (WS_SECTION_LABELS[sec] ? sec : null);
+    if (navKey) $$('.side-nav button').forEach(x => x.classList.toggle('active', x.dataset.wsSection === navKey));
+    const label = sec === 'client' ? 'Workspace Client' : (WS_SECTION_LABELS[sec] || 'Client Workspace');
+    const tabTitle = $('#tab-title'); if (tabTitle) tabTitle.textContent = label;
+    const embedTitle = $('#ws-embed-title'); if (embedTitle) embedTitle.textContent = sec === 'client' ? 'Client workspace' : label;
+    if (sec === 'client' && data.userId) wsConsole.current = { section:'clients', clientMode:true, userId:data.userId, tab:data.tab || 'overview' };
+    else wsConsole.current = { section: sec || 'dashboard', clientMode:false, userId:null, tab:null };
+    const open = $('#ws-embed-open'); if (open) open.href = wsStandaloneUrl(wsConsole.current);
   }
 });

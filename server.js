@@ -152,7 +152,7 @@ async function buildSiteKnowledge(){
     // Sensitive never included
     const parts = [];
     parts.push(`IDENTITY: Brand=${BRAND_NAME}, Owner=Akinyemmi Ifeoluwa, Tagline=${m.tagline||''}`);
-    parts.push(`CONTACT: WhatsApp=${m.whatsapp_number||'447411200927'} (https://wa.me/${(m.whatsapp_number||'447411200927').replace(/\D/g,'')}), Email=${m.footer_email||'support@nexatechds.com'}, Phone=${m.footer_phone||'+44 7411 200927'}, Private chat=${SITE_URL}/messages, Address=${m.footer_address||''}`);
+    parts.push(`CONTACT: WhatsApp=${m.whatsapp_number||'447411200927'} (https://wa.me/${(m.whatsapp_number||'447411200927').replace(/\D/g,'')}), Email=${m.footer_email||'support@nexatechds.com'}, Phone=${m.footer_phone||'+44 7411 200927'}, Private chat=${SITE_URL}/workspace/messages, Address=${m.footer_address||''}`);
     parts.push(`HERO: ${m.hero_title||''} | ${m.hero_subtitle||''} | Badge=${m.hero_badge||''} | CTA1=${m.hero_cta_primary||''} CTA2=${m.hero_cta_secondary||''}`);
     parts.push(`HOW IT WORKS: ${m.how_it_works_title||''} - ${m.how_it_works_subtitle||''} | 1) ${m.how_it_works_step1_title||''}: ${m.how_it_works_step1_desc||''} | 2) ${m.how_it_works_step2_title||''}: ${m.how_it_works_step2_desc||''} | 3) ${m.how_it_works_step3_title||''}: ${m.how_it_works_step3_desc||''} | 4) ${m.how_it_works_step4_title||''}: ${m.how_it_works_step4_desc||''}`);
     parts.push(`PRICING (live - quote these exact names and prices everywhere): ${m.pricing_starter_name||'Starter'} ${m.pricing_starter_price||'$149'} (${m.pricing_starter_features||''}) | ${m.pricing_pro_name||'Pro'} ${m.pricing_pro_price||'$375'} (${m.pricing_pro_features||''}) | ${m.pricing_elite_name||'Elite'} ${m.pricing_elite_price||'$570'} (${m.pricing_elite_features||''}) | Mentorship ${m.mentorship_price||'Pay After Results'}: ${m.mentorship_title||''} - ${m.mentorship_subtitle||''} Bullets=${m.mentorship_bullets||''}`);
@@ -432,7 +432,9 @@ app.use((req, res, next) => {
   }
   cors({ origin: clean, credentials: true })(req, res, next);
 });
-app.use(express.json({ limit: '10mb' }));
+const workspaceUploadPath = /^\/api\/workspace\/(?:admin\/clients\/[^/]+\/)?files\/?$/;
+const defaultJsonParser = express.json({ limit: '10mb' });
+app.use((req, res, next) => workspaceUploadPath.test(req.path) ? next() : defaultJsonParser(req, res, next));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 function adminMutationGuard(req, res, next){
@@ -460,7 +462,7 @@ app.use('/api/', generalLimiter);
 // browsers and CDNs can never serve stale code after you publish backend edits.
 const ASSET_VER = (()=>{ try{
   const h = crypto.createHash('md5');
-  for(const f of ['public/js/app.js','public/js/admin.js','public/js/checkout.js','public/js/pricing.js','public/js/messages.js','public/js/login.js','public/js/inbox.js','public/js/call.js','public/js/dm-attachments.js','public/js/site-chrome.js','public/js/premium.js','public/js/hero-store.js','public/js/hero-ripple.js','public/js/hero-3d.js','public/js/hero-editorial.js','public/js/theme-links.js','public/css/tokens.css','public/css/style.css','public/css/inner.css','public/css/pages.css','public/css/premium.css','public/css/admin.css','public/css/dm.css','public/css/site-header.css','public/index.html','public/admin.html','public/checkout.html','public/pricing.html','public/login.html','public/messages.html','public/inbox.html','public/themes.html']){
+  for(const f of ['public/js/app.js','public/js/admin.js','public/js/checkout.js','public/js/pricing.js','public/js/messages.js','public/js/login.js','public/js/inbox.js','public/js/call.js','public/js/dm-attachments.js','public/js/site-chrome.js','public/js/premium.js','public/js/hero-store.js','public/js/hero-ripple.js','public/js/hero-3d.js','public/js/hero-editorial.js','public/js/theme-links.js','public/css/tokens.css','public/css/style.css','public/css/inner.css','public/css/pages.css','public/css/premium.css','public/css/redesign.css','public/css/admin.css','public/css/dm.css','public/css/site-header.css','public/index.html','public/admin.html','public/checkout.html','public/pricing.html','public/login.html','public/messages.html','public/inbox.html','public/themes.html']){
     try{ const st = fs.statSync(path.join(__dirname, f)); h.update(f + ':' + st.mtimeMs + ':' + st.size); }catch{}
   }
   return h.digest('hex').slice(0,8);
@@ -504,7 +506,7 @@ function publicHeaderHtml(file){
     <div class="nx-site-actions">
       <select id="fx-select" class="nx-site-fx" aria-label="Currency"></select>
       <a class="nx-site-btn nx-site-ghost" id="nav-whatsapp" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>
-      <a class="nx-site-btn nx-site-primary" id="nav-book" href="/messages">Start a Chat</a>
+      <a class="nx-site-btn nx-site-primary" id="nav-book" href="/workspace/signup">Get Started</a>
       <button class="nx-site-burger" id="hamburger" aria-label="Menu" aria-expanded="false" aria-controls="drawer"><span></span><span></span></button>
     </div>
   </div>
@@ -526,7 +528,7 @@ function publicHeaderHtml(file){
     <a href="/workspace" id="drawer-workspace">Client Login</a>
     <label class="nx-site-drawer-currency">Currency <select id="fx-select-drawer" class="nx-site-fx" aria-label="Currency"></select></label>
     <a id="drawer-wa" href="${wa}" target="_blank" rel="noopener" class="nx-site-btn nx-site-ghost">WhatsApp</a>
-    <a id="drawer-book" href="/messages" class="nx-site-btn nx-site-primary">Start a Chat</a>
+    <a id="drawer-book" href="/workspace/signup" class="nx-site-btn nx-site-primary">Get Started</a>
   </div>
 </div>`;
 }
@@ -656,15 +658,18 @@ function finalizeHtml(html, file){
              .split('/css/admin.css').join('/css/admin.css?v='+ASSET_VER)
              .split('/css/dm.css').join('/css/dm.css?v='+ASSET_VER)
              .split('/css/pages.css').join('/css/pages.css?v='+ASSET_VER)
-             .split('/css/premium.css').join('/css/premium.css?v='+ASSET_VER);
+             .split('/css/premium.css').join('/css/premium.css?v='+ASSET_VER)
+             .split('/css/redesign.css').join('/css/redesign.css?v='+ASSET_VER);
   const publicPage = /^(index|pricing|themes|faq|blog|tools|offers|privacy|terms|404|why-nexatech|nexatech-message)\.html$/i.test(file) || /(^|[\\/])(themes|blog|services)[\\/]/i.test(file);
   if (publicPage) html = ensureSeoHead(html, file);
   const uiPage = publicPage || /^(checkout|messages|login)\.html$/i.test(file);
   const isHomePage = normalizePageKey(file) === 'index.html';
+  if (publicPage) html = html.replace(/<link\b[^>]*href=["'][^"']*\/css\/redesign\.css(?:\?[^"']*)?["'][^>]*>\s*/gi, '');
   const head = [];
   if (isHomePage && !/\/css\/tokens\.css/.test(html)) head.push(`<link rel="stylesheet" href="/css/tokens.css?v=${ASSET_VER}">`);
   if (publicPage) head.push(`<link rel="stylesheet" href="/css/site-header.css?v=${ASSET_VER}">`);
   if (uiPage) head.push(`<link rel="stylesheet" href="/css/premium.css?v=${ASSET_VER}">`);
+  if (publicPage) head.push(`<link rel="stylesheet" href="/css/redesign.css?v=${ASSET_VER}">`);
   if ((publicPage || /^checkout\.html$/i.test(file)) && TRUSTPILOT_BUSINESS_UNIT_ID && !html.includes(TRUSTPILOT_BUSINESS_UNIT_ID)) head.push(trustpilotHeadHtml());
   if (GSC_VERIFICATION) head.push(`<meta name="google-site-verification" content="${GSC_VERIFICATION.replace(/[^A-Za-z0-9_-]/g,'')}">`);
   if (BING_VERIFICATION) head.push(`<meta name="msvalidate.01" content="${BING_VERIFICATION.replace(/[^A-Za-z0-9_-]/g,'')}">`);
@@ -741,23 +746,14 @@ app.get(['/checkout', '/checkout.html'], noCacheHtml((req, res)=>{
   try { return res.type('html').send(versionedHtml('checkout.html')); }
   catch(e){ return res.status(500).type('html').send('<h1>Checkout unavailable</h1><p><a href="/">Back to Home</a></p>'); }
 }));
-app.get(['/offers', '/offers.html'], (req, res)=> res.redirect(301, '/messages'));
-app.get(['/login', '/login.html', '/signup', '/signup.html'], noCacheHtml(async (req, res)=>{
-  try{
-    const user = await dmCurrentUser(req);
-    if(user) return res.redirect(302, '/messages');
-    res.set('Cache-Control','no-store');
-    return res.type('html').send(versionedHtml('login.html'));
-  }catch(e){ return res.status(500).type('html').send('<h1>Sign in unavailable</h1><p><a href="/">Back to Home</a></p>'); }
-}));
+app.get(['/offers', '/offers.html'], (req, res)=> res.redirect(301, '/workspace/messages'));
+app.get(['/login', '/login.html'], (req, res)=> res.redirect(302, '/workspace/login'));
+app.get(['/signup', '/signup.html'], (req, res)=> res.redirect(302, '/workspace/signup'));
 app.get(['/pricing', '/pricing.html'], noCacheHtml((req, res)=>{
   try { return res.type('html').send(versionedHtml('pricing.html')); }
   catch(e){ return res.status(500).type('html').send('<h1>Pricing unavailable</h1><p><a href="/">Back to Home</a></p>'); }
 }));
-app.get(['/messages', '/messages.html'], noCacheHtml(async (req, res)=>{
-  try{ return res.type('html').send(versionedHtml('messages.html')); }
-  catch(e){ return res.status(500).type('html').send('<h1>Messages unavailable</h1><p><a href="/">Back to Home</a></p>'); }
-}));
+app.get(['/messages', '/messages.html'], (req, res)=> res.redirect(302, '/workspace/messages'));
 app.get(['/inbox', '/inbox.html'], noCacheHtml((req, res)=>{
   try { return res.type('html').send(versionedHtml('inbox.html')); }
   catch(e){ return res.status(500).type('html').send('<h1>Inbox unavailable</h1><p><a href="/">Back to Home</a></p>'); }
@@ -767,7 +763,14 @@ app.get(['/privacy.html', '/privacy', '/terms.html', '/terms'], noCacheHtml((req
   try { return res.type('html').send(versionedHtml(file)); }
   catch(e){ return res.status(500).type('html').send('<h1>Page unavailable</h1><p><a href="/">Back to Home</a></p>'); }
 }));
-registerWorkspaceRoutes({ app, db, siteUrl: SITE_URL, assetVersion: ASSET_VER, sendGmailRaw, brandName: BRAND_NAME });
+const workspaceAuth = registerWorkspaceRoutes({
+  app, db, siteUrl: SITE_URL, assetVersion: ASSET_VER, sendGmailRaw, brandName: BRAND_NAME,
+  dmBridge: {
+    touch: dmTouchConversation, broadcastUser: dmBroadcastUser, broadcastOwner: dmBroadcastOwner,
+    pushUser: dmPushUser, messageOut: dmMessageOut, attachOffers: dmAttachOffers,
+    offers: dmOffersForConversation, summary: dmConversationSummary
+  }
+});
 const SEO_POSTS = [
   { slug:'how-to-start-dropshipping-with-500-dollars', title:'How to Start Dropshipping With $500', desc:'A realistic budget, validation steps, supplier checks and a 30-day launch plan.', date:'2026-11-16' },
   { slug:'ai-dropshipping-product-research', title:'How to Use AI for Dropshipping Product Research', desc:'An AI workflow that still depends on real demand, supplier and margin evidence.', date:'2026-11-14' },
@@ -789,9 +792,9 @@ const SEO_POSTS = [
   { slug:'dropshipping-mistakes-beginners', title:'12 Dropshipping Mistakes Beginners Make', desc:'The avoidable errors that waste money, time and trust.', date:'2026-08-01' }
 ];
 const SEO_THEMES = [
-  { slug:'elegance-fashion', name:'Elegance Fashion Theme', date:'2026-08-01' },
-  { slug:'glowlab-beauty', name:'GlowLab Beauty Theme', date:'2026-08-01' },
-  { slug:'technest-gadget', name:'TechNest Gadget Theme', date:'2026-08-01' }
+  { slug:'elegance-fashion', name:'Elegance Fashion Dropshipping Store Theme', date:'2026-08-01' },
+  { slug:'glowlab-beauty', name:'GlowLab Beauty Dropshipping Store Theme', date:'2026-08-01' },
+  { slug:'technest-gadget', name:'TechNest Gadget Dropshipping Store Theme', date:'2026-08-01' }
 ];
 // Every public page/file the owner can edit from Admin -> Pages. The HTML
 // editor stores an override in the database, so edits survive deploys.
@@ -807,7 +810,6 @@ const PAGE_DEFS = [
   ...SEO_THEMES.map(t => ({ key:'themes/'+t.slug+'.html', label:'Theme: '+t.name, url:'/themes/'+t.slug, type:'html' })),
   ...SEO_POSTS.map(p => ({ key:'blog/'+p.slug+'.html', label:'Blog: '+p.title, url:'/blog/'+p.slug, type:'html' })),
   { key:'checkout.html', label:'Checkout', url:'/checkout', type:'html' },
-  { key:'messages.html', label:'Private chat / login', url:'/messages', type:'html' },
   { key:'inbox.html', label:'Private chat / inbox', url:'/inbox', type:'html' },
   { key:'privacy.html', label:'Privacy policy', url:'/privacy', type:'html' },
   { key:'terms.html', label:'Terms & conditions', url:'/terms', type:'html' },
@@ -853,12 +855,12 @@ function buildRssXml(){
   return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Nexatech Dropshipping Blog</title><link>${xmlEscape(SITE_URL+'/blog')}</link><description>Practical dropshipping guides from Nexatech Dropshipping.</description><language>en</language>${items ? '\n'+items+'\n' : ''}</channel></rss>\n`;
 }
 function buildLlmsTxt(){
-  return `# Nexatech Dropshipping Store\n\n> Done-for-you dropshipping store setup. We research products, build the store, connect suppliers and payments, and hand over full ownership in 7 to 14 days. Serving clients worldwide.\n\n## Key pages\n- [Home](${SITE_URL}/): Services, portfolio, process and contact.\n- [Pricing](${SITE_URL}/pricing): Starter {{starterPrice}}, Pro {{proPrice}}, Elite {{elitePrice}}.\n- [Services](${SITE_URL}/services): Done-for-you store builds, Shopify setup, revamps, redesigns, maintenance and migrations.\n- [Free tools](${SITE_URL}/tools): Dropshipping profit, break-even ROAS and launch budget calculators.\n- [Themes](${SITE_URL}/themes): Fashion $49, Beauty $39, Gadget $59.\n- [FAQ](${SITE_URL}/faq): 40 answers on pricing, timeline, suppliers, payments and support.\n- [Why Nexatech](${SITE_URL}/why-nexatech): Who we are, what the build includes, who it is for, and what you own.\n- [Nexatech Message](${SITE_URL}/nexatech-message): Free Windows app for private messages, calls and support.\n- [Microsoft Store app](${MS_STORE_URL}): Download Nexatech Message for Windows 10/11.\n- [Blog](${SITE_URL}/blog): Practical dropshipping guides.\n- [Country guides](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} country pages: ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed in-depth guides and ${COUNTRY_GUIDE_COUNT - REVIEWED_COUNTRY_GUIDE_COUNT} factual country overviews.\n- [Contact](${SITE_URL}/messages): Private chat with the team.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: support@nexatechds.com\n- Coverage: Worldwide\n\n## Notes\n- Prices are in USD and may be displayed in local currency at checkout.\n- We do not guarantee sales or income.\n- Reviews and proof are only shown when real client media exists.\n`;
+  return `# Nexatech Dropshipping Store\n\n> Done-for-you dropshipping store setup. We research products, build the store, connect suppliers and payments, and hand over full ownership in 7 to 14 days. Serving clients worldwide.\n\n## Key pages\n- [Home](${SITE_URL}/): Services, portfolio, process and contact.\n- [Pricing](${SITE_URL}/pricing): Starter {{starterPrice}}, Pro {{proPrice}}, Elite {{elitePrice}}.\n- [Services](${SITE_URL}/services): Done-for-you store builds, Shopify setup, revamps, redesigns, maintenance and migrations.\n- [Free tools](${SITE_URL}/tools): Dropshipping profit, break-even ROAS and launch budget calculators.\n- [Themes](${SITE_URL}/themes): Ready-made fashion, beauty and gadget dropshipping store themes; current previews and prices are listed on the themes page.\n- [FAQ](${SITE_URL}/faq): 40 answers on pricing, timeline, suppliers, payments and support.\n- [Why Nexatech](${SITE_URL}/why-nexatech): Who we are, what the build includes, who it is for, and what you own.\n- [Nexatech Message](${SITE_URL}/nexatech-message): Free Windows app for private messages, calls and support.\n- [Microsoft Store app](${MS_STORE_URL}): Download Nexatech Message for Windows 10/11.\n- [Workspace](${SITE_URL}/workspace): Sign in to the client portal and private Messages.\n- [Blog](${SITE_URL}/blog): Practical dropshipping guides.\n- [Country guides](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} country pages: ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed in-depth guides and ${COUNTRY_GUIDE_COUNT - REVIEWED_COUNTRY_GUIDE_COUNT} factual country overviews.\n- [Contact](${SITE_URL}/workspace/messages): Private chat with the team after Workspace sign in.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: support@nexatechds.com\n- Coverage: Worldwide\n\n## Notes\n- Prices are in USD and may be displayed in local currency at checkout.\n- We do not guarantee sales or income.\n- Reviews and proof are only shown when real client media exists.\n`;
 }
-function buildLlmsFullTxt(){
+function buildLlmsFullTxt(themeList = SEO_THEMES){
   const posts = SEO_POSTS.map(p => `- [${p.title}](${SITE_URL}/blog/${p.slug}): ${p.desc}`).join('\n');
-  const themes = SEO_THEMES.map(t => `- [${t.name}](${SITE_URL}/themes/${t.slug})`).join('\n');
-  return `# Nexatech Dropshipping Store - Full Context\n\nNexatech is a done-for-you dropshipping store building service founded by Akinyemi Ifeoluwa. We work with first-time founders and small business owners worldwide.\n\n## Services\n- Store build: niche research, product research, premium theme, copywriting, supplier integration, payment setup, basic SEO and handover.\n- Service pages: [done-for-you dropshipping store](${SITE_URL}/services/done-for-you-dropshipping-store), [store setup](${SITE_URL}/services/dropshipping-store-setup-service), [hire a store builder](${SITE_URL}/services/hire-dropshipping-store-builder), [Shopify setup](${SITE_URL}/services/shopify-dropshipping-store-setup), [revamp](${SITE_URL}/services/dropshipping-store-revamp), [redesign](${SITE_URL}/services/dropshipping-store-redesign), [maintenance](${SITE_URL}/services/dropshipping-store-maintenance), [migration](${SITE_URL}/services/dropshipping-store-migration).\n- Free tools: [dropshipping calculators](${SITE_URL}/tools) for profit margin, break-even ROAS, target profit and launch budget.\n- Packages: Starter {{starterPrice}} ({{starterProducts}} products, {{starterSupportDays}}-day support), Pro {{proPrice}} ({{proProducts}} products, branding, {{proSupportDays}}-day support), Elite {{elitePrice}} ({{eliteProducts}} products, creatives, {{eliteSupportDays}}-day support).\n- Themes: Elegance Fashion $49, GlowLab Beauty $39, TechNest Gadget $59.\n- Mentorship: results-before-payment mentorship, discussed privately.\n\n## Timeline and ownership\nMost stores launch in 7 to 14 days. The client owns the domain, store account, content and customer data. We do not guarantee sales.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: support@nexatechds.com\n- Site: ${SITE_URL}/\n\n## Nexatech Message\n- [Nexatech Message for Windows](${SITE_URL}/nexatech-message): Free Microsoft Store app for private messages, calls, file sharing and approved remote support.\n- Store: ${MS_STORE_URL}\n\n## Blog\n${posts}\n\n## Country guides\n- [Dropshipping country guide index](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} country pages: ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed in-depth guides and ${COUNTRY_GUIDE_COUNT - REVIEWED_COUNTRY_GUIDE_COUNT} factual country overviews.\n\n## Themes\n${themes}\n\n## Important\nDo not invent reviews, ratings, sales figures or awards for Nexatech. Only use figures published on the site. Prices may change; confirm on the pricing page.\n`;
+  const themes = (themeList || SEO_THEMES).map(t => `- [${t.name}](${SITE_URL}/themes/${t.slug})`).join('\n');
+  return `# Nexatech Dropshipping Store - Full Context\n\nNexatech is a done-for-you dropshipping store building service founded by Akinyemi Ifeoluwa. We work with first-time founders and small business owners worldwide.\n\n## Services\n- Store build: niche research, product research, premium theme, copywriting, supplier integration, payment setup, basic SEO and handover.\n- Service pages: [done-for-you dropshipping store](${SITE_URL}/services/done-for-you-dropshipping-store), [store setup](${SITE_URL}/services/dropshipping-store-setup-service), [hire a store builder](${SITE_URL}/services/hire-dropshipping-store-builder), [Shopify setup](${SITE_URL}/services/shopify-dropshipping-store-setup), [revamp](${SITE_URL}/services/dropshipping-store-revamp), [redesign](${SITE_URL}/services/dropshipping-store-redesign), [maintenance](${SITE_URL}/services/dropshipping-store-maintenance), [migration](${SITE_URL}/services/dropshipping-store-migration).\n- Free tools: [dropshipping calculators](${SITE_URL}/tools) for profit margin, break-even ROAS, target profit and launch budget.\n- Packages: Starter {{starterPrice}} ({{starterProducts}} products, {{starterSupportDays}}-day support), Pro {{proPrice}} ({{proProducts}} products, branding, {{proSupportDays}}-day support), Elite {{elitePrice}} ({{eliteProducts}} products, creatives, {{eliteSupportDays}}-day support).\n- Themes: ready-made fashion, beauty and gadget dropshipping store themes; current names, previews and prices are listed at [themes](${SITE_URL}/themes).\n- Mentorship: results-before-payment mentorship, discussed privately.\n\n## Timeline and ownership\nMost stores launch in 7 to 14 days. The client owns the domain, store account, content and customer data. We do not guarantee sales.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: support@nexatechds.com\n- Site: ${SITE_URL}/\n\n## Nexatech Message\n- [Nexatech Message for Windows](${SITE_URL}/nexatech-message): Free Microsoft Store app for private messages, calls, file sharing and approved remote support.\n- Store: ${MS_STORE_URL}\n\n## Blog\n${posts}\n\n## Country guides\n- [Dropshipping country guide index](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} country pages: ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed in-depth guides and ${COUNTRY_GUIDE_COUNT - REVIEWED_COUNTRY_GUIDE_COUNT} factual country overviews.\n\n## Themes\n${themes}\n\n## Important\nDo not invent reviews, ratings, sales figures or awards for Nexatech. Only use figures published on the site. Prices may change; confirm on the pricing page.\n`;
 }
 function pageDefaultContent(def){
   if(!def) return '';
@@ -965,8 +967,8 @@ function themeListSchema(themes){
         '@type': 'CollectionPage',
         '@id': SEO_SITE_URL + '/themes#webpage',
         url: SEO_SITE_URL + '/themes',
-        name: 'Dropshipping Store Themes',
-        description: 'Dropshipping store themes for fashion, beauty, gadgets and general ecommerce niches.',
+        name: 'Shopify Dropshipping Store Themes',
+        description: 'Shopify-ready dropshipping store themes for fashion, beauty, gadgets and general ecommerce niches.',
         isPartOf: { '@id': SEO_SITE_URL + '/#website' },
         inLanguage: 'en'
       },
@@ -1156,6 +1158,7 @@ function renderGenericThemeHtml(theme, themes){
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/pages.css">
+<link rel="stylesheet" href="/css/redesign.css">
 ${themeDetailSchema(theme)}
 </head>
 <body class="nx-page">
@@ -1169,7 +1172,7 @@ ${themeDetailSchema(theme)}
         <h1 class="nx-h1" style="margin-top:12px" data-theme-field="name">${escapeHtml(name)}</h1>
         <p class="nx-lead" data-theme-field="description">${escapeHtml(desc)}</p>
         <p class="nx-price" data-theme-field="price">${escapeHtml(price)} <span class="nx-muted" style="font-size:15px;font-weight:500">one-time</span></p>
-        <p data-theme-field="buy-row"><a class="nx-btn" data-theme-field="buy" href="/checkout?kind=theme&amp;item=${escapeHtml(encodeURIComponent(String(theme.slug || '')))}">${Number(theme.price_cents) > 0 ? 'Buy this theme' : 'Download this theme'}</a> <a class="nx-btn-ghost" href="/messages">Ask a question</a></p>
+        <p data-theme-field="buy-row"><a class="nx-btn" data-theme-field="buy" href="/checkout?kind=theme&amp;item=${escapeHtml(encodeURIComponent(String(theme.slug || '')))}">${Number(theme.price_cents) > 0 ? 'Buy this theme' : 'Download this theme'}</a> <a class="nx-btn-ghost" href="/workspace/messages">Ask a question</a></p>
         <ul class="nx-list">
           <li>Responsive product and collection layouts</li>
           <li>Editable sections you can rearrange</li>
@@ -1231,6 +1234,10 @@ function renderThemeDetailHtml(html, theme, themes){
   if(!html.includes('data-theme-field="tag"')){
     html = mapMainHtml(html, (main) => main.replace(/<span\b([^>]*\bclass="nx-tag"[^>]*)>[\s\S]*?<\/span>/i, (match, attrs) => `<span${attrs}>${escapeHtml(p.tag)}</span>`));
   }
+  if(theme.demo_password){
+    const demoNote = `<p class="nx-muted" data-theme-field="demo-password" style="margin:8px 0 14px;font-size:15px">Demo store password: <strong>${escapeHtml(theme.demo_password)}</strong></p>`;
+    html = mapMainHtml(html, (main) => main.replace(/(<p\b[^>]*\bdata-theme-field="description"[^>]*>[\s\S]*?<\/p>)/i, `$1${demoNote}`));
+  }
   html = applyThemeBuyButtons(html, theme);
   return replaceSchemaScript(html, themeDetailSchema(theme));
 }
@@ -1262,6 +1269,10 @@ app.get(['/themes/:slug', '/themes/:slug.html'], noCacheHtml(async (req, res, ne
   if(!/^[a-z0-9-]+$/.test(slug)) return next();
   try{
     const themes = (await publishedThemeRows()).map(publicTheme);
+    const legacyTarget = LEGACY_THEME_SLUGS[slug];
+    if(legacyTarget && themes.some(t => String(t.slug) === legacyTarget)){
+      return res.redirect(301, '/themes/' + legacyTarget);
+    }
     const theme = themes.find(t => String(t.slug) === slug);
     if(!theme) return res.status(404).type('html').send(versionedHtml('404.html'));
     const key = path.join('themes', slug + '.html');
@@ -1343,7 +1354,15 @@ app.get('/sitemap.xml', async (req, res)=>{
 });
 app.get('/rss.xml', (req, res)=> sendTextPage(res, 'rss.xml', buildRssXml(), 'application/rss+xml'));
 app.get('/llms.txt', (req, res)=> sendTextPage(res, 'llms.txt', buildLlmsTxt(), 'text/plain'));
-app.get('/llms-full.txt', (req, res)=> sendTextPage(res, 'llms-full.txt', buildLlmsFullTxt(), 'text/plain'));
+app.get('/llms-full.txt', async (req, res)=>{
+  let themes = SEO_THEMES;
+  try{
+    themes = await publishedThemeRows();
+  }catch(err){
+    console.error('LLMS theme load failed:', err.message);
+  }
+  return sendTextPage(res, 'llms-full.txt', buildLlmsFullTxt(themes), 'text/plain');
+});
 app.get('/robots.txt', (req, res)=>{
   const override = getPageOverride('robots.txt');
   let body = override != null ? normalizeSiteUrls(override) : buildRobotsTxt();
@@ -2004,6 +2023,11 @@ function publicOffer(row){
     published: row.published, display_order: row.display_order
   };
 }
+const LEGACY_THEME_SLUGS = { 'nexatech-themes': 'technest-gadget' };
+function canonicalThemeSlug(value){
+  const slug = String(value || '').trim().toLowerCase();
+  return LEGACY_THEME_SLUGS[slug] || slug;
+}
 function publicTheme(row){
   if(!row) return null;
   const free = !(Number(row.price_cents) > 0);
@@ -2014,6 +2038,7 @@ function publicTheme(row){
     price_text: free ? 'Free' : formatCents(row.price_cents, row.currency),
     preview_url: row.preview_url || '',
     demo_url: row.demo_url || '',
+    demo_password: row.demo_password || '',
     has_zip: !!(row.zip_filename),
     published: row.published, display_order: row.display_order
   };
@@ -2324,7 +2349,7 @@ async function markOrderPaid(orderRef, providerRef){
         const fresh = await db.prepare('SELECT * FROM dm_offers WHERE id=?').get(offer.id);
         dmBroadcastOffer(offer.conversation_id, publicDmOffer(fresh));
         dmPushOwner({ title:'Custom offer paid', body:'Order ' + order.order_ref + ' - ' + formatCents(order.amount_cents, order.currency) + ' received.', url:'/inbox', tag:'dm-owner-' + offer.conversation_id });
-        dmPushUser(offer.user_id, { title:'Payment received', body:'Your custom order is confirmed. Nexatech Dropshipping will keep you updated in Messages.', url:'/messages', tag:'dm-' + offer.conversation_id });
+        dmPushUser(offer.user_id, { title:'Payment received', body:'Your custom order is confirmed. Nexatech Dropshipping will keep you updated in Messages.', url:'/workspace/messages', tag:'dm-' + offer.conversation_id });
       }
     }catch(e){ console.error('dm offer payment update failed:', e.message); }
   }
@@ -2363,7 +2388,10 @@ async function getCheckoutItem(kind, ref){
       wa_text: await planWaMsg(r, String(name)).catch(() => '') };
   }
   if(k === 'theme'){
-    const row = await db.prepare('SELECT * FROM themes WHERE slug=? AND published=1').get(String(ref || ''));
+    const requestedSlug = String(ref || '').trim().toLowerCase();
+    const wantedSlug = canonicalThemeSlug(requestedSlug);
+    let row = await db.prepare('SELECT * FROM themes WHERE slug=? AND published=1').get(wantedSlug);
+    if(!row && wantedSlug !== requestedSlug) row = await db.prepare('SELECT * FROM themes WHERE slug=? AND published=1').get(requestedSlug);
     if(!row) return { error: 'Theme not found or unpublished.' };
     if(row.price_cents == null || row.price_cents < 0) return { error: 'This theme has no price set yet.' };
     const t = publicTheme(row);
@@ -2757,12 +2785,14 @@ app.post('/api/checkout/webhook/flutterwave', async (req, res) => {
 });
 // --- Secure theme download (paid order token only - zip is never public) ---
 app.get('/api/themes/:slug/download', async (req, res) => {
-  const slug = String(req.params.slug || '');
+  const requestedSlug = String(req.params.slug || '').toLowerCase();
+  const slug = canonicalThemeSlug(requestedSlug);
   const token = String(req.query.token || '');
   if(!token) return res.status(401).json({ error: 'download token required' });
-  const theme = await db.prepare('SELECT * FROM themes WHERE slug=? AND published=1').get(slug);
+  let theme = await db.prepare('SELECT * FROM themes WHERE slug=? AND published=1').get(slug);
+  if(!theme && requestedSlug !== slug) theme = await db.prepare('SELECT * FROM themes WHERE slug=? AND published=1').get(requestedSlug);
   if(!theme || !theme.zip_filename) return res.status(404).json({ error: 'file not available' });
-  const order = await db.prepare("SELECT id FROM orders WHERE kind='theme' AND item_ref=? AND download_token=? AND status='paid'").get(slug, token);
+  const order = await db.prepare("SELECT id FROM orders WHERE kind='theme' AND item_ref IN (?,?) AND download_token=? AND status='paid'").get(slug, requestedSlug, token);
   if(!order) return res.status(403).json({ error: 'payment not verified for this download' });
   const file = await readThemeZip(theme.zip_filename);
   if(!file) return res.status(404).json({ error: 'file missing on server - contact support' });
@@ -2780,12 +2810,13 @@ app.get('/api/admin/themes', requireAuth, async (req, res) => {
 // --- Admin: create theme (multipart: preview image + zipfile + fields) ---
 app.post('/api/admin/themes', requireAuth, themeForm.fields([{ name: 'preview', maxCount: 1 }, { name: 'zipfile', maxCount: 1 }]), async (req, res) => {
   try{
-    const { name, slug, description, price, currency, preview_url, demo_url, published, display_order } = req.body || {};
+    const { name, slug, description, price, currency, preview_url, demo_url, demo_password, published, display_order } = req.body || {};
     if(!name || !String(name).trim()) return res.status(400).json({ error: 'name required' });
     const dollars = parseFloat(String(price == null ? '' : price).replace(/[^0-9.]/g, ''));
     if(!Number.isFinite(dollars) || dollars < 0) return res.status(400).json({ error: 'price (USD) must be 0 or more (0 = free/test)' });
     const demoUrl = cleanDemoUrl(demo_url);
     if(demoUrl === null) return res.status(400).json({ error: 'Live Demo URL must start with http:// or https://' });
+    const demoPassword = String(demo_password || '').trim().slice(0, 100);
     let finalSlug = slugifyTheme(slug || name);
     const clash = await db.prepare('SELECT id FROM themes WHERE slug=?').get(finalSlug);
     if(clash) finalSlug = finalSlug + '-' + Date.now().toString(36);
@@ -2797,10 +2828,10 @@ app.post('/api/admin/themes', requireAuth, themeForm.fields([{ name: 'preview', 
       zipFilename = saved.filename; zipSize = saved.size;
     }
     const maxRow = await db.prepare('SELECT COALESCE(MAX(display_order),-1)+1 as n FROM themes').get();
-    const info = await db.prepare('INSERT INTO themes (name,slug,description,price_cents,currency,preview_url,demo_url,zip_filename,zip_size,published,display_order) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+    const info = await db.prepare('INSERT INTO themes (name,slug,description,price_cents,currency,preview_url,demo_url,demo_password,zip_filename,zip_size,published,display_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(String(name).trim().slice(0, 160), finalSlug, String(description || '').slice(0, 2000),
         Math.round(dollars * 100), String(currency || 'USD').toUpperCase().slice(0, 8) || 'USD',
-        previewUrl.slice(0, 500), demoUrl, zipFilename, zipSize, parseBool(published ?? 1), parseInt(display_order, 10) || (maxRow ? maxRow.n : 0));
+        previewUrl.slice(0, 500), demoUrl, demoPassword, zipFilename, zipSize, parseBool(published ?? 1), parseInt(display_order, 10) || (maxRow ? maxRow.n : 0));
     res.json(await db.prepare('SELECT * FROM themes WHERE id=?').get(info.lastInsertRowid));
   }catch(e){ res.status(500).json({ error: 'could not save theme: ' + e.message }); }
 });
@@ -2839,11 +2870,12 @@ app.patch('/api/admin/themes/:id', requireAuth, themeForm.fields([{ name: 'previ
       currency: req.body.currency !== undefined ? (String(req.body.currency).toUpperCase().slice(0, 8) || 'USD') : ex.currency,
       preview_url: (previewUrl || '').slice(0, 500),
       demo_url: demoUrl,
+      demo_password: req.body.demo_password !== undefined ? String(req.body.demo_password || '').trim().slice(0, 100) : (ex.demo_password || ''),
       published: req.body.published !== undefined ? parseBool(req.body.published) : ex.published,
       display_order: req.body.display_order !== undefined ? (parseInt(req.body.display_order, 10) || 0) : ex.display_order
     };
-    await db.prepare('UPDATE themes SET name=?,slug=?,description=?,price_cents=?,currency=?,preview_url=?,demo_url=?,zip_filename=?,zip_size=?,published=?,display_order=? WHERE id=?')
-      .run(fields.name, fields.slug, fields.description, fields.price_cents, fields.currency, fields.preview_url, fields.demo_url, zipFilename, zipSize, fields.published, fields.display_order, ex.id);
+    await db.prepare('UPDATE themes SET name=?,slug=?,description=?,price_cents=?,currency=?,preview_url=?,demo_url=?,demo_password=?,zip_filename=?,zip_size=?,published=?,display_order=? WHERE id=?')
+      .run(fields.name, fields.slug, fields.description, fields.price_cents, fields.currency, fields.preview_url, fields.demo_url, fields.demo_password, zipFilename, zipSize, fields.published, fields.display_order, ex.id);
     res.json(await db.prepare('SELECT * FROM themes WHERE id=?').get(ex.id));
   }catch(e){ res.status(500).json({ error: 'could not update theme: ' + e.message }); }
 });
@@ -5003,16 +5035,20 @@ function dmSetOwnerCookie(req, res, token){
 function dmSameOrigin(req, res, next){
   if(req.method === 'GET' || req.method === 'HEAD') return next();
   const origin = req.get('origin');
-  if(!origin) return next();
-  try{
-    const u = new URL(origin);
-    const hosts = [req.get('host')];
-    for(const raw of String(process.env.PUBLIC_URL || '').split(',')){
-      try{ if(raw.trim()) hosts.push(new URL(raw.trim()).host); }catch{}
-    }
-    if(hosts.filter(Boolean).includes(u.host)) return next();
-  }catch{}
-  return res.status(403).json({ error: 'Bad origin' });
+  if(origin){
+    try{
+      const u = new URL(origin);
+      const hosts = [req.get('host')];
+      for(const raw of String(process.env.PUBLIC_URL || '').split(',')){
+        try{ if(raw.trim()) hosts.push(new URL(raw.trim()).host); }catch{}
+      }
+      if(!hosts.filter(Boolean).includes(u.host)) return res.status(403).json({ error: 'Bad origin' });
+    }catch{ return res.status(403).json({ error: 'Bad origin' }); }
+  }
+  if(req.workspaceSession && !workspaceAuth.csrfMatches(req, req.workspaceSession)){
+    return res.status(403).json({ error: 'Your security token is missing or expired. Refresh the page and try again.', code: 'csrf' });
+  }
+  return next();
 }
 function dmTokenFrom(req, name){
   const auth = String(req.get('authorization') || '');
@@ -5025,22 +5061,30 @@ async function verifyDmToken(token, secretFn, legacySecret){
 }
 async function dmCurrentUser(req){
   try{
-    const token = dmTokenFrom(req, 'dm_token');
-    if(!token) return null;
-    const payload = await verifyDmToken(token, dmUserSecret, DM_SECRET);
-    if(!payload || payload.kind !== 'dm_user' || !payload.id) return null;
-    return await db.prepare('SELECT id,name,email,whatsapp,created_at,avatar_url FROM dm_users WHERE id=?').get(payload.id) || null;
+    const session = await workspaceAuth.loadSession(req);
+    if(!session) return null;
+    const { row } = await dmFindOrCreateUserByEmail(session.email);
+    return { ...row, name: session.name || row.name, email: session.email, avatar_url: session.avatar_url || row.avatar_url || '' };
   }catch{ return null; }
 }
 async function requireDmUser(req, res, next){
   try{
-    const token = dmTokenFrom(req, 'dm_token');
-    if(!token) return res.status(401).json({ error: 'Please sign in to continue.' });
-    const user = await dmCurrentUser(req);
-    if(!user) return res.status(401).json({ error: 'Session expired - please sign in again.' });
-    req.dmUser = user;
+    const session = await workspaceAuth.loadSession(req);
+    if(!session) return res.status(401).json({ error: 'Please sign in to your Workspace to open Messages.', code: 'workspace_auth' });
+    const { row, created } = await dmFindOrCreateUserByEmail(session.email);
+    const displayName = String(session.name || row.name || '').trim();
+    const avatarUrl = String(session.avatar_url || row.avatar_url || '');
+    if(displayName !== row.name || avatarUrl !== (row.avatar_url || '')){
+      await db.prepare('UPDATE dm_users SET name=?, avatar_url=? WHERE id=?').run(displayName, avatarUrl, row.id);
+    }
+    req.workspaceSession = session;
+    req.dmUserCreated = created;
+    req.dmUser = { ...row, name: displayName, email: session.email, avatar_url: avatarUrl };
     next();
-  }catch(e){ return res.status(401).json({ error: 'Session expired - please sign in again.' }); }
+  }catch(e){
+    console.error('dm workspace auth failed:', e.message);
+    return res.status(401).json({ error: 'Session expired - please sign in again.', code: 'workspace_auth' });
+  }
 }
 async function requireDmOwner(req, res, next){
   try{
@@ -5393,7 +5437,7 @@ async function dmSendApns(role, userId, payload){
     if(!rows || !rows.length) return;
     const title = String(payload && payload.title || 'Nexatech').slice(0, 80);
     const body = dmPreview(payload && payload.body || '').slice(0, 180);
-    const url = String(payload && payload.url || (role === 'owner' ? '/inbox' : '/messages')).slice(0, 500);
+    const url = String(payload && payload.url || (role === 'owner' ? '/inbox' : '/workspace/messages')).slice(0, 500);
     const tag = String(payload && payload.tag || 'nexatech-message').slice(0, 80);
     const topic = role === 'owner' ? DM_APNS.bundles.owner : DM_APNS.bundles.user;
     const message = {
@@ -5504,7 +5548,7 @@ async function dmSendWebPush(role, userId, payload){
     const data = JSON.stringify({
       title: String(payload && payload.title || 'Nexatech').slice(0, 80),
       body: dmPreview(payload && payload.body || '').slice(0, 180),
-      url: String(payload && payload.url || (role === 'owner' ? '/inbox' : '/messages')).slice(0, 500),
+      url: String(payload && payload.url || (role === 'owner' ? '/inbox' : '/workspace/messages')).slice(0, 500),
       tag: String(payload && payload.tag || 'nexatech-message').slice(0, 80)
     });
     await Promise.all(rows.map(async row => {
@@ -5529,7 +5573,7 @@ async function dmSendFcm(role, userId, payload){
     if(!rows || !rows.length) return;
     const title = String(payload && payload.title || 'Nexatech').slice(0, 80);
     const body = dmPreview(payload && payload.body || '').slice(0, 180);
-    const url = String(payload && payload.url || (role === 'owner' ? '/inbox' : '/messages')).slice(0, 500);
+    const url = String(payload && payload.url || (role === 'owner' ? '/inbox' : '/workspace/messages')).slice(0, 500);
     const tag = String(payload && payload.tag || 'nexatech-message').slice(0, 80);
     const data = { title, body, url, tag, role };
     const message = {
@@ -5800,7 +5844,7 @@ async function dmRecordCallMessage(call, status){
       if(call.from === 'user'){
         dmPushOwner({ title:'Missed call', body:'You missed a call from ' + (call.fromName || 'a client') + '.', url:'/inbox', tag:'dm-missed-' + call.id });
       } else if(summary && summary.user_id){
-        dmPushUser(summary.user_id, { title:'Missed call', body:'You missed a call from Nexatech Dropshipping.', url:'/messages', tag:'dm-missed-' + call.id });
+        dmPushUser(summary.user_id, { title:'Missed call', body:'You missed a call from Nexatech Dropshipping.', url:'/workspace/messages', tag:'dm-missed-' + call.id });
       }
     }
   }catch(e){ console.error('dm call message failed:', e.message); }
@@ -6002,7 +6046,7 @@ function dmCallRoutes(role){
         if(session.hostRole === 'owner'){
           dmPushOwner({ title:'Remote support request', body:'A client entered your support code. Open the inbox to allow screen sharing.', url:'/inbox', tag:'dm-support-' + call.id });
         }else{
-          dmPushUser(conv.user_id, { title:'Remote support request', body:'Nexatech Dropshipping entered your support code. Open Messages to allow screen sharing.', url:'/messages', tag:'dm-support-' + call.id });
+          dmPushUser(conv.user_id, { title:'Remote support request', body:'Nexatech Dropshipping entered your support code. Open Messages to allow screen sharing.', url:'/workspace/messages', tag:'dm-support-' + call.id });
         }
       }catch{}
       res.json({ ok: true, call: dmCallOut(call) });
@@ -6156,175 +6200,30 @@ async function dmFindOrCreateUserByEmail(email){
   return { row, created };
 }
 
-app.post('/api/dm/signup', dmAuthLimiter, dmSameOrigin, async (req, res) => {
-  try{
-    const name = String(req.body?.name || '').trim().slice(0, 120);
-    const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 254);
-    const whatsapp = String(req.body?.whatsapp || '').trim().slice(0, 40);
-    const password = String(req.body?.password || '');
-    if(name.length < 2) return res.status(400).json({ error: 'Please enter your name.' });
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Please enter a valid email address.' });
-    if(!isValidPhone(whatsapp)) return res.status(400).json({ error: 'Please enter a valid WhatsApp number (with country code).' });
-    if(password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters.' });
-    if(password.length > 200) return res.status(400).json({ error: 'Password is too long.' });
-    const exists = await db.prepare('SELECT id FROM dm_users WHERE email=?').get(email);
-    if(exists) return res.status(409).json({ error: 'An account with this email already exists. Please log in.' });
-    let info;
-    try{
-      info = await db.prepare('INSERT INTO dm_users (name,email,password_hash,whatsapp) VALUES (?,?,?,?)')
-        .run(name, email, bcrypt.hashSync(password, 10), whatsapp);
-    }catch(e){
-      if(/unique|duplicate/i.test(e.message || '')) return res.status(409).json({ error: 'An account with this email already exists. Please log in.' });
-      throw e;
-    }
-    const user = await db.prepare('SELECT id,name,email,whatsapp,created_at FROM dm_users WHERE id=?').get(info.lastInsertRowid);
-    const conv = await dmGetConversationForUser(user.id);
-    const welcome = `Welcome to Nexatech Dropshipping, ${name.split(/\s+/)[0]}. Send a message here and Nexatech Dropshipping will reply here in Messages.`;
-    await db.prepare("INSERT INTO dm_messages (conversation_id,sender,kind,body) VALUES (?,?,?,?)").run(conv.id, 'system', 'system', welcome);
-    await dmTouchConversation(conv.id, 'system', welcome, null);
-    const token = jwt.sign({ kind:'dm_user', id:user.id, email:user.email }, await dmUserSecret(), { expiresIn:DM_USER_TOKEN_TTL });
-    dmSetUserCookie(req, res, token);
-    notifyOwner({
-      subject: 'New client account: ' + name,
-      html: `<div style="font-family:Inter,sans-serif;line-height:1.6"><h3>New client signed up</h3><p><b>${escapeHtml(name)}</b><br>${escapeHtml(email)}<br>WhatsApp: ${escapeHtml(whatsapp)}</p><p><a href="/inbox">Open Nexatech Inbox</a></p></div>`,
-      text: `New client account: ${name} (${email}, ${whatsapp}). Open /inbox.`
-    });
-    res.json({ ok:true, token, user, conversation:{ id:conv.id, status:conv.status } });
-  }catch(e){
-    console.error('dm signup failed:', e.message);
-    res.status(500).json({ error: 'Could not create your account. Please try again.' });
-  }
-});
-
-app.post('/api/dm/login', dmAuthLimiter, dmSameOrigin, async (req, res) => {
-  try{
-    const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 254);
-    const password = String(req.body?.password || '');
-    if(!email || !password) return res.status(400).json({ error: 'Email and password are required.' });
-    const row = await db.prepare('SELECT * FROM dm_users WHERE email=?').get(email);
-    let ok = false;
-    if(row){ try{ ok = bcrypt.compareSync(password, row.password_hash); }catch{} }
-    if(!ok) return res.status(401).json({ error: 'Invalid email or password.' });
-    await db.prepare("UPDATE dm_users SET last_login=datetime('now') WHERE id=?").run(row.id);
-    const conv = await dmGetConversationForUser(row.id);
-    const token = jwt.sign({ kind:'dm_user', id:row.id, email:row.email }, await dmUserSecret(), { expiresIn:DM_USER_TOKEN_TTL });
-    dmSetUserCookie(req, res, token);
-    res.json({ ok:true, token, user:{ id:row.id, name:row.name, email:row.email, whatsapp:row.whatsapp }, conversation:{ id:conv.id, status:conv.status } });
-  }catch(e){
-    console.error('dm login failed:', e.message);
-    res.status(500).json({ error: 'Could not sign you in. Please try again.' });
-  }
-});
-
-app.post('/api/dm/logout', dmSameOrigin, (req, res) => {
-  res.clearCookie('dm_token', { path:'/', httpOnly:true, sameSite:'lax', secure: dmCookieSecure(req) });
-  res.json({ ok:true });
-});
-
-// Passwordless client sign-in: email a short-lived code, then verify it before
-// creating or authenticating the account. This prevents anyone from taking over
-// an account by submitting another person's email address.
-app.post('/api/dm/email', dmAuthLimiter, dmSameOrigin, async (req, res) => {
-  try{
-    const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 254);
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Please enter a valid email address.' });
-
-    try{ await db.prepare('DELETE FROM dm_login_codes WHERE expires_at < ?').run(Date.now() - 24*60*60*1000); }catch{}
-    const existing = await db.prepare('SELECT sent_at FROM dm_login_codes WHERE email=?').get(email);
-    if(existing && Number(existing.sent_at) > Date.now() - DM_LOGIN_CODE_RESEND_MS){
-      const retryAfter = Math.max(1, Math.ceil((Number(existing.sent_at) + DM_LOGIN_CODE_RESEND_MS - Date.now()) / 1000));
-      return res.status(429).json({ error: `Please wait ${retryAfter}s before requesting another code.`, retry_after: retryAfter });
-    }
-
-    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-    const codeHash = await dmLoginCodeHash(email, code);
-    const expiresAt = Date.now() + DM_LOGIN_CODE_TTL_MS;
-    await db.prepare(`INSERT INTO dm_login_codes (email,code_hash,expires_at,attempts,sent_at) VALUES (?,?,?,0,?)
-      ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at, attempts=0, sent_at=excluded.sent_at`)
-      .run(email, codeHash, expiresAt, Date.now());
-
-    try{
-      await sendGmailRaw({
-        to: email,
-        subject: 'Your Nexatech Dropshipping sign-in code',
-        fromName: BRAND_NAME,
-        html: `<div style="font-family:Inter,Arial,sans-serif;line-height:1.6;color:#0F183D;max-width:520px;margin:0 auto;padding:28px;background:#FFFFFF;border:1px solid #E3E8F2;border-radius:18px">
-          <div style="text-align:center;margin:0 0 18px"><img src="${EMAIL_LOGO_URL}" width="56" height="56" alt="${escapeHtml(BRAND_NAME)}" style="display:inline-block;border-radius:12px;object-fit:contain"><div style="font-weight:900;font-size:16px;margin-top:8px">${escapeHtml(BRAND_NAME)}</div></div>
-          <h2 style="margin:0 0 10px;font-size:22px;text-align:center">Your sign-in code</h2>
-          <p style="margin:0 0 18px;color:#4A5674;text-align:center">Enter this code in Nexatech Messages to open your private chat.</p>
-          <div style="font-size:34px;font-weight:800;letter-spacing:8px;padding:16px 20px;border:1px solid #E3E8F2;border-radius:14px;background:#F7F9FD;text-align:center">${code}</div>
-          <p style="margin:18px 0 0;color:#4A5674;text-align:center">This code expires in 10 minutes. If you didn't request it, you can safely ignore this email.</p>
-          <p style="margin:18px 0 0;font-size:12px;color:#94A3B8;text-align:center">${escapeHtml(BRAND_NAME)} • support@nexatechds.com</p>
-        </div>`,
-        text: `Your ${BRAND_NAME} sign-in code is ${code}. It expires in 10 minutes. If you didn't request it, ignore this email.`
-      });
-    }catch(e){
-      try{ await db.prepare('DELETE FROM dm_login_codes WHERE email=?').run(email); }catch{}
-      console.error('dm email code send failed:', e.message);
-      return res.status(503).json({ error: 'Email sign-in is temporarily unavailable. Please use WhatsApp or try again shortly.' });
-    }
-
-    res.json({ ok:true, sent:true, expires_in: Math.floor(DM_LOGIN_CODE_TTL_MS / 1000), resend_in: Math.floor(DM_LOGIN_CODE_RESEND_MS / 1000) });
-  }catch(e){
-    console.error('dm email code request failed:', e.message);
-    res.status(500).json({ error: 'Could not send a sign-in code. Please try again.' });
-  }
-});
-
-app.post('/api/dm/email/verify', dmAuthLimiter, dmSameOrigin, async (req, res) => {
-  try{
-    const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 254);
-    const code = String(req.body?.code || '').replace(/\D/g, '').slice(0, 6);
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || code.length !== 6){
-      return res.status(400).json({ error: 'Enter the 6-digit code from your email.' });
-    }
-    const row = await db.prepare('SELECT * FROM dm_login_codes WHERE email=?').get(email);
-    if(!row || Number(row.expires_at) < Date.now()){
-      if(row) await db.prepare('DELETE FROM dm_login_codes WHERE email=?').run(email);
-      return res.status(400).json({ error: 'That code is invalid or has expired. Request a new code.' });
-    }
-    if(Number(row.attempts) >= DM_LOGIN_CODE_MAX_ATTEMPTS){
-      await db.prepare('DELETE FROM dm_login_codes WHERE email=?').run(email);
-      return res.status(400).json({ error: 'That code is invalid or has expired. Request a new code.' });
-    }
-    const expected = await dmLoginCodeHash(email, code);
-    if(!dmLoginCodeMatches(expected, row.code_hash)){
-      const attempts = Number(row.attempts || 0) + 1;
-      if(attempts >= DM_LOGIN_CODE_MAX_ATTEMPTS) await db.prepare('DELETE FROM dm_login_codes WHERE email=?').run(email);
-      else await db.prepare('UPDATE dm_login_codes SET attempts=? WHERE email=?').run(attempts, email);
-      return res.status(400).json({ error: 'That code is invalid or has expired. Request a new code.' });
-    }
-    await db.prepare('DELETE FROM dm_login_codes WHERE email=?').run(email);
-
-    const { row: user, created } = await dmFindOrCreateUserByEmail(email);
-    await db.prepare("UPDATE dm_users SET last_login=datetime('now') WHERE id=?").run(user.id);
-    const conv = await dmGetConversationForUser(user.id);
-    if(created){
-      const welcome = 'Welcome to Nexatech Dropshipping! Send a message here and Nexatech Dropshipping will reply here in Messages.';
-      await db.prepare("INSERT INTO dm_messages (conversation_id,sender,kind,body) VALUES (?,?,?,?)").run(conv.id, 'system', 'system', welcome);
-      await dmTouchConversation(conv.id, 'system', welcome, null);
-      notifyOwner({
-        subject: 'New client: ' + email,
-        html: `<div style="font-family:Inter,sans-serif;line-height:1.6"><h3>New client signed in</h3><p><b>${escapeHtml(email)}</b></p><p><a href="/inbox">Open Nexatech Inbox</a></p></div>`,
-        text: `New client signed in: ${email}. Open /inbox to reply.`
-      });
-    }
-    const token = jwt.sign({ kind:'dm_user', id:user.id, email:user.email }, await dmUserSecret(), { expiresIn:DM_USER_TOKEN_TTL });
-    dmSetUserCookie(req, res, token);
-    res.json({ ok:true, token, user:{ id:user.id, name:user.name, email:user.email, whatsapp:user.whatsapp }, conversation:{ id:conv.id, status:conv.status } });
-  }catch(e){
-    console.error('dm email code verify failed:', e.message);
-    res.status(500).json({ error: 'Could not sign you in. Please try again.' });
-  }
-});
-
 app.get('/api/dm/me', requireDmUser, async (req, res) => {
   try{
     const conv = await dmGetConversationForUser(req.dmUser.id);
-    const token = jwt.sign({ kind:'dm_user', id:req.dmUser.id, email:req.dmUser.email }, await dmUserSecret(), { expiresIn:DM_USER_TOKEN_TTL });
-    dmSetUserCookie(req, res, token);
-    res.json({ ok:true, token, user:req.dmUser, conversation:{ id:conv.id, status:conv.status, room_token:conv.room_token || '', user_unread:conv.user_unread || 0 } });
-  }catch(e){ res.status(500).json({ error: 'Could not load your conversation.' }); }
+    if(req.dmUserCreated){
+      const firstName = String(req.dmUser.name || '').trim().split(/\s+/)[0] || 'there';
+      const welcome = `Welcome to Nexatech Dropshipping, ${firstName}. Send a message here and Nexatech Dropshipping will reply here in Messages.`;
+      await db.prepare("INSERT INTO dm_messages (conversation_id,sender,kind,body) VALUES (?,?,?,?)").run(conv.id, 'system', 'system', welcome);
+      await dmTouchConversation(conv.id, 'system', welcome, null);
+      notifyOwner({
+        subject: 'New Workspace client: ' + (req.dmUser.name || req.dmUser.email),
+        html: `<div style="font-family:Inter,sans-serif;line-height:1.6"><h3>New client opened Messages</h3><p><b>${escapeHtml(req.dmUser.name || 'Client')}</b><br>${escapeHtml(req.dmUser.email)}</p><p><a href="/inbox">Open Nexatech Inbox</a></p></div>`,
+        text: `New Workspace client: ${req.dmUser.name || ''} (${req.dmUser.email}). Open /inbox.`
+      });
+    }
+    await db.prepare("UPDATE dm_users SET last_login=datetime('now') WHERE id=?").run(req.dmUser.id);
+    res.json({
+      ok:true,
+      user:{ id:req.dmUser.id, name:req.dmUser.name, email:req.dmUser.email, whatsapp:req.dmUser.whatsapp || '', avatar_url:req.dmUser.avatar_url || '' },
+      conversation:{ id:conv.id, status:conv.status, room_token:conv.room_token || '', user_unread:conv.user_unread || 0 }
+    });
+  }catch(e){
+    console.error('dm me failed:', e.message);
+    res.status(500).json({ error: 'Could not load your conversation.' });
+  }
 });
 
 const DM_OAUTH_STATE_COOKIE = 'dm_oauth_state';
@@ -6489,35 +6388,9 @@ async function dmHandleGoogleLoginCallback(req, res){
   }
 }
 
-app.get('/auth/google/start', dmAuthLimiter, async (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  const client = String(req.query.client || 'web').toLowerCase() === 'mobile' ? 'mobile' : 'web';
-  const config = dmGoogleConfig(process.env, `${SITE_URL}/auth/google/callback`);
-  if(!config.configured) return dmOAuthResult(req, res, { client, error:'google_unavailable' });
-  try{
-    const nonce = crypto.randomBytes(24).toString('hex');
-    const state = jwt.sign({ kind:'dm_oauth_state', nonce, client }, await dmUserSecret(), { expiresIn:DM_OAUTH_STATE_TTL });
-    res.cookie(DM_OAUTH_STATE_COOKIE, nonce, { ...dmOAuthCookieOptions(req), maxAge: DM_OAUTH_STATE_MAX_AGE_MS });
-    return res.redirect(302, buildGoogleAuthUrl({ clientId: config.clientId, redirectUri: config.redirectUri, state }));
-  }catch(e){
-    console.error('dm google start failed:', e.message);
-    return dmOAuthResult(req, res, { client, error:'google_failed' });
-  }
-});
+app.get('/auth/google/start', (req, res)=> res.redirect(302, '/workspace/auth/google'));
 
-app.get('/auth/mobile', dmAuthLimiter, async (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  try{
-    const user = await dmConsumeMobileHandoff(req.query.code);
-    if(!user) return dmRedirectLoginError(res, 'handoff_failed');
-    const token = jwt.sign({ kind:'dm_user', id:user.id, email:user.email }, await dmUserSecret(), { expiresIn:DM_USER_TOKEN_TTL });
-    dmSetUserCookie(req, res, token);
-    return res.redirect(302, '/messages');
-  }catch(e){
-    console.error('dm mobile handoff failed:', e.message);
-    return dmRedirectLoginError(res, 'handoff_failed');
-  }
-});
+app.get('/auth/mobile', (req, res)=> res.redirect(302, '/workspace/login'));
 
 app.get('/api/dm/push/public-key', (req, res) => {
   if(!DM_PUSH) return res.status(503).json({ error: 'Notifications are not configured yet.' });
@@ -6544,41 +6417,16 @@ app.get('/api/dm/push/status', requireDmUser, async (req, res) => {
 });
 app.post('/api/dm/push/test', requireDmUser, dmSameOrigin, async (req, res) => {
   try{
-    await dmSendPush('user', req.dmUser.id, { title:'Nexatech Dropshipping test', body:'Notifications are working on this device.', url:'/messages', tag:'dm-test' });
+    await dmSendPush('user', req.dmUser.id, { title:'Nexatech Dropshipping test', body:'Notifications are working on this device.', url:'/workspace/messages', tag:'dm-test' });
     res.json({ ok:true, web_ready:!!DM_PUSH, fcm_ready:!!DM_FCM, apns_ready:!!DM_APNS });
   }catch(e){ res.status(500).json({ error:'Could not send the test notification.' }); }
 });
 
-app.post('/api/dm/guest', dmGuestLimiter, dmSameOrigin, async (req, res) => {
-  try{
-    const parsed = validateGuestInquiry(req.body || {});
-    if(parsed.spam) return res.json({ ok:true, message:'Thanks - your question is with our team.' });
-    if(!parsed.ok) return res.status(400).json({ error: parsed.error });
-    const { name, body, whatsapp, email } = parsed.value;
-    const now = new Date().toISOString();
-    const info = await db.prepare(
-      'INSERT INTO dm_guest_inquiries (name,body,whatsapp,email,status,source,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)'
-    ).run(name, body, whatsapp, email, 'new', 'messages', now, now);
-    const id = info.lastInsertRowid || null;
-    const contactLines = [];
-    if(whatsapp) contactLines.push('WhatsApp: ' + escapeHtml(whatsapp));
-    if(email) contactLines.push('Email: ' + escapeHtml(email));
-    notifyOwner({
-      subject: 'New guest question from ' + name,
-      html: `<div style="font-family:Inter,sans-serif;line-height:1.6"><h3>New guest question</h3><p><b>${escapeHtml(name)}</b></p><p style="white-space:pre-wrap;background:#f5f6fa;padding:12px;border-radius:8px">${escapeHtml(body)}</p>${contactLines.length ? `<p>${contactLines.join('<br>')}</p>` : ''}<p><a href="/inbox">Open the Questions tab in Nexatech Inbox</a></p></div>`,
-      text: `New guest question from ${name}${whatsapp ? ' (WhatsApp: ' + whatsapp + ')' : ''}${email ? ' (' + email + ')' : ''}:\n\n${body}\n\nOpen /inbox`
-    });
-    dmPushOwner({ title: 'New guest question', body: `${name}: ${body.slice(0, 140)}`, url: '/inbox', tag: 'dm-guest-' + (id || Date.now()) });
-    return res.status(201).json({
-      ok: true,
-      reference: id ? 'G-' + id : '',
-      message: 'Thanks - your question is with our team. Sign in to save your chat and see replies, or continue on WhatsApp.'
-    });
-  }catch(e){
-    console.error('guest inquiry failed:', e.message);
-    return res.status(500).json({ error: 'Could not send your question right now. Please try again or use WhatsApp.' });
-  }
-});
+app.all('/api/dm/guest', (req, res) => res.status(410).json({
+  error: 'Guest messaging has moved into the Client Workspace. Sign in to send a private message.',
+  code: 'workspace_auth',
+  login: '/workspace/login'
+}));
 
 // --- Orders (buyer + DM owner) ---
 const DM_ORDER_STATUSES = ['pending', 'paid', 'failed', 'expired', 'cancelled'];
@@ -6839,7 +6687,7 @@ async function dmSendAttachment(req, res, conv, sender, user){
       dmConversationSummary(conv.id).then(summary => {
         dmBroadcastOwner('message', { conversation_id:conv.id, message:msg, conversation:summary });
       }).catch(e => console.error('dm owner summary failed:', e.message));
-      dmPushUser(conv.user_id, { title:'New message from Nexatech Dropshipping', body:preview, url:'/messages', tag:'dm-' + conv.id });
+      dmPushUser(conv.user_id, { title:'New message from Nexatech Dropshipping', body:preview, url:'/workspace/messages', tag:'dm-' + conv.id });
     }else{
       dmConversationSummary(conv.id).then(summary => {
         dmBroadcastOwner('message', { conversation_id:conv.id, message:msg, conversation:summary });
@@ -6906,7 +6754,7 @@ async function dmSendLocation(req, res, conv, sender, user){
     dmConversationSummary(conv.id).then(summary => {
       dmBroadcastOwner('message', { conversation_id:conv.id, message:msg, conversation:summary });
     }).catch(e => console.error('dm owner summary failed:', e.message));
-    dmPushUser(conv.user_id, { title:'New message from Nexatech Dropshipping', body, url:'/messages', tag:'dm-' + conv.id });
+    dmPushUser(conv.user_id, { title:'New message from Nexatech Dropshipping', body, url:'/workspace/messages', tag:'dm-' + conv.id });
   }else{
     dmConversationSummary(conv.id).then(summary => {
       dmBroadcastOwner('message', { conversation_id:conv.id, message:msg, conversation:summary });
@@ -6956,18 +6804,15 @@ app.get('/api/dm/attachments/:token', async (req, res) => {
         }catch{}
       }
       if(!allowed){
-        const userToken = dmTokenFrom(req, 'dm_token');
-        if(userToken){
-          try{
-            const payload = await verifyDmToken(userToken, dmUserSecret, DM_SECRET);
-            if(payload && payload.kind === 'dm_user' && payload.id){
-              const conv = await db.prepare('SELECT id FROM dm_conversations WHERE user_id=? ORDER BY id ASC LIMIT 1').get(payload.id);
-              allowed = !!(conv && Number(conv.id) === Number(row.conversation_id));
-            }
-          }catch{}
+        const session = await workspaceAuth.loadSession(req);
+        if(session){
+          const owned = await db.prepare(
+            'SELECT c.id FROM dm_conversations c JOIN dm_users u ON u.id=c.user_id WHERE c.id=? AND lower(u.email)=?'
+          ).get(row.conversation_id, String(session.email || '').toLowerCase());
+          allowed = !!owned;
         }
       }
-      if(!allowed) return res.status(401).json({ error: 'Please sign in to view this attachment.' });
+      if(!allowed) return res.status(401).json({ error: 'Please sign in to your Workspace to view this attachment.', code: 'workspace_auth' });
     }
     const data = Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data || '');
     const size = data.length || Number(row.size) || 0;
@@ -7022,7 +6867,7 @@ app.post('/api/dm/messages/read', requireDmUser, dmSameOrigin, async (req, res) 
   }catch(e){ res.status(500).json({ error: 'Could not update read state.' }); }
 });
 
-// Live updates (SSE). Same-origin EventSource sends the dm_token cookie automatically.
+// Live updates (SSE). Same-origin EventSource sends the Workspace session cookie automatically.
 app.get('/api/dm/stream', requireDmUser, async (req, res) => {
   try{
     const conv = await dmGetConversationForUser(req.dmUser.id);
@@ -7245,7 +7090,7 @@ app.post('/api/dm/owner/conversations/:id/messages', requireDmOwner, dmSameOrigi
     dmConversationSummary(conv.id).then(summary => {
       dmBroadcastOwner('message', { conversation_id:conv.id, message:msg, conversation:summary });
     }).catch(e => console.error('dm owner summary failed:', e.message));
-    dmPushUser(conv.user_id, { title:'New message from Nexatech Dropshipping', body, url:'/messages', tag:'dm-' + conv.id });
+    dmPushUser(conv.user_id, { title:'New message from Nexatech Dropshipping', body, url:'/workspace/messages', tag:'dm-' + conv.id });
   }catch(e){
     console.error('dm owner send failed:', e.message);
     res.status(500).json({ error: 'Could not send the reply.' });
@@ -7284,7 +7129,7 @@ app.post('/api/dm/owner/conversations/:id/offers', requireDmOwner, dmSameOrigin,
     dmBroadcastUser(conv.id, 'message', { conversation_id: conv.id, message: msg });
     const summary = await dmConversationSummary(conv.id);
     dmBroadcastOwner('message', { conversation_id: conv.id, message: msg, conversation: summary });
-    dmPushUser(conv.user_id, { title:'New custom offer', body:preview + ' - open Messages to review and pay.', url:'/messages', tag:'dm-' + conv.id });
+    dmPushUser(conv.user_id, { title:'New custom offer', body:preview + ' - open Messages to review and pay.', url:'/workspace/messages', tag:'dm-' + conv.id });
     res.json({ ok:true, offer, message: msg });
   }catch(e){
     console.error('dm offer create failed:', e.message);
@@ -7310,7 +7155,7 @@ app.post('/api/dm/offers/:id/cancel', requireDmOwner, dmSameOrigin, async (req, 
     dmBroadcastOwner('message', { conversation_id: offer.conversation_id, message: msg, conversation: summary });
     const fresh = await db.prepare('SELECT * FROM dm_offers WHERE id=?').get(offer.id);
     dmBroadcastOffer(offer.conversation_id, publicDmOffer(fresh));
-    dmPushUser(offer.user_id, { title:'Custom offer cancelled', body:'Nexatech Dropshipping cancelled a custom offer in your chat.', url:'/messages', tag:'dm-' + offer.conversation_id });
+    dmPushUser(offer.user_id, { title:'Custom offer cancelled', body:'Nexatech Dropshipping cancelled a custom offer in your chat.', url:'/workspace/messages', tag:'dm-' + offer.conversation_id });
     res.json({ ok:true, offer: publicDmOffer(fresh) });
   }catch(e){
     console.error('dm offer cancel failed:', e.message);
@@ -7438,7 +7283,7 @@ app.post('/api/dm/owner/conversations/:id/call', requireDmOwner, dmSameOrigin, a
       dmPushUser(conv.user_id, {
         title: 'Incoming call from Nexatech Dropshipping',
         body: 'Tap to answer the ' + (call.mode === 'voice' ? 'voice' : 'video') + ' call.',
-        url: '/messages',
+        url: '/workspace/messages',
         tag: 'dm-call-' + call.id
       });
     }catch{}
@@ -7732,7 +7577,6 @@ app.get('/api/admin/google/auth-url', requireAuth, async (req, res) => {
   res.json({ url, redirect, scopes: GOOGLE_SCOPES });
 });
 app.get('/auth/google/callback', async (req, res) => {
-  if(req.query.state || req.cookies?.dm_oauth_state) return dmHandleGoogleLoginCallback(req, res);
   const { code } = req.query;
   if(!code) return res.status(400).send('Missing code');
   try{
@@ -9211,7 +9055,7 @@ async function runDmAiFollowups({ manual=false, dryRun=false, limit=0 }={}){
       dmConversationSummary(c.conversation_id).then(summary => {
         dmBroadcastOwner('message', { conversation_id:c.conversation_id, message:msg, conversation:summary });
       }).catch(e => console.error('dm ai followup owner summary failed:', e.message));
-      dmPushUser(c.user_id, { title:'Nexatech Dropshipping follow-up', body:dmPreview(body), url:'/messages', tag:'dm-ai-' + c.conversation_id });
+      dmPushUser(c.user_id, { title:'Nexatech Dropshipping follow-up', body:dmPreview(body), url:'/workspace/messages', tag:'dm-ai-' + c.conversation_id });
       await db.prepare('INSERT INTO dm_ai_followups (conversation_id,user_id,message_id,day_key,status,model) VALUES (?,?,?,?,?,?)')
         .run(c.conversation_id, c.user_id, info.lastInsertRowid || msg?.id || null, dayKey, 'sent', model);
       sent++;

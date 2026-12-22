@@ -415,6 +415,7 @@ function shell({ title, description, canonical, jsonLdMarkup, body, siteUrl, ogT
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/pages.css">
+<link rel="stylesheet" href="/css/redesign.css">
 ${jsonLdMarkup}
 </head>
 <body class="nx-page">

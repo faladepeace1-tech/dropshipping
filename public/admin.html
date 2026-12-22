@@ -39,6 +39,14 @@
       <button data-tab="messages">Private Messages ✉️</button>
       <button data-tab="analytics">Analytics</button>
       <button data-tab="settings">Integrations</button>
+      <div class="side-nav-group">Client Workspace</div>
+      <button data-ws-section="dashboard">Workspace Dashboard</button>
+      <button data-ws-section="clients">Workspace Clients</button>
+      <button data-ws-section="create">Create Client</button>
+      <button data-ws-section="messages">Workspace Messages <span class="ws-nav-badge" id="ws-side-msg" hidden></span></button>
+      <button data-ws-section="tickets">Support Tickets <span class="ws-nav-badge" id="ws-side-tickets" hidden></span></button>
+      <button data-ws-section="content">Learn Content</button>
+      <button data-ws-section="settings">Workspace Settings</button>
     </nav>
     <div style="margin-top:auto;display:grid;gap:8px">
       <button id="btn-preview" class="btn btn-ghost">Preview Site →</button>
@@ -272,6 +280,7 @@
               <label style="flex:1">Preview Image URL<input id="theme-preview-url" placeholder="https://..."></label>
             </div>
             <label>Live Demo URL - adds a Live Demo button to this theme<input id="theme-demo-url" type="url" placeholder="https://demo.example.com"></label>
+            <label>Demo store password (optional - shown on the theme page)<input id="theme-demo-password" placeholder="e.g. 0000"></label>
             <div id="theme-preview-wrap" style="display:none;border:1px dashed #CBD5E1;border-radius:12px;padding:10px"><img id="theme-preview-img" style="max-height:180px;border-radius:8px"><div id="theme-zip-status" style="font-size:12px;color:#64748B;margin-top:6px"></div></div>
             <label>Theme ZIP file - the downloadable package (up to 200MB, stored privately, buyers get it only after payment)<input type="file" id="theme-zip-file" accept=".zip,application/zip"></label>
             <div id="theme-upload-progress" style="display:none"><div style="height:8px;background:#E2E8F0;border-radius:999px;overflow:hidden"><div id="theme-upload-bar" style="height:100%;width:0%;background:var(--paper-2);transition:width .2s"></div></div><small id="theme-upload-text" style="color:#64748B">Uploading…</small></div>
@@ -812,6 +821,24 @@
           </div>
           <div id="backup-msg" style="font-size:12px;margin-top:8px;color:#64748B"></div>
           <div id="backup-files" style="display:grid;gap:6px;margin-top:8px"></div>
+        </div>
+      </section>
+
+      <!-- Client Workspace console (embedded) -->
+      <section data-panel="workspace" class="hidden">
+        <div class="ws-embed-head">
+          <div class="ws-embed-title">
+            <span class="ws-embed-eyebrow">Client Workspace</span>
+            <b id="ws-embed-title">Workspace dashboard</b>
+            <small id="ws-embed-sub">Uses your Client Workspace admin session. Only ADMIN_EMAILS accounts have access.</small>
+          </div>
+          <div class="ws-embed-actions">
+            <a class="btn btn-ghost" id="ws-embed-open" href="/workspace/admin" target="_blank" rel="noopener">Open in new tab</a>
+            <button class="btn btn-ghost" id="ws-embed-refresh" type="button">Reload console</button>
+          </div>
+        </div>
+        <div class="ws-embed-shell">
+          <iframe id="ws-console-frame" class="ws-console-frame" title="Client Workspace admin console" loading="lazy" referrerpolicy="no-referrer"></iframe>
         </div>
       </section>
 

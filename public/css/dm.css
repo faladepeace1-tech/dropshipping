@@ -1309,3 +1309,24 @@ body.dm-page.dm-dark::before{
   width:100% !important; height:100% !important; object-fit:contain !important; background:#000;
 }
 .dm-call-overlay.nx-remote-controlling .dm-call-local-screen{ display:none !important; }
+
+/* ---------- Workspace Messages page ---------- */
+.dm-shell > .ws-dm-topbar{
+  position:relative; flex:0 0 auto;
+  padding:10px clamp(12px,3vw,18px);
+  padding-top:calc(10px + var(--dm-safe-top));
+}
+html:not(.dm-embed) .dm-shell > .ws-dm-topbar + .dm-header{ padding-top:12px; }
+.ws-dm-topbar .ws-brand{ font-size:16px; min-width:0; }
+.ws-dm-topbar .ws-brand img{ width:32px; height:32px; border-radius:9px; }
+.ws-dm-topbar .ws-brand .ws-logo-fallback{ width:32px; height:32px; font-size:15px; border-radius:9px; }
+.ws-dm-topbar .ws-brand [data-ws-brand-name]{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+@media (max-width:600px){
+  .ws-dm-topbar{ gap:8px; padding:9px 12px; padding-top:calc(9px + var(--dm-safe-top)); }
+  .ws-dm-topbar .ws-topbar-product,.ws-dm-topbar .ws-topbar-divider{ display:none; }
+  .ws-dm-topbar .ws-top-link{ padding:6px; font-size:11.5px; }
+  .ws-dm-topbar .ws-btn-sm{ min-height:32px; padding:6px 10px; font-size:11.5px; }
+}
+html.dm-embed body.dm-page{ --dm-safe-top:0px; }
+html.dm-embed .dm-shell{ max-width:none; border-left:0; border-right:0; }
+html.dm-embed .dm-shell > .ws-dm-topbar{ display:none !important; }

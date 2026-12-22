@@ -1,3 +1,5 @@
+import { csrfToken } from './workspace-common.js';
+
 export const DM_ATTACHMENT_MAX_BYTES = 30 * 1024 * 1024;
 export const DM_MESSAGES_PUBLIC_URL = 'https://nexatechds.com/';
 
@@ -211,7 +213,7 @@ export function locationNode(msg, toast) {
   return wrap;
 }
 
-export async function uploadDmAttachment({ url, file, token, caption = '', clientId = '' }) {
+export async function uploadDmAttachment({ url, file, caption = '', clientId = '' }) {
   if (!file) throw new Error('Choose a file first.');
   if (file.size > DM_ATTACHMENT_MAX_BYTES) throw new Error('That file is too large. The maximum is 30MB.');
   const form = new FormData();
@@ -219,7 +221,8 @@ export async function uploadDmAttachment({ url, file, token, caption = '', clien
   if (caption) form.append('body', caption);
   if (clientId) form.append('client_id', clientId);
   const headers = {};
-  if (token) headers.Authorization = 'Bearer ' + token;
+  const csrf = csrfToken();
+  if (csrf) headers['X-Workspace-CSRF'] = csrf;
   const res = await fetch(url, { method: 'POST', credentials: 'same-origin', headers, body: form });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -238,7 +241,7 @@ function locationError(error) {
   return 'Could not read your location.';
 }
 
-export async function shareDmLocation({ url, token, label = '', clientId = '' }) {
+export async function shareDmLocation({ url, label = '', clientId = '' }) {
   if (!navigator.geolocation) throw new Error('This device does not support location sharing.');
   const position = await new Promise((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(resolve, (error) => reject(new Error(locationError(error))), {
@@ -248,7 +251,8 @@ export async function shareDmLocation({ url, token, label = '', clientId = '' })
     });
   });
   const headers = { 'Content-Type': 'application/json' };
-  if (token) headers.Authorization = 'Bearer ' + token;
+  const csrf = csrfToken();
+  if (csrf) headers['X-Workspace-CSRF'] = csrf;
   const res = await fetch(url, {
     method: 'POST',
     credentials: 'same-origin',

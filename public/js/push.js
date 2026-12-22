@@ -1,4 +1,5 @@
 import { setupNativePush, clearNativePush, isNativeApp } from './native-push.js';
+import { csrfToken } from './workspace-common.js';
 
 function urlBase64ToUint8Array(value) {
   const padding = '='.repeat((4 - value.length % 4) % 4);
@@ -89,10 +90,13 @@ export async function setupDmPush({
         applicationServerKey: urlBase64ToUint8Array(publicKey)
       });
     }
+    const headers = { 'Content-Type': 'application/json' };
+    const csrf = csrfToken();
+    if (csrf) headers['X-Workspace-CSRF'] = csrf;
     const res = await fetch(endpoint, {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ subscription: subscription.toJSON() })
     });
     let data = {};
