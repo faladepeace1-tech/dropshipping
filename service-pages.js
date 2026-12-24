@@ -14,7 +14,7 @@ export const SERVICE_PAGES = [
     name: 'Done-For-You Dropshipping Store',
     kicker: 'Done-for-you store build',
     h1: 'Done-For-You Dropshipping Store Setup',
-    metaTitle: 'Done-For-You Dropshipping Store Setup | Nexatech Dropshipping',
+    metaTitle: 'Done-For-You Dropshipping Store Build | Nexatech',
     description: 'Get a complete dropshipping store built for you: niche and product research, design, supplier setup, payments and handover in 7 to 14 days.',
     lead: 'A done-for-you dropshipping store is researched, designed, built, connected and tested for you. You receive a store that is ready to sell, built in your account, with full ownership from day one.',
     quickAnswer: 'Nexatech builds the store for you: we validate the niche, research products, design the storefront, write conversion-focused copy, connect suppliers and payments, test the checkout and hand over full ownership. Most builds take 7 to 14 days.',

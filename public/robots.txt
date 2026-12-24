@@ -6,6 +6,9 @@ Disallow: /api/
 Disallow: /messages
 Disallow: /inbox
 Disallow: /checkout
+Disallow: /workspace
+Allow: /workspace/signup
+Allow: /workspace/login
 Disallow: /uploads/backups/
 
 # AI crawlers are welcome on public content only.
@@ -16,6 +19,9 @@ Disallow: /api/
 Disallow: /messages
 Disallow: /inbox
 Disallow: /checkout
+Disallow: /workspace
+Allow: /workspace/signup
+Allow: /workspace/login
 Disallow: /uploads/backups/
 
 User-agent: OAI-SearchBot
@@ -25,6 +31,9 @@ Disallow: /api/
 Disallow: /messages
 Disallow: /inbox
 Disallow: /checkout
+Disallow: /workspace
+Allow: /workspace/signup
+Allow: /workspace/login
 Disallow: /uploads/backups/
 
 User-agent: ChatGPT-User
@@ -34,6 +43,9 @@ Disallow: /api/
 Disallow: /messages
 Disallow: /inbox
 Disallow: /checkout
+Disallow: /workspace
+Allow: /workspace/signup
+Allow: /workspace/login
 Disallow: /uploads/backups/
 
 User-agent: PerplexityBot
@@ -43,6 +55,9 @@ Disallow: /api/
 Disallow: /messages
 Disallow: /inbox
 Disallow: /checkout
+Disallow: /workspace
+Allow: /workspace/signup
+Allow: /workspace/login
 Disallow: /uploads/backups/
 
 User-agent: ClaudeBot
@@ -52,6 +67,9 @@ Disallow: /api/
 Disallow: /messages
 Disallow: /inbox
 Disallow: /checkout
+Disallow: /workspace
+Allow: /workspace/signup
+Allow: /workspace/login
 Disallow: /uploads/backups/
 
 User-agent: Claude-User
@@ -61,6 +79,9 @@ Disallow: /api/
 Disallow: /messages
 Disallow: /inbox
 Disallow: /checkout
+Disallow: /workspace
+Allow: /workspace/signup
+Allow: /workspace/login
 Disallow: /uploads/backups/
 
 User-agent: anthropic-ai
@@ -70,6 +91,9 @@ Disallow: /api/
 Disallow: /messages
 Disallow: /inbox
 Disallow: /checkout
+Disallow: /workspace
+Allow: /workspace/signup
+Allow: /workspace/login
 Disallow: /uploads/backups/
 
 User-agent: Google-Extended
@@ -79,6 +103,9 @@ Disallow: /api/
 Disallow: /messages
 Disallow: /inbox
 Disallow: /checkout
+Disallow: /workspace
+Allow: /workspace/signup
+Allow: /workspace/login
 Disallow: /uploads/backups/
 
 User-agent: Applebot-Extended
@@ -88,6 +115,9 @@ Disallow: /api/
 Disallow: /messages
 Disallow: /inbox
 Disallow: /checkout
+Disallow: /workspace
+Allow: /workspace/signup
+Allow: /workspace/login
 Disallow: /uploads/backups/
 
 User-agent: CCBot
@@ -97,6 +127,9 @@ Disallow: /api/
 Disallow: /messages
 Disallow: /inbox
 Disallow: /checkout
+Disallow: /workspace
+Allow: /workspace/signup
+Allow: /workspace/login
 Disallow: /uploads/backups/
 
 User-agent: Bingbot
@@ -106,6 +139,9 @@ Disallow: /api/
 Disallow: /messages
 Disallow: /inbox
 Disallow: /checkout
+Disallow: /workspace
+Allow: /workspace/signup
+Allow: /workspace/login
 Disallow: /uploads/backups/
 
 Sitemap: https://nexatechds.com/sitemap.xml

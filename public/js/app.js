@@ -6,7 +6,8 @@
 // ============================================================
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-let CONTENT={}, STATS={}, SCARCITY={}, SECTIONS=[];
+let CONTENT={}, SECTIONS=[];
+const SECTION_ITEM_COUNTS={portfolio:0,sales_proof:0,testimonials:0,experts:0,reviews:0,certificates:0};
 let PORTFOLIO=[], MODAL_INDEX=0, MODAL_ITEMS=[];
 function T(key, fb){ const v=CONTENT[key]; if(v===undefined||v===null) return fb; const s=String(v); return s.trim()===''&&typeof fb==='string'&&fb!=='' ? fb : s; }
 // Storage can throw (blocked cookies, private-mode webviews, Brave shields).
@@ -563,13 +564,13 @@ function applyMicroCopy(){
   setText('mentorship-wa', T('mentorship_cta','Chat about Mentorship')+' →');
   setText('cta-wa', T('cta_whatsapp_label','Chat on WhatsApp'));
   setText('cta-book', T('cta_book_label','Start a Chat')+' →');
-  setText('footer-tagline', T('footer_tagline','We engineer high-converting storefronts backed by real, current sales proof.'));
+  setText('footer-tagline', T('footer_tagline','We build, launch and hand over dropshipping stores. You own the store.'));
   setText('footer-quick-links', T('footer_quick_links','Quick Links'));
   setText('footer-contact-h', T('footer_contact','Contact'));
   setText('footer-legal-h', T('footer_legal','Legal'));
   setText('privacy-link', T('privacy_link_label','Privacy Policy'));
   setText('terms-link', T('terms_link_label','Terms of Service'));
-  setText('footer-built-note', T('footer_built_note','Built with honesty - all proof numbers are live from our database.'));
+  setText('footer-built-note', T('footer_built_note','No guaranteed sales - results depend on your product, marketing and effort.'));
   const socmap={'soc-instagram':'social_instagram_url','soc-x':'social_x_url','soc-tiktok':'social_tiktok_url','soc-facebook':'social_facebook_url','soc-youtube':'social_youtube_url','soc-linkedin':'social_linkedin_url'};
   for(const [id,key] of Object.entries(socmap)){
     const el=document.getElementById(id); if(!el) continue;
@@ -626,10 +627,8 @@ function applyMicroCopy(){
 async function loadContent(){
   const cP=fetch('/api/content'), sP=fetch('/api/sections').catch(()=>null);
   const r=await cP; const j=await r.json();
-  CONTENT=j.content; STATS=j.stats; SCARCITY=j.scarcity;
+  CONTENT=j.content || {};
   applyTheme(CONTENT);
-  const badgeEl=document.getElementById('hero-badge-text');
-  if(badgeEl) badgeEl.textContent=SCARCITY.text || CONTENT.hero_badge || '';
   const waNum=CONTENT.whatsapp_number||'447411200927';
   const chatLink='/messages';
   const legacyCta=/^(Talk to Us Directly|Chat on WhatsApp)$/i;
@@ -667,78 +666,28 @@ function applySections(){
   for(const sec of SECTIONS){
     const el=document.querySelector(`[data-section="${sec.key}"]`);
     if(!el) continue;
-    el.style.display = sec.visible ? '' : 'none';
+    const itemGated=Object.prototype.hasOwnProperty.call(SECTION_ITEM_COUNTS,sec.key);
+    const visible=!!sec.visible && (!itemGated || SECTION_ITEM_COUNTS[sec.key] > 0);
+    el.hidden = !visible;
+    el.style.display = visible ? '' : 'none';
     if(sec.animation_enabled===0) el.classList.add('no-anim');
     else el.classList.remove('no-anim');
   }
 }
 
-// Marquee
-function renderMarquee(){
-  const marquee=$('#marquee');
-  if(!marquee) return;
-  const items=[
-    {label:T('stat_stores_label','Stores Launched'), value: parseInt(STATS.stores_launched||47,10), kind:'n'},
-    {label:T('stat_sales_label','Verified Sales'), value: parseInt(STATS.verified_sales||38200000,10), fmt:v=>'$'+(v/1000000).toFixed(1)+'M', kind:'m'},
-    {label:T('stat_clients_label','Happy Clients'), value: parseInt(STATS.happy_clients||41,10), kind:'n'},
-    {label:T('stat_launch_label','Avg Launch'), value: parseInt(STATS.avg_launch_days||11,10), fmt:v=>v+' days', kind:'d'},
-  ];
-  function makeStat(it){
-    const d=document.createElement('div'); d.className='stat';
-    d.innerHTML=`<strong data-count="${it.value}" data-fmt="${it.fmt?'1':'0'}" data-kind="${it.kind}">${it.fmt?it.fmt(0):0}</strong><span>${sanitize(it.label)}</span>`;
-    return d;
-  }
-  const row=document.createElement('div'); row.style.display='flex';
-  items.forEach(it=>row.appendChild(makeStat(it)));
-  const row2=row.cloneNode(true);
-  row2.setAttribute('aria-hidden','true');
-  marquee.appendChild(row); marquee.appendChild(row2);
-  const strongs=marquee.querySelectorAll('strong');
-  let started=false;
-  const animateCounts=()=>{
-    if(started) return;
-    started=true;
-    strongs.forEach(s=>{
-      const target=parseInt(s.dataset.count,10);
-      const isFmt=s.dataset.fmt==='1';
-      let cur=0; const step=Math.ceil(target/60);
-      const iv=setInterval(()=>{
-        cur=Math.min(target, cur+step);
-        if(isFmt){
-          const kind=s.dataset.kind||'';
-          if(kind==='m') s.textContent='$'+(cur/1000000).toFixed(1)+'M';
-          else if(kind==='d') s.textContent=cur+' days';
-          else s.textContent=cur;
-        } else s.textContent=cur;
-        if(cur>=target) clearInterval(iv);
-      },20);
-    });
-  };
-  const track=marquee.closest('.strip') || marquee;
-  const obs=new IntersectionObserver((entries)=>{
-    if(entries.some(e=>e.isIntersecting)){
-      animateCounts();
-      obs.disconnect();
-    }
-  },{threshold:.05});
-  try{ obs.observe(track); }catch{ animateCounts(); }
-  setTimeout(()=>{
-    if(started) return;
-    const r=track.getBoundingClientRect();
-    if(r.top < window.innerHeight && r.bottom > 0) animateCounts();
-  },1200);
-}
-
 // Portfolio
 async function loadPortfolio(){
   const r=await fetch('/api/media?type=portfolio'); PORTFOLIO=await r.json();
+  if(!Array.isArray(PORTFOLIO)) PORTFOLIO=[];
+  SECTION_ITEM_COUNTS.portfolio=PORTFOLIO.length;
+  applySections();
   renderPortfolio('All');
 }
 function renderPortfolio(filter){
   const grid=$('#portfolio-grid'); if(!grid) return; grid.innerHTML='';
   const filtered = filter==='All'? PORTFOLIO : PORTFOLIO.filter(p=> (p.category||'').toLowerCase()===filter.toLowerCase() || (p.tags||'').toLowerCase().includes(filter.toLowerCase()));
   if(filtered.length===0){
-    grid.innerHTML='<div class="empty-note">'+sanitize(T('portfolio_empty','No stores in this category yet - check back soon or view All.'))+'</div>';
+    grid.innerHTML='<div class="empty-note">'+sanitize(T('portfolio_empty','No stores in this category yet - view All to see every store.'))+'</div>';
     return;
   }
   // Fast path: cards + shadows render instantly (class 'in' from the start).
@@ -832,7 +781,7 @@ function updateModal(){
   $('#modal-tag').textContent=item.category||'Store';
   $('#modal-title').textContent=item.caption||'Store';
   $('#modal-result').textContent=item.result_stat||'';
-  $('#modal-desc').textContent=item.case_study_text||T('modal_fallback_desc','A fully-configured dropshipping store built for conversions - premium theme, winning products, and automated fulfillment.');
+  $('#modal-desc').textContent=item.case_study_text||T('modal_fallback_desc','A dropshipping store built and set up for a client.');
   const modalCta=$('#modal-cta');
   if(modalCta){
     modalCta.textContent=T('modal_cta','Start a Store Like This')+' →';
@@ -891,18 +840,24 @@ async function loadMedia(){
     fetch('/api/media?type=certificates').then(r=>r.json()).catch(()=>[]),
     fetch('/api/team').then(r=>r.json()).catch(()=>[]),
   ]);
+  SECTION_ITEM_COUNTS.sales_proof=proof.length;
+  SECTION_ITEM_COUNTS.testimonials=testi.length;
+  SECTION_ITEM_COUNTS.reviews=reviews.length;
+  SECTION_ITEM_COUNTS.certificates=certs.length;
+  SECTION_ITEM_COUNTS.experts=team.length;
+  applySections();
   const pGrid=$('#proof-grid'); if(pGrid){ pGrid.innerHTML='';
   if(proof.length===0){
-    pGrid.innerHTML='<div class="empty-note">'+sanitize(T('proof_empty','Sales proof is being added.'))+'</div>';
+    pGrid.innerHTML='';
   }
   proof.forEach(item=>{
     const c=document.createElement('div'); c.className='proof-card in';
     const k=mediaKind(item.url);
-    if(k==='youtube') c.innerHTML=`<iframe src="${youTubeEmbed(item.url)}" style="width:100%;aspect-ratio:16/10;border:0;border-radius:12px" loading="lazy" allowfullscreen></iframe><p>${sanitize(item.caption||T('proof_caption_fallback','Verified sales proof'))}</p>`;
-    else if(k==='vimeo') c.innerHTML=`<iframe src="${vimeoEmbed(item.url)}" style="width:100%;aspect-ratio:16/10;border:0;border-radius:12px" loading="lazy" allowfullscreen></iframe><p>${sanitize(item.caption||T('proof_caption_fallback','Verified sales proof'))}</p>`;
-    else if(k==='drive') c.innerHTML=`<iframe src="${driveEmbed(item.url)}" style="width:100%;aspect-ratio:16/10;border:0;border-radius:12px" loading="lazy" allowfullscreen></iframe><p>${sanitize(item.caption||T('proof_caption_fallback','Verified sales proof'))}</p>`;
-    else if(k==='video') c.innerHTML=`<video data-vsrc="${item.url}" controls muted loop playsinline preload="none" style="width:100%;border-radius:12px;background:#05070f"></video><p>${sanitize(item.caption||T('proof_caption_fallback','Verified sales proof'))}</p>`;
-    else c.innerHTML=`<img src="${item.url}" alt="${sanitize(item.alt_text||'proof')}" loading="lazy" decoding="async" onerror="this.style.opacity=.25"><p>${sanitize(item.caption||T('proof_caption_fallback','Verified sales proof'))}</p>`;
+    if(k==='youtube') c.innerHTML=`<iframe src="${youTubeEmbed(item.url)}" style="width:100%;aspect-ratio:16/10;border:0;border-radius:12px" loading="lazy" allowfullscreen></iframe><p>${sanitize(item.caption||T('proof_caption_fallback','Client proof'))}</p>`;
+    else if(k==='vimeo') c.innerHTML=`<iframe src="${vimeoEmbed(item.url)}" style="width:100%;aspect-ratio:16/10;border:0;border-radius:12px" loading="lazy" allowfullscreen></iframe><p>${sanitize(item.caption||T('proof_caption_fallback','Client proof'))}</p>`;
+    else if(k==='drive') c.innerHTML=`<iframe src="${driveEmbed(item.url)}" style="width:100%;aspect-ratio:16/10;border:0;border-radius:12px" loading="lazy" allowfullscreen></iframe><p>${sanitize(item.caption||T('proof_caption_fallback','Client proof'))}</p>`;
+    else if(k==='video') c.innerHTML=`<video data-vsrc="${item.url}" controls muted loop playsinline preload="none" style="width:100%;border-radius:12px;background:#05070f"></video><p>${sanitize(item.caption||T('proof_caption_fallback','Client proof'))}</p>`;
+    else c.innerHTML=`<img src="${item.url}" alt="${sanitize(item.alt_text||'proof')}" loading="lazy" decoding="async" onerror="this.style.opacity=.25"><p>${sanitize(item.caption||T('proof_caption_fallback','Client proof'))}</p>`;
     pGrid.appendChild(c);
   });
   watchLazyVideo(pGrid);}
@@ -911,7 +866,7 @@ async function loadMedia(){
   const testiWrap=$('#testi-viewport')?.closest('.testi-carousel-wrap');
   const testiDots=$('#testi-dots');
   if(testi.length===0){
-    if(testiEmpty){ testiEmpty.textContent=T('testimonials_empty','Client testimonials are on their way.'); testiEmpty.classList.remove('hidden'); }
+    if(testiEmpty){ testiEmpty.classList.add('hidden'); testiEmpty.setAttribute('aria-hidden','true'); }
     if(testiWrap) testiWrap.style.display='none';
     if(testiDots) testiDots.style.display='none';
   } else {
@@ -925,23 +880,19 @@ async function loadMedia(){
     const isEmbed=k==='youtube'||k==='vimeo'||k==='drive';
     const media=isEmbed?`<div style="width:42px;height:42px;border-radius:50%;background:#0B1220;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px">▶</div>`:(isVideo?`<video src="${item.url}" muted loop playsinline preload="none" style="width:42px;height:42px;border-radius:50%;object-fit:cover"></video>`:`<img src="${item.url}" alt="" loading="lazy" decoding="async" onerror="this.style.opacity=.25">`);
     const el=document.createElement('div'); el.className='testi in';
-    el.innerHTML=`<q>${sanitize(item.caption||T('testi_fallback','Great experience with Nexatech.'))}</q><div class="who">${media}<div><b>${sanitize(item.alt_text||'Client')}</b><br><small style="color:var(--text-muted)">${sanitize(item.result_stat||T('testi_role_fallback','Verified buyer'))}</small></div></div>`;
+    el.innerHTML=`<q>${sanitize(item.caption||T('testi_fallback','Client testimonial'))}</q><div class="who">${media}<div><b>${sanitize(item.alt_text||'Client')}</b><br><small style="color:var(--text-muted)">${sanitize(item.result_stat||T('testi_role_fallback','Client'))}</small></div></div>`;
     tGrid.appendChild(el);
   });
   try{ initTestiCarousel(); }catch(e){ console.warn('testi carousel', e.message); }
   }
   try{
-    const hasSection=key=>{ const s=SECTIONS.find(x=>x.key===key); return !s || !!s.visible; };
-    const showSection=(id,key,on)=>{ const sec=document.getElementById(id); if(!sec) return; const enabled=on&&hasSection(key); sec.hidden=!enabled; sec.style.display=enabled?'':'none'; };
     const rGrid=$('#reviews-grid'); const empty=$('#reviews-empty');
     if(rGrid){
       rGrid.innerHTML='';
       if(reviews.length===0){
-        if(empty){ empty.textContent=T('reviews_empty','Customer reviews are on their way.'); empty.classList.remove('hidden'); empty.setAttribute('aria-hidden','false'); }
-        showSection('reviews','reviews',true);
+        if(empty){ empty.textContent=T('reviews_empty','No customer reviews added yet.'); empty.classList.add('hidden'); empty.setAttribute('aria-hidden','true'); }
       } else {
         if(empty) empty.classList.add('hidden');
-        showSection('reviews','reviews',true);
         reviews.forEach((item, idx)=>{
           const kind=mediaKind(item.url);
           const isVideo=kind==='video';
@@ -976,11 +927,9 @@ async function loadMedia(){
     if(cGrid){
       cGrid.innerHTML='';
       if(certs.length===0){
-        if(cEmpty){ cEmpty.textContent=T('certs_empty','Certificates and awards are on their way.'); cEmpty.classList.remove('hidden'); cEmpty.setAttribute('aria-hidden','false'); }
-        showSection('certificates','certificates',true);
+        if(cEmpty){ cEmpty.textContent=T('certs_empty','No certificates added yet.'); cEmpty.classList.add('hidden'); cEmpty.setAttribute('aria-hidden','true'); }
       } else {
         if(cEmpty) cEmpty.classList.add('hidden');
-        showSection('certificates','certificates',true);
         certs.forEach((item)=>{
           const card=document.createElement('div'); card.className='certs-card in';
           card.innerHTML=`<img src="${item.url}" alt="${sanitize(item.alt_text||item.caption||T('cert_caption_fallback','Certificate'))}" loading="lazy" decoding="async"><div class="caption">${sanitize(item.caption||T('cert_caption_fallback','Certificate'))}</div>`;
@@ -998,12 +947,18 @@ async function loadMedia(){
   }catch(e){ console.error('certs load',e); }
   const tGrid2=$('#team-grid'); if(tGrid2){ tGrid2.innerHTML='';
   if(team.length===0){
-    tGrid2.innerHTML='<div class="empty-note">'+sanitize(T('team_empty','Team profiles are being added.'))+'</div>';
+    tGrid2.innerHTML='';
   }
   team.forEach((m)=>{
     const card=document.createElement('div'); card.className='team-card in';
     const socials=[[m.tiktok_url,'TikTok'],[m.instagram_url,'Instagram']].map(([url,label])=>{const href=safeHttpUrl(url);return href?`<a href="${href}" target="_blank" rel="noopener">${label} &rarr;</a>`:'';}).join('');
-    card.innerHTML=`<img src="${m.photo_url||'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=200'}" alt="${sanitize(m.name)}" loading="lazy" decoding="async"><div><h4>${sanitize(m.name)}</h4><small>${sanitize(m.role)}</small><p>${sanitize(m.credibility_note)}</p>${socials?`<div class="team-socials">${socials}</div>`:''}</div>`;
+    const rawPhoto=String(m.photo_url||'').trim();
+    const photo=/^\/uploads\/[A-Za-z0-9._\/-]+$/.test(rawPhoto)?rawPhoto:safeHttpUrl(rawPhoto);
+    const initials=String(m.name||'?').trim().split(/\s+/).slice(0,2).map(part=>part.charAt(0)).join('').toUpperCase()||'?';
+    const avatar=photo
+      ? `<img src="${sanitize(photo)}" alt="${sanitize(m.name)}" loading="lazy" decoding="async">`
+      : `<div aria-hidden="true" style="width:100%;aspect-ratio:4/5;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-sm);margin-bottom:16px;background:var(--bg-alt,#F4F6FB);color:var(--cobalt,#0F183D);font-family:var(--display,Georgia,serif);font-size:2rem;letter-spacing:.04em">${sanitize(initials)}</div>`;
+    card.innerHTML=`${avatar}<div><h4>${sanitize(m.name)}</h4><small>${sanitize(m.role)}</small><p>${sanitize(m.credibility_note)}</p>${socials?`<div class="team-socials">${socials}</div>`:''}</div>`;
     tGrid2.appendChild(card);
   });
   }
@@ -1803,9 +1758,7 @@ function safeInit(fn){
   safeInit(initChat);
   safeInit(initChips);
   try{ await loadContent(); }catch(e){ console.error('content load failed',e); }
-  try{ await initFx(); }catch(e){ console.error('fx init failed',e); }
-  safeInit(renderMarquee);
-  safeInit(initReveal);
+  try{ await initFx(); }catch(e){ console.error('fx init failed',e); }  safeInit(initReveal);
   // Portfolio + all media feeds concurrently (was sequential awaits)
   try{
     if(Promise.allSettled) await Promise.allSettled([loadPortfolio(), loadMedia()]);

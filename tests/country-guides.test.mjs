@@ -14,8 +14,8 @@ import {
   isCountryIndexable,
   isReviewedGuideContent,
   renderCountryGuide,
+  renderCountryGuideGone,
   renderCountryHub,
-  renderCountryOverview,
   renderReviewedCountryGuide,
   reviewedCountryGuideSitemapEntries
 } from '../country-guides.js';
@@ -41,44 +41,47 @@ function aToZLinks(html){
   return guideLinks(list[1]);
 }
 
-test('country hub paginates all 194 countries without duplicates', () => {
+test('country hub lists only the 12 reviewed countries on one page', () => {
   const pages = countryGuidePageCount();
   assert.equal(COUNTRY_GUIDE_COUNT, 194);
   assert.equal(COUNTRY_GUIDE_PAGE_SIZE, 24);
-  assert.equal(pages, 9);
+  assert.equal(REVIEWED_COUNTRY_GUIDE_COUNT, 12);
+  assert.equal(pages, 1);
 
-  const seen = [];
-  for(let page = 1; page <= pages; page++){
-    const html = renderCountryHub(SITE, { page });
-    const links = aToZLinks(html);
-    const expected = page === pages ? 2 : 24;
-    assert.equal(links.length, expected);
-    assert.equal(new Set(links).size, expected);
-    seen.push(...links);
-    assert.equal(canonicalOf(html), page === 1 ? `${SITE}/blog/countries` : `${SITE}/blog/countries/page/${page}`);
-    assert.equal(robotsOf(html), page === 1 ? 'index,follow,max-image-preview:large' : 'noindex,follow');
-    assert.match(html, /class="country-pagination"/);
-    if(page > 1) assert.match(html, /rel="prev"/);
-    if(page < pages) assert.match(html, /rel="next"/);
+  const html = renderCountryHub(SITE);
+  const links = aToZLinks(html);
+  assert.equal(links.length, REVIEWED_COUNTRY_GUIDE_COUNT);
+  assert.equal(new Set(links).size, REVIEWED_COUNTRY_GUIDE_COUNT);
+  assert.deepEqual(links, [...links].sort());
+  for(const slug of links) assert.equal(isCountryIndexable(slug), true);
+  for(const country of COUNTRY_GUIDES){
+    if(!isCountryIndexable(country.slug)) assert.equal(links.includes(country.slug), false);
   }
-  assert.equal(seen.length, COUNTRY_GUIDE_COUNT);
-  assert.equal(new Set(seen).size, COUNTRY_GUIDE_COUNT);
+  assert.equal(canonicalOf(html), `${SITE}/blog/countries`);
+  assert.equal(robotsOf(html), 'index,follow,max-image-preview:large');
+  assert.match(html, /"@type":"CollectionPage"/);
+  assert.match(html, /"@type":"ItemList"/);
+  assert.match(html, /"numberOfItems":12/);
+  assert.doesNotMatch(html, /class="country-pagination"/);
+  assert.doesNotMatch(html, /rel="next"/);
   assert.throws(() => renderCountryHub(SITE, { page: 0 }), RangeError);
   assert.throws(() => renderCountryHub(SITE, { page: pages + 1 }), RangeError);
 });
 
-test('unreviewed country pages are noindex overviews with no cross-country links', () => {
+test('unreviewed country pages return a gone noindex page with no guide content', () => {
   const unreviewed = COUNTRY_GUIDES.find(country => !isCountryIndexable(country.slug));
-  const country = unreviewed || COUNTRY_GUIDES[0];
-  const html = unreviewed ? renderCountryGuide(country, SITE) : renderCountryOverview(country, SITE);
+  assert.ok(unreviewed, 'fixture should include an unreviewed country');
+  const html = renderCountryGuide(unreviewed, SITE);
   assert.equal(robotsOf(html), 'noindex,follow');
-  assert.equal(canonicalOf(html), `${SITE}/blog/how-to-start-dropshipping-in-${country.slug}`);
+  assert.equal(canonicalOf(html), `${SITE}/blog/how-to-start-dropshipping-in-${unreviewed.slug}`);
   assert.equal(guideLinks(html).length, 0);
   assert.doesNotMatch(html, /"@type":"BlogPosting"/);
   assert.doesNotMatch(html, /"@type":"FAQPage"/);
-  assert.match(html, /Full guide under review/);
-  assert.doesNotMatch(html, /The advanced 10-step launch process/);
-  assert.equal(robotsOf(renderCountryOverview(country, SITE)), 'noindex,follow');
+  assert.doesNotMatch(html, /"@type":"CollectionPage"/);
+  assert.match(html, /Guide unavailable/);
+  assert.match(html, /No reviewed guide for/);
+  assert.match(html, /source-cited/);
+  assert.equal(renderCountryGuideGone(unreviewed, SITE), html);
 });
 
 test('review gate requires reviewed status, dates, reviewer, sources and unique sections', () => {
@@ -193,9 +196,10 @@ test('reviewed content files pass the loader, renderer, hub and sitemap gate end
     assert.equal(guideLinks(html).length, 0);
 
     const hub = mod.renderCountryHub(SITE, { page: 1 });
-    assert.match(hub, /Reviewed in-depth guides/);
+    assert.match(hub, /Reviewed Country Guides/);
     assert.match(hub, /class="country-btn-badge">Reviewed/);
-    assert.equal(aToZLinks(hub).length, 24);
+    assert.equal(aToZLinks(hub).length, 1);
+    assert.throws(() => mod.renderCountryHub(SITE, { page: 2 }), RangeError);
 
     assert.deepEqual(mod.reviewedCountryGuideSitemapEntries(), [
       { loc: '/blog/how-to-start-dropshipping-in-zimbabwe', lastmod: '2026-12-19' }

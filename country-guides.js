@@ -6,7 +6,6 @@ export const COUNTRY_GUIDE_COUNT = COUNTRY_GUIDES.length;
 export const COUNTRY_GUIDE_PAGE_SIZE = 24;
 const COUNTRY_BY_SLUG = new Map(COUNTRY_GUIDES.map(c => [c.slug, c]));
 const GUIDE_CONTENT_DIR = new URL('./data/country-guides/', import.meta.url);
-const SORTED_COUNTRIES = COUNTRY_GUIDES.slice().sort((a, b) => a.name.localeCompare(b.name, 'en'));
 
 const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
@@ -113,6 +112,7 @@ function loadReviewedGuides(){
 const REVIEWED_COUNTRY_CONTENT = loadReviewedGuides();
 export const REVIEWED_COUNTRY_GUIDES = COUNTRY_GUIDES.filter(c => REVIEWED_COUNTRY_CONTENT.has(c.slug));
 export const REVIEWED_COUNTRY_GUIDE_COUNT = REVIEWED_COUNTRY_GUIDES.length;
+const SORTED_REVIEWED_COUNTRIES = REVIEWED_COUNTRY_GUIDES.slice().sort((a, b) => a.name.localeCompare(b.name, 'en'));
 
 export function isCountryIndexable(slug){
   return REVIEWED_COUNTRY_CONTENT.has(String(slug || '').toLowerCase());
@@ -327,11 +327,11 @@ export function renderReviewedCountryGuide(country, content, siteUrl){
   return countryPageShell({ title, description, canonical, jsonLd, body, siteUrl });
 }
 
-export function renderCountryOverview(country, siteUrl){
+export function renderCountryGuideGone(country, siteUrl){
   const label = countryLabel(country, true);
   const canonical = `${siteUrl}/blog/how-to-start-dropshipping-in-${country.slug}`;
-  const title = `Dropshipping in ${label}: Country Overview | Nexatech`;
-  const description = `Country overview for ${label}: region, capital, currency and languages, plus the status of the full Nexatech dropshipping guide.`;
+  const title = `Dropshipping Guide for ${country.name} Removed | Nexatech`;
+  const description = `The unreviewed country overview for ${label} has been removed. Browse the reviewed Nexatech country guides instead.`;
   const jsonLd = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -350,8 +350,7 @@ export function renderCountryOverview(country, siteUrl){
         itemListElement: [
           { '@type': 'ListItem', position: 1, name: 'Home', item: `${siteUrl}/` },
           { '@type': 'ListItem', position: 2, name: 'Blog', item: `${siteUrl}/blog` },
-          { '@type': 'ListItem', position: 3, name: 'Country guides', item: `${siteUrl}/blog/countries` },
-          { '@type': 'ListItem', position: 4, name: country.name, item: canonical }
+          { '@type': 'ListItem', position: 3, name: 'Country guides', item: `${siteUrl}/blog/countries` }
         ]
       },
       ...siteNodes(siteUrl)
@@ -360,18 +359,11 @@ export function renderCountryOverview(country, siteUrl){
   const body = `<div class="container">
     ${countryBreadcrumb(country.name)}
     <article class="nx-post">
-      <p class="nx-kicker">Dropshipping in ${esc(label)}</p>
-      <h1 class="nx-h1">Dropshipping in ${esc(label)}: Country Overview</h1>
-      <p class="nx-lead">A factual overview for ${esc(label)}. The full, source-cited dropshipping guide for this market is being researched and reviewed before publication.</p>
-
-      <h2 class="nx-h2">${esc(country.name)} market snapshot</h2>
-      ${countryFactTable(country)}
-
-      <div class="nx-card" style="margin-top:22px"><strong>Full guide under review:</strong> This page currently provides country facts only. A detailed Nexatech guide covering payments, tax, delivery, suppliers, product angles and local rules will be published here only after it has been researched, sourced and reviewed.</div>
-
-      <h2 class="nx-h2">Browse and plan</h2>
-      <p>Use the country guide index to see which markets have a reviewed in-depth guide, compare the <a href="/pricing">store packages</a>, or <a href="/messages">ask a question</a>.</p>
-      <p><a class="nx-btn-ghost" href="/blog/countries">All country guides</a> <a class="nx-btn-ghost" href="/pricing">View Pricing</a> <a class="nx-btn-ghost" href="/faq">Setup FAQ</a></p>
+      <p class="nx-kicker">Guide unavailable</p>
+      <h1 class="nx-h1">No reviewed guide for ${esc(label)} yet</h1>
+      <p class="nx-lead">We have not published a reviewed, source-cited dropshipping guide for ${esc(label)}. This page has been removed rather than showing an unverified overview.</p>
+      <div class="nx-card" style="margin-top:22px"><strong>What happens next:</strong> We add a country guide only after it has been researched, sourced and reviewed. Browse the countries that are ready now, or ask us about your target market.</div>
+      <p><a class="nx-btn" href="/blog/countries">Browse reviewed country guides</a> <a class="nx-btn-ghost" href="/pricing">View Pricing</a> <a class="nx-btn-ghost" href="/messages">Start a Chat</a></p>
     </article>
   </div>`;
   return countryPageShell({ title, description, canonical, jsonLd, body, siteUrl, ogType: 'website', robots: 'noindex,follow' });
@@ -383,20 +375,20 @@ export function getCountryGuide(slug){
 
 export function renderCountryGuide(country, siteUrl){
   const content = REVIEWED_COUNTRY_CONTENT.get(String(country.slug || '').toLowerCase());
-  return content ? renderReviewedCountryGuide(country, content, siteUrl) : renderCountryOverview(country, siteUrl);
+  return content ? renderReviewedCountryGuide(country, content, siteUrl) : renderCountryGuideGone(country, siteUrl);
 }
 
 export function countryGuidePageCount(){
-  return Math.max(1, Math.ceil(COUNTRY_GUIDE_COUNT / COUNTRY_GUIDE_PAGE_SIZE));
+  return Math.max(1, Math.ceil(REVIEWED_COUNTRY_GUIDE_COUNT / COUNTRY_GUIDE_PAGE_SIZE));
 }
 
 function countryPagePath(page){
   return page <= 1 ? '/blog/countries' : `/blog/countries/page/${page}`;
 }
 
-function countryButton(country, reviewed){
+function countryButton(country){
   const meta = [country.currency, country.region].filter(Boolean).map(value => esc(value)).join(' &middot; ');
-  return `<li><a class="country-btn" href="/blog/how-to-start-dropshipping-in-${esc(country.slug)}"><span class="country-btn-name">${esc(country.name)}</span><span class="country-btn-meta">${meta || 'Country guide'}</span>${reviewed ? '<span class="country-btn-badge">Reviewed</span>' : ''}</a></li>`;
+  return `<li><a class="country-btn" href="/blog/how-to-start-dropshipping-in-${esc(country.slug)}"><span class="country-btn-name">${esc(country.name)}</span><span class="country-btn-meta">${meta || 'Country guide'}</span><span class="country-btn-badge">Reviewed</span></a></li>`;
 }
 
 function renderCountryPagination(page, totalPages){
@@ -417,14 +409,14 @@ export function renderCountryHub(siteUrl, { page = 1 } = {}){
   const totalPages = countryGuidePageCount();
   if(!Number.isInteger(page) || page < 1 || page > totalPages) throw new RangeError('Invalid country guide page');
   const start = (page - 1) * COUNTRY_GUIDE_PAGE_SIZE;
-  const countries = SORTED_COUNTRIES.slice(start, start + COUNTRY_GUIDE_PAGE_SIZE);
+  const countries = SORTED_REVIEWED_COUNTRIES.slice(start, start + COUNTRY_GUIDE_PAGE_SIZE);
   const canonical = page === 1 ? `${siteUrl}/blog/countries` : `${siteUrl}/blog/countries/page/${page}`;
   const title = page === 1
-    ? `Dropshipping Country Guides: ${COUNTRY_GUIDE_COUNT} Countries | Nexatech`
+    ? `Dropshipping Country Guides: ${REVIEWED_COUNTRY_GUIDE_COUNT} Reviewed Markets | Nexatech`
     : `Dropshipping Country Guides - Page ${page} of ${totalPages} | Nexatech`;
   const description = page === 1
-    ? `Browse dropshipping country guides for ${COUNTRY_GUIDE_COUNT} countries. Reviewed in-depth guides and factual country overviews covering currency, payments, delivery and local rules.`
-    : `Browse page ${page} of ${totalPages} of Nexatech country guides, with country buttons for local currency, region and market overviews.`;
+    ? `Browse ${REVIEWED_COUNTRY_GUIDE_COUNT} source-cited, reviewed country guides covering currency, payments, delivery and local setup for dropshipping stores.`
+    : `Browse page ${page} of ${totalPages} of reviewed Nexatech dropshipping country guides.`;
   const graph = [];
   if(page === 1){
     graph.push({
@@ -471,23 +463,16 @@ export function renderCountryHub(siteUrl, { page = 1 } = {}){
   });
   graph.push(...siteNodes(siteUrl));
   const jsonLd = { '@context': 'https://schema.org', '@graph': graph };
-  const featured = page === 1 && REVIEWED_COUNTRY_GUIDES.length
-    ? `<h2 class="nx-h2">Reviewed in-depth guides</h2>
-      <ul class="country-index country-index-featured" role="list">
-        ${REVIEWED_COUNTRY_GUIDES.slice().sort((a, b) => a.name.localeCompare(b.name, 'en')).slice(0, 12).map(c => countryButton(c, true)).join('\n        ')}
-      </ul>`
-    : '';
   const body = `<div class="container">
     ${countryBreadcrumb('', page)}
     <div class="nx-post">
-      <p class="nx-kicker">Dropshipping by Country</p>
+      <p class="nx-kicker">Reviewed Country Guides</p>
       <h1 class="nx-h1">${page === 1 ? 'Dropshipping Country Guides' : `Dropshipping Country Guides - Page ${page}`}</h1>
-      <p class="nx-lead">${page === 1 ? `Choose a country for a market overview or a reviewed in-depth guide. ${COUNTRY_GUIDE_COUNT} countries, one practical directory.` : `Countries ${start + 1}-${Math.min(start + COUNTRY_GUIDE_PAGE_SIZE, COUNTRY_GUIDE_COUNT)} of ${COUNTRY_GUIDE_COUNT}. Use the page buttons below to browse every market.`}</p>
-      <div class="nx-card" style="margin-top:22px"><strong>Start here:</strong> pick your target market. Guides marked as reviewed are source-cited and checked before publication; other country pages currently provide a factual overview while the full guide is under review.</div>
-      ${featured}
-      <h2 class="nx-h2">All countries A-Z</h2>
+      <p class="nx-lead">${page === 1 ? `Browse ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed guides for local currency, payments, delivery and market setup. We list only countries with a source-cited guide; more will be added after review.` : `Countries ${start + 1}-${Math.min(start + COUNTRY_GUIDE_PAGE_SIZE, REVIEWED_COUNTRY_GUIDE_COUNT)} of ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed guides.`}</p>
+      <div class="nx-card" style="margin-top:22px"><strong>How we choose guides:</strong> each country page is published only after it has been researched, source-cited and reviewed. We do not publish unverified country templates.</div>
+      <h2 class="nx-h2">Reviewed country guides A-Z</h2>
       <ul class="country-index" role="list">
-        ${countries.map(c => countryButton(c, isCountryIndexable(c.slug))).join('\n        ')}
+        ${countries.map(c => countryButton(c)).join('\n        ')}
       </ul>
       ${renderCountryPagination(page, totalPages)}
       <h2 class="nx-h2">Build for your target market</h2>

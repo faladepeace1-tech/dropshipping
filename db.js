@@ -1514,64 +1514,62 @@ export async function initDb() {
   // Default content definitions - used for initial seed AND for deploy-with-defaults ensure
   const defaults = [
       ['site_name', 'Nexatech Dropshipping', 'text'],
-      ['tagline', "We don't just build stores we engineer high-converting storefronts backed by real, current sales proof.", 'text'],
+      ['tagline', "We don't just build stores we build, launch and hand over your dropshipping store.", 'text'],
       ['whatsapp_number', '447411200927', 'text'],
       ['whatsapp_link', 'https://wa.me/447411200927', 'text'],
       ['calendly_url', '', 'text'],
-      ['hero_badge', '', 'text'],
       ['hero_title', '<span class="hero-line"><span>We build your dropshipping store in 7 to 14 days.</span></span><span class="hero-line"><span><em>You own 100%.</em></span></span>', 'text'],
       ['hero_subtitle', 'Products, suppliers, payments and design, all set up and handed over to you. No hype, no guaranteed-sales promises, just a store built properly.', 'text'],
       ['hero_cta_primary', 'See pricing', 'text'],
       ['hero_cta_secondary', 'Chat with us', 'text'],
-      ['social_proof_title', 'Trusted by ambitious founders', 'text'],
       ['portfolio_title', 'Store Portfolio', 'text'],
-      ['portfolio_subtitle', 'Real stores we\'ve built explore by niche, see the numbers.', 'text'],
-      ['sales_proof_title', 'Revenue Wall Real Results', 'text'],
-      ['sales_proof_subtitle', 'Dashboard screenshots & payout proofs from stores we launched.', 'text'],
+      ['portfolio_subtitle', 'Client stores we have built - explore by niche.', 'text'],
+      ['sales_proof_title', 'Client Reviews and Proof', 'text'],
+      ['sales_proof_subtitle', 'Sales and payout screenshots shared by clients.', 'text'],
       ['experts_title', 'Meet the Experts', 'text'],
-      ['experts_subtitle', 'The team that engineers your storefront.', 'text'],
-      ['how_it_works_title', 'How It Works 4 Step Launch Engine', 'text'],
-      ['how_it_works_subtitle', 'From niche to live store in under 2 weeks.', 'text'],
+      ['experts_subtitle', 'The people behind Nexatech Dropshipping.', 'text'],
+      ['how_it_works_title', 'How Our 4-Step Store Launch Works', 'text'],
+      ['how_it_works_subtitle', 'A clear path from niche research to handover.', 'text'],
       ['how_it_works_step1_title', 'Niche & Product Mining', 'text'],
-      ['how_it_works_step1_desc', 'We deep-dive trending data to isolate a low competition, high demand niche and handpick winning products with proven ROAS.', 'text'],
+      ['how_it_works_step1_desc', 'We research a niche and shortlist products using market and supplier checks. You approve the products before the build.', 'text'],
       ['how_it_works_step2_title', 'Store Architecture', 'text'],
-      ['how_it_works_step2_desc', 'Premium theme build, conversion-optimized copy, high res creatives, and mobile first design built for trust & speed.', 'text'],
+      ['how_it_works_step2_desc', 'We set up the theme, write clear product and store copy, and design mobile-first pages for a professional launch.', 'text'],
       ['how_it_works_step3_title', 'Fulfillment & Automation Setup', 'text'],
-      ['how_it_works_step3_desc', 'Supplier vetting, DSers/AutoDS integration, tracking automation, and payment gateway wiring hands free fulfillment.', 'text'],
+      ['how_it_works_step3_desc', 'We connect vetted suppliers, install fulfillment and tracking tools, and set up your payment gateway.', 'text'],
       ['how_it_works_step4_title', 'Handover & Scaling Roadmap', 'text'],
-      ['how_it_works_step4_desc', 'Full ownership transfer, Loom walkthroughs, ad-angle playbook, and a 30-day scaling roadmap to your first profitable month.', 'text'],
+      ['how_it_works_step4_desc', 'We hand over full store ownership, record a walkthrough, and share a 30-day roadmap. You choose how to market the store.', 'text'],
       ['pricing_title', 'Packages', 'text'],
       ['pricing_subtitle', 'Choose your launch tier. Every plan: you own the store 100%.', 'text'],
       ['mentorship_title', 'Mentorship Results Before Payment', 'text'],
       ['mentorship_subtitle', 'Make sales before paying for mentorship. We prove it first.', 'text'],
       ['mentorship_price', 'Pay After Results', 'text'],
       ['mentorship_bullets', '["Weekly 1:1 strategy calls until first sale","Ad account setup & first campaign launch together","Product testing framework & kill/scale rules","Store CRO audits & A/B tests"]', 'json'],
-      ['testimonials_title', 'What Clients Say', 'text'],
-      ['testimonials_subtitle', 'Honest feedback from store owners.', 'text'],
-      ['reviews_title', 'Proof You Can See Reviews & Video Testimonials', 'text'],
-      ['reviews_subtitle', 'Real WhatsApp, Trustpilot and video review screenshots Click any to view full screen.', 'text'],
+      ['testimonials_title', 'Client Testimonials', 'text'],
+      ['testimonials_subtitle', 'Feedback shared by clients.', 'text'],
+      ['reviews_title', 'Client Reviews and Video Testimonials', 'text'],
+      ['reviews_subtitle', 'Review screenshots shared by clients, shown full screen.', 'text'],
       ['certificates_title', 'Certificates & Awards', 'text'],
-      ['certificates_subtitle', 'Verified credentials, partnerships and awards that prove credibility.', 'text'],
+      ['certificates_subtitle', 'Certificates and awards we hold.', 'text'],
       ['faq_title', 'Questions? We\'ve Got Honest Answers.', 'text'],
       ['faq_subtitle', 'No hype. Just clear terms.', 'text'],
       ['faq_items', JSON.stringify([
-        { q: "Do I own the store 100%?", a: "Yes. You own the domain, Shopify/store account, and all assets. We build it in your account nothing is held hostage." },
-        { q: "How long until my store is live?", a: "7 to 14 days from kickoff, depending on tier. Timeline is in your contract." },
-        { q: "I've been scammed before how are you different?", a: "We show live, DB-verified proof, offer video walkthroughs of past stores, and you own everything before final payment. No vague promises." },
-        { q: "What if my store doesn't convert?", a: "Elite includes 60-day CRO support + ad-angle pivots. We don't ghost after handover our roadmap targets your first profitable month." },
-        { q: "What’s the refund/support policy?", a: "Due to done-for-you labor, deposits are non-refundable, but we revise until handover criteria are met. Support window depends on tier (14/30/60 days)." },
-        { q: "Do you run ads for me?", a: "We set up your pixel, first campaigns, and hand you the scaling playbook. Ongoing media buying is optional via mentorship." }
+        { q: "Do I own the store 100%?", a: "Yes. You own the store account, domain, and assets we set up for you. We build it in your account." },
+        { q: "How long until my store is live?", a: "Typically 7 to 14 days from kickoff, depending on the package and how quickly you share brand details and approvals. The timeline is agreed before the build starts." },
+        { q: "I've been scammed before how are you different?", a: "We explain exactly what is included, show you the work as it is built, and set up the store in your account so you own it. We do not promise sales or revenue." },
+        { q: "What if my store doesn't convert?", a: "We do not guarantee sales. Elite includes 60 days of CRO support, and we can review your store and suggest changes. Results depend on your product, offer, traffic and execution." },
+        { q: "What’s the refund/support policy?", a: "Because the work is done for you, deposits are non-refundable. We revise until the handover criteria are met. Full terms are on the terms page, and support windows depend on tier (14/30/60 days)." },
+        { q: "Do you run ads for me?", a: "We can help set up your pixel and initial campaign structure depending on your package. Ongoing ad management is optional through mentorship." }
       ]), 'json'],
       ['lead_form_title', 'Apply for Your Custom Store Launch', 'text'],
       ['lead_form_subtitle', 'Tell us about your goals so we can prepare the right plan before we chat.', 'text'],
-      ['cta_band_title', 'Ready to Own a Store That Sells?', 'text'],
-      ['cta_band_subtitle', 'Slots are limited by real capacity apply today and lock your build window.', 'text'],
+      ['cta_band_title', 'Ready to Start Your Store Build?', 'text'],
+      ['cta_band_subtitle', 'Tell us what you want to build and we will confirm scope, timeline and next steps.', 'text'],
       ['footer_email', 'support@nexatechds.com', 'text'],
       ['footer_phone', '+44 7411 200927', 'text'],
       ['footer_address', 'Serving clients worldwide', 'text'],
       ['footer_copyright', 'Nexatech Dropshipping Store. All rights reserved.', 'text'],
       ['seo_title', 'Done-For-You Dropshipping Store Setup | Nexatech Dropshipping', 'text'],
-      ['seo_description', 'We build, launch and hand over fully-configured dropshipping stores with winning products and automated fulfillment. You own 100%.', 'text'],
+      ['seo_description', 'We build, launch and hand over your dropshipping store in 7 to 14 days: products, suppliers, payments and design. You own 100%. Serving clients worldwide.', 'text'],
       ['og_image', '', 'text'],
       ['color_primary', '#0F183D', 'color'],
       ['color_primary_light', '#16224F', 'color'],
@@ -1590,8 +1588,6 @@ export async function initDb() {
       ['logo_position', 'logo_first', 'text'],
       ['brand_position', 'logo_first', 'text'],
       ['reduced_motion', 'false', 'boolean'],
-      ['scarcity_slots_total', '10', 'number'],
-      ['scarcity_label', 'Only {remaining} build slots left this month', 'text'],
       ['pricing_starter_name', 'Starter', 'text'],
       ['pricing_starter_price', '$149', 'text'],
       ['pricing_starter_features', '["1 Niche Store (Premium Theme)","10 Winning Products Researched","Supplier & Fulfillment Setup","Payment Gateway Integration","Basic Support (14 days)"]', 'json'],
@@ -1682,16 +1678,6 @@ export async function initDb() {
       ['trust_3_bold', 'Real support after handover.', 'text'],
       ['trust_3_text', '', 'text'],
       ['hero_visual_domain', 'nexatechds.com', 'text'],
-      ['chip_1_title', 'New Sale $450', 'text'],
-      ['chip_1_sub', 'Elegance Mode - just now', 'text'],
-      ['chip_2_title', 'Order #1029 Shipped', 'text'],
-      ['chip_2_sub', 'GlowLab - 2m ago', 'text'],
-      ['chip_3_title', '3.2% Conversion Rate', 'text'],
-      ['chip_3_sub', 'TechNest - today', 'text'],
-      ['stat_stores_label', 'Stores Launched', 'text'],
-      ['stat_sales_label', 'Verified Sales', 'text'],
-      ['stat_clients_label', 'Happy Clients', 'text'],
-      ['stat_launch_label', 'Avg Launch', 'text'],
       ['portfolio_eyebrow', 'Portfolio', 'text'],
       ['filter_all', 'All', 'text'],
       ['filter_fashion', 'Fashion', 'text'],
@@ -1700,7 +1686,7 @@ export async function initDb() {
       ['filter_fitness', 'Fitness', 'text'],
       ['filter_home', 'Home', 'text'],
       ['filter_eco', 'Eco Friendly', 'text'],
-      ['portfolio_empty', 'No stores in this category yet check back soon or view All.', 'text'],
+      ['portfolio_empty', 'No stores in this category yet - view All to see every store.', 'text'],
       ['whatwedo_eyebrow', 'What We Do', 'text'],
       ['whatwedo_title', 'What We Do at Nexatech Dropshipping', 'text'],
       ['whatwedo_subtitle', 'We help people start and run an online store through dropshipping, without needing any tech skills.', 'text'],
@@ -1739,9 +1725,9 @@ export async function initDb() {
       ['dropshipping_cta', 'Start Your Own Store', 'text'],
       ['modal_view_case', 'View Case Study', 'text'],
       ['modal_cta', 'Start a Store Like This', 'text'],
-      ['modal_fallback_desc', 'A fully-configured dropshipping store built for conversions premium theme, winning products, and automated fulfillment.', 'text'],
+      ['modal_fallback_desc', 'A dropshipping store built and set up for a client.', 'text'],
       ['proof_eyebrow', 'Proof', 'text'],
-      ['proof_caption_fallback', 'Verified sales proof', 'text'],
+      ['proof_caption_fallback', 'Client proof', 'text'],
       ['experts_eyebrow', 'Team', 'text'],
       ['team_view_all', 'View full team', 'text'],
       ['how_eyebrow', 'Process', 'text'],
@@ -1762,23 +1748,23 @@ export async function initDb() {
       ['mentorship_eyebrow', 'Mentorship', 'text'],
       ['mentorship_cta', 'Chat about Mentorship', 'text'],
       ['testimonials_eyebrow', 'Testimonials', 'text'],
-      ['testi_fallback', 'Great experience with Nexatech.', 'text'],
-      ['testi_role_fallback', 'Verified buyer', 'text'],
+      ['testi_fallback', 'Client testimonial', 'text'],
+      ['testi_role_fallback', 'Client', 'text'],
       ['reviews_eyebrow', 'Customer Reviews', 'text'],
-      ['reviews_empty', 'No reviews uploaded yet add them in Admin - Media Manager - Review Screenshots.', 'text'],
+      ['reviews_empty', 'No customer reviews added yet.', 'text'],
       ['review_caption_fallback', 'Customer Review', 'text'],
       ['review_video_label', 'Video Review', 'text'],
       ['certs_eyebrow', 'Awards', 'text'],
-      ['certs_empty', 'No certificates uploaded yet - add them in Admin - Media Manager - Certificates & Awards.', 'text'],
+      ['certs_empty', 'No certificates added yet.', 'text'],
       ['cert_caption_fallback', 'Certificate', 'text'],
       ['faq_eyebrow', 'FAQ', 'text'],
       ['cta_whatsapp_label', 'Chat on WhatsApp', 'text'],
       ['cta_book_label', 'Start a Chat', 'text'],
-      ['footer_tagline', 'We engineer high-converting storefronts backed by real, current sales proof.', 'text'],
+      ['footer_tagline', 'We build, launch and hand over dropshipping stores. You own the store.', 'text'],
       ['footer_quick_links', 'Quick Links', 'text'],
       ['footer_contact', 'Contact', 'text'],
       ['footer_legal', 'Legal', 'text'],
-      ['footer_built_note', 'Built with honesty all proof numbers are live from our database.', 'text'],
+      ['footer_built_note', 'No guaranteed sales - results depend on your product, marketing and effort.', 'text'],
       ['privacy_link_label', 'Privacy Policy', 'text'],
       ['terms_link_label', 'Terms of Service', 'text'],
       ['social_instagram_url', '', 'text'],
@@ -1789,9 +1775,9 @@ export async function initDb() {
       ['social_linkedin_url', '', 'text'],
       ['nav_workspace_label', 'Client Login', 'text'],
       ['footer_message_link', 'Send us a message', 'text'],
-      ['proof_empty', 'Sales proof is being added.', 'text'],
-      ['testimonials_empty', 'Client testimonials are on their way.', 'text'],
-      ['team_empty', 'Team profiles are being added.', 'text'],
+      ['proof_empty', 'No client proof added yet.', 'text'],
+      ['testimonials_empty', 'No client testimonials added yet.', 'text'],
+      ['team_empty', 'No team profiles added yet.', 'text'],
       ['form_step_1', 'Step 1 of 3 Vision', 'text'],
       ['form_step_2', 'Step 2 of 3 Qualification', 'text'],
       ['form_step_3', 'Step 3 of 3 Contact & Delivery', 'text'],
@@ -1831,7 +1817,7 @@ export async function initDb() {
       ['chat_recent', 'Recent', 'text'],
       ['chat_whatsapp_btn', 'WhatsApp Us', 'text'],
       ['chat_no_recent', 'No recent chats yet - start a conversation first.', 'text'],
-      ['chat_greeting', 'Hi {name}! I am the Nexatech assistant. Ask me about packages, timelines, or proof or tap a quick question below.', 'text'],
+      ['chat_greeting', 'Hi {name}! I am the Nexatech assistant. Ask me about packages, timelines or how the build works, or tap a quick question below.', 'text'],
       ['chat_quick_1', 'What is included in Pro?', 'text'],
       ['chat_quick_2', 'How long to launch?', 'text'],
       ['chat_quick_3', 'Do I own the store?', 'text'],
@@ -1852,7 +1838,7 @@ export async function initDb() {
       ['privacy_content', `<h2>Introduction</h2><p>At Nexatech Dropshipping Store, we respect your privacy and are committed to protecting your personal data. This policy explains how we collect, use, and safeguard your information.</p><h2>Information We Collect</h2><p>We collect information you provide via our application form (name, email, WhatsApp, niche preferences) and anonymous analytics (page views, click events) to improve our service.</p><h2>How We Use Your Information</h2><ul><li>To contact you about your store application via WhatsApp/Email</li><li>To personalize your experience</li><li>To improve our website and services</li><li>To comply with legal obligations</li></ul><h2>Data Sharing</h2><p>We never sell your data. We may share it with trusted automation tools (e.g., webhooks you configure) solely to fulfill your request.</p><h2>Your Rights</h2><p>You may request access, correction, or deletion of your personal data by emailing support@nexatechds.com.</p><h2>Contact</h2><p>Questions? Email <strong>support@nexatechds.com</strong> or WhatsApp <strong>+44 7411 200927</strong>.</p>`, 'html'],
       ['terms_title', 'Terms and Conditions', 'text'],
       ['terms_last_updated', 'September 3, 2026', 'text'],
-      ['terms_content', `<h2>1. Services</h2><p>Nexatech builds, launches, and hands over done-for-you dropshipping stores. Timelines (7 to 14 days) are estimates and depend on client responsiveness.</p><h2>2. Ownership</h2><p>You own 100% of the store, domain, and assets upon handover. We build in your account.</p><h2>3. Payments & Refunds</h2><p>Due to done-for-you labor, deposits are non-refundable. We revise until handover criteria are met. Support windows: Starter 14 days, Pro 30 days, Elite 60 days.</p><h2>4. Results Disclaimer</h2><p>We provide real, current sales proof but do not guarantee specific revenue. Success depends on traffic, product-market fit, and execution.</p><h2>5. Client Responsibilities</h2><p>You are responsible for running traffic (ads), complying with platform policies, and providing timely feedback.</p><h2>6. Limitation of Liability</h2><p>Our liability is limited to the amount paid for services.</p><h2>7. Governing Law</h2><p>These terms are governed by applicable international commercial law.</p><p>Contact: support@nexatechds.com | +44 7411 200927</p>`, 'html']
+      ['terms_content', `<h2>1. Services</h2><p>Nexatech builds, launches, and hands over done-for-you dropshipping stores. Timelines (7 to 14 days) are estimates and depend on client responsiveness.</p><h2>2. Ownership</h2><p>You own 100% of the store, domain, and assets upon handover. We build in your account.</p><h2>3. Payments & Refunds</h2><p>Due to done-for-you labor, deposits are non-refundable. We revise until handover criteria are met. Support windows: Starter 14 days, Pro 30 days, Elite 60 days.</p><h2>4. Results Disclaimer</h2><p>We do not guarantee specific revenue or results. Success depends on your product, offer, traffic, pricing and execution.</p><h2>5. Client Responsibilities</h2><p>You are responsible for running traffic (ads), complying with platform policies, and providing timely feedback.</p><h2>6. Limitation of Liability</h2><p>Our liability is limited to the amount paid for services.</p><h2>7. Governing Law</h2><p>These terms are governed by applicable international commercial law.</p><p>Contact: support@nexatechds.com | +44 7411 200927</p>`, 'html']
   ];
   const count = await getCount('content');
   const forceReset = process.env.FORCE_DEFAULT_CONTENT === 'true' || process.env.RESET_CONTENT === 'true';
@@ -1915,23 +1901,22 @@ export async function initDb() {
   const sectionsDef = [
       ['navbar', 1, 0, 0],
       ['hero', 1, 1, 1],
-      ['social_proof', 1, 2, 1],
-      ['portfolio', 1, 3, 1],
-      ['dropshipping', 1, 4, 1],
-      ['sales_proof', 1, 5, 1],
-      ['whatwedo', 1, 6, 1],
-      ['experts', 1, 7, 1],
-      ['how_it_works', 1, 8, 1],
-      ['pricing', 1, 9, 1],
-      ['themes', 1, 10, 1],
-      ['mentorship', 1, 11, 1],
-      ['testimonials', 1, 13, 1],
-      ['reviews', 1, 14, 1],
-      ['certificates', 1, 15, 1],
-      ['faq', 1, 16, 1],
-      ['lead_form', 1, 17, 1],
-      ['cta_band', 1, 18, 1],
-      ['footer', 1, 19, 0]
+      ['portfolio', 1, 2, 1],
+      ['dropshipping', 1, 3, 1],
+      ['sales_proof', 1, 4, 1],
+      ['whatwedo', 1, 5, 1],
+      ['experts', 1, 6, 1],
+      ['how_it_works', 1, 7, 1],
+      ['pricing', 1, 8, 1],
+      ['themes', 1, 9, 1],
+      ['mentorship', 1, 10, 1],
+      ['testimonials', 1, 11, 1],
+      ['reviews', 1, 12, 1],
+      ['certificates', 1, 13, 1],
+      ['faq', 1, 14, 1],
+      ['lead_form', 1, 15, 1],
+      ['cta_band', 1, 16, 1],
+      ['footer', 1, 17, 0]
   ];
   if (secCount === 0 || forceReset) {
     if (forceReset && secCount !== 0) { try { await db.exec('DELETE FROM sections'); } catch {} }
@@ -1979,60 +1964,20 @@ export async function initDb() {
     if (!isProd) console.log('Seeded local admin user. Set ADMIN_INITIAL_PASSWORD to choose your own password.');
   }
 
-  const mediaCount = await getCount('media');
-  const mediasDef = [
-      ['portfolio','Fashion','https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800','Elégance Mode Fashion Store','Fashion store','Fashion','$12,400 in 60 days Fashion niche','Built a premium fashion store with curated collections, size-guide logic, and UGC-driven landing pages. Launched in 10 days, hit $12,400 revenue by day 60.',1,1],
-      ['portfolio','Beauty','https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800','GlowLab Beauty & Skincare','Beauty store','Beauty','$8,500 in 45 days Beauty','Skincare niche store with quiz funnel and bundle offers. 3.2% conversion rate after CRO pass.',2,1],
-      ['portfolio','Tech Gadgets','https://images.unsplash.com/photo-1468495244123-6c6c332eeece?w=800','TechNest Gadgets','Tech store','Tech Gadgets','$21,000 in 30 days Tech Gadgets','Gadget dropshipper with high-ticket upsells and automated fulfillment. ROAS 2.8 on TikTok ads.',3,1],
-      ['portfolio','Fitness','https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=800','FitForge Fitness Gear','Fitness store','Fitness','$6,400 in 40 days Fitness','Fitness equipment store with video demos and influencer starter pack. Built for Meta ads.',4,1],
-      ['portfolio','Home','https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=800','Homely Home & Living','Home store','Home','$9,500 in 50 days Home niche','Minimal home-decor store with AR preview and fast supplier chain. AOV $85.',5,1],
-      ['portfolio','Eco Friendly','https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=800','EcoCart Sustainable Goods','Eco store','Eco Friendly','$7,200 in 55 days Eco','Eco-friendly niche with story-driven branding and carbon-neutral badge. Strong TikTok virality.',6,1],
-      ['sales_proof','','https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=800','Shopify Payout $14,500','Sales proof payout','','', '',1,1],
-      ['sales_proof','','https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800','Meta ROAS 3.1 Fashion campaign','ROAS screenshot','','', '',2,1],
-      ['sales_proof','','https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=800','Stripe Dashboard 312 orders','Orders dashboard','','', '',3,1],
-      ['testimonials','','https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400','"Nexatech built my store in 9 days and I made my first sale on day 12. No hype." Ada','Ada testimonial','','', '',1,1],
-      ['testimonials','','https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400','"The product research alone was worth it. Three winners in week one." Tunde','Tunde testimonial','','', '',2,1],
-  ];
-  if (mediaCount === 0 || forceReset) {
-    if (forceReset && mediaCount !== 0) { try { await db.exec('DELETE FROM media'); } catch {} }
-    for (const r of mediasDef) await db.prepare('INSERT INTO media (type,category,url,caption,alt_text,tags,result_stat,case_study_text,display_order,published) VALUES (?,?,?,?,?,?,?,?,?,?)').run(r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7],r[8],r[9]);
-    if (forceReset) console.log('FORCE_DEFAULT_CONTENT: reseeded media');
-  }
-  // Hero Image tab in Media Manager must never be empty: ensure at least the default hero image row
+  // Hero Image tab in Media Manager must never be empty: ensure a neutral placeholder
+  // only when no media rows exist. Real client proof, portfolio and team data are never seeded.
   try{
-    const heroRow = await db.prepare("SELECT COUNT(*) as c FROM media WHERE type='hero'").get();
-    if((parseInt(heroRow?.c ?? 0, 10) || 0) === 0){
+    const mediaCount = await getCount('media');
+    if(mediaCount === 0){
       await db.prepare('INSERT INTO media (type,category,url,caption,alt_text,tags,result_stat,case_study_text,display_order,published) VALUES (?,?,?,?,?,?,?,?,?,?)')
         .run('hero','Hero','https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=900','Default hero store mockup','Dropshipping store mockup','','','',0,1);
-      console.log('Seeded default hero media row');
+      console.log('Seeded neutral hero media row');
     }
   }catch(e){ console.error('hero seed error', e.message); }
 
-  const teamCount = await getCount('team');
-  const teamsDef = [
-      ['David Okafor','Founder & Store Architect','Built 120+ stores, ex-Jumia growth lead','https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=400','','','',1,1],
-      ['Amara Eze','Product Research Lead','Sourced 500+ winning products, 2.8 avg ROAS','https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=400','','','',2,1],
-      ['Chidi Nwosu','Fulfillment & Automation','DSers & AutoDS specialist, 99.2% fulfillment SLA','https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=400','','','',3,1],
-      ['Zainab Musa','CRO & Performance','CRO strategist, +42% avg conversion lift','https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400','','','',4,1]
-  ];
-  if (teamCount === 0 || forceReset) {
-    if (forceReset && teamCount !== 0) { try { await db.exec('DELETE FROM team'); } catch {} }
-    for (const r of teamsDef) await db.prepare('INSERT INTO team (name,role,credibility_note,photo_url,social_url,tiktok_url,instagram_url,display_order,published) VALUES (?,?,?,?,?,?,?,?,?)').run(r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7],r[8]);
-    if (forceReset) console.log('FORCE_DEFAULT_CONTENT: reseeded team');
-  }
-
-  const statsCount = await getCount('stats_cache');
-  const statsDef = [
-      ['stores_launched','47'],
-      ['verified_sales','38200000'],
-      ['happy_clients','41'],
-      ['avg_launch_days','11']
-  ];
-  if (statsCount === 0 || forceReset) {
-    if (forceReset && statsCount !== 0) { try { await db.exec('DELETE FROM stats_cache'); } catch {} }
-    for (const r of statsDef) await db.prepare('INSERT INTO stats_cache (metric,value) VALUES (?,?)').run(r[0],r[1]);
-    if (forceReset) console.log('FORCE_DEFAULT_CONTENT: reseeded stats');
-  }
+  // Team, portfolio, proof, review screenshots and stats are intentionally NOT seeded.
+  // Only the owner can add real, verifiable items through Admin or uploads.
+  try{ await db.prepare('DELETE FROM stats_cache').run(); }catch{}
 
   // Email templates & campaigns seed (HubSpot-like CRM) - uses same Google console creds via Gmail
   try{
@@ -2040,8 +1985,8 @@ export async function initDb() {
     if(tmplCount===0){
       const tmplDefaults = [
         ['Welcome - New Lead','Welcome {{name}}! Your {{storeName}} journey starts','<div style="font-family:Inter,sans-serif;line-height:1.6;color:#0B1220"><p>Hi {{name}},</p><p>Thanks for applying for your <b>{{storeName}}</b> store in the <b>{{preferredNiche}}</b> niche. Our team at <b>Nexatech Dropshipping</b> will review your application and reach out on WhatsApp <b>{{whatsapp}}</b> within 24h.</p><p>While you wait, explore our portfolio and packages on the site.</p><p style="margin-top:16px">- <b>Ifeoluwa (Akinyemmi Ifeoluwa)</b><br>Nexatech Dropshipping<br><a href="https://wa.me/447411200927">WhatsApp</a> • support@nexatechds.com</p></div>','general'],
-        ['Follow-up - 48h After Application','Quick check-in, {{name}}','<div style="font-family:Inter,sans-serif;line-height:1.6;color:#0B1220"><p>Hi {{name}},</p><p>Just checking in - did you get our WhatsApp message about your <b>{{storeName}}</b> project?</p><p>We have <b>{{investmentRange}}</b> options and can start your store in 7–14 days. Reply to this email or ping us on WhatsApp to lock your slot.</p><p>- Nexatech Dropshipping</p></div>','followup'],
-        ['Nurture - Why Nexatech Dropshipping','Why founders choose Nexatech Dropshipping, {{name}}','<div style="font-family:Inter,sans-serif;line-height:1.6;color:#0B1220"><p>Hi {{name}},</p><p>Many founders come to us after being scammed. Here’s how we’re different:</p><ul><li>100% ownership - we build in <i>your</i> Shopify account</li><li>Video proof + live store walkthroughs</li><li>Winning product research + supplier automation</li><li>30-day scaling roadmap</li></ul><p>Want the mentorship (results BEFORE payment)? Let us know.</p><p>- Nexatech Dropshipping</p></div>','nurture'],
+        ['Follow-up - 48h After Application','Quick check-in, {{name}}','<div style="font-family:Inter,sans-serif;line-height:1.6;color:#0B1220"><p>Hi {{name}},</p><p>Just checking in - did you get our WhatsApp message about your <b>{{storeName}}</b> project?</p><p>We have <b>{{investmentRange}}</b> options and can discuss whether a 7-14 day build fits your goals. Reply to this email or message us on WhatsApp with any questions.</p><p>- Nexatech Dropshipping</p></div>','followup'],
+        ['Nurture - Why Nexatech Dropshipping','Why founders choose Nexatech Dropshipping, {{name}}','<div style="font-family:Inter,sans-serif;line-height:1.6;color:#0B1220"><p>Hi {{name}},</p><p>Here is what a done-for-you build with Nexatech includes:</p><ul><li>We build the store in <i>your</i> store account, and you own it</li><li>Product research and supplier setup for your chosen niche</li><li>A walkthrough and handover so you can run the store</li><li>A 30-day roadmap; marketing results are not guaranteed</li></ul><p>Reply if you have questions about scope, timelines or mentorship.</p><p>- Nexatech Dropshipping</p></div>','nurture'],
       ];
       for(const t of tmplDefaults) await db.prepare('INSERT INTO email_templates (name,subject,body_html,category) VALUES (?,?,?,?)').run(t[0],t[1],t[2],t[3]);
       console.log(`Seeded ${tmplDefaults.length} email templates`);
@@ -2132,10 +2077,10 @@ export async function initDb() {
     await ensure('terms_title','Terms and Conditions','text');
     await ensure('terms_last_updated','September 3, 2026','text');
     await ensure('terms_content', `<h2>1. Services</h2><p>...</p>`, 'html');
-     await ensure('reviews_title','Proof You Can See Reviews & Video Testimonials','text');
-    await ensure('reviews_subtitle','Real WhatsApp... 2550 × 1650 px','text');
+    await ensure('reviews_title','Client Reviews and Video Testimonials','text');
+    await ensure('reviews_subtitle','Review screenshots shared by clients, shown full screen.','text');
     await ensure('certificates_title','Certificates & Awards','text');
-    await ensure('certificates_subtitle','Verified credentials, partnerships and awards that prove credibility.','text');
+    await ensure('certificates_subtitle','Certificates and awards we hold.','text');
     await ensure('gemini_api_key','','text');
     await ensure('gemini_model','gemini-3.6-flash','text');
     await ensure('followup_enabled','true','boolean');
@@ -2508,6 +2453,7 @@ export async function initDb() {
         await db.prepare("INSERT INTO content (key,value,type) VALUES ('brand_standardization_v1','1','text') ON CONFLICT(key) DO UPDATE SET value='1'").run();
       }
     }catch(e){ console.error('Brand migration failed:', e.message); }
+  try { await cleanupLegacyTrustData(); } catch(e){ console.error('Trust cleanup migration failed:', e.message); }
   } catch(e){ console.error('migration error', e); }
 
   // Seed sample themes (preview only - admin uploads the zip per theme)
@@ -2582,6 +2528,206 @@ export async function reseedDefaults() {
   await initDb();
   delete process.env.FORCE_DEFAULT_CONTENT;
   return true;
+}
+
+export async function cleanupLegacyTrustData(){
+
+  // Trust and honesty remediation: remove fabricated seed proof/stats and align
+  // untouched placeholder copy, FAQs and legal disclaimers with verifiable language.
+  try{
+    const trustMarker = await db.prepare("SELECT value FROM content WHERE key='trust_cleanup_2026'").get();
+
+      const seedMedia = [
+        ['portfolio','https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800'],
+        ['portfolio','https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800'],
+        ['portfolio','https://images.unsplash.com/photo-1468495244123-6c6c332eeece?w=800'],
+        ['portfolio','https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=800'],
+        ['portfolio','https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=800'],
+        ['portfolio','https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=800'],
+        ['sales_proof','https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=800'],
+        ['sales_proof','https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800'],
+        ['sales_proof','https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=800'],
+        ['testimonials','https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400'],
+        ['testimonials','https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400']
+      ];
+      for(const [type, url] of seedMedia){
+        await db.prepare('DELETE FROM media WHERE type=? AND url=?').run(type, url);
+      }
+      const seedTeam = [
+        ['David Okafor','Founder & Store Architect','https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=400'],
+        ['Amara Eze','Product Research Lead','https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=400'],
+        ['Chidi Nwosu','Fulfillment & Automation','https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=400'],
+        ['Zainab Musa','CRO & Performance','https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400']
+      ];
+      for(const [name, role, photo] of seedTeam){
+        await db.prepare('DELETE FROM team WHERE name=? AND role=? AND photo_url=?').run(name, role, photo);
+      }
+      await db.prepare("DELETE FROM sections WHERE key='social_proof'").run();
+      await db.prepare("DELETE FROM content WHERE key IN ('scarcity_slots_total','scarcity_label','social_proof_title','stat_stores_label','stat_sales_label','stat_clients_label','stat_launch_label')").run();
+    await db.prepare("INSERT INTO content (key,value,type) VALUES ('trust_cleanup_2026','1','text') ON CONFLICT(key) DO UPDATE SET value='1'").run();
+    if(!trustMarker) console.log('Trust cleanup migration complete');
+    await db.prepare("DELETE FROM content WHERE key='hero_badge' AND (value='' OR value LIKE '%remaining%' OR value LIKE 'Only % build slots%')").run();
+    await db.prepare('DELETE FROM stats_cache').run();
+    const sectionOrder = ['navbar','hero','portfolio','dropshipping','sales_proof','whatwedo','experts','how_it_works','pricing','themes','mentorship','testimonials','reviews','certificates','faq','lead_form','cta_band','footer'];
+    for(let i=0;i<sectionOrder.length;i++){
+      await db.prepare('UPDATE sections SET display_order=? WHERE key=?').run(i, sectionOrder[i]);
+    }
+    await db.prepare("DELETE FROM media WHERE type='hero' AND url='https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=900' AND id NOT IN (SELECT MIN(id) FROM media WHERE type='hero' AND url='https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=900')").run();
+    const copyUpdates = [
+      ['site_name', 'Nexatech Dropshipping Store', 'Nexatech Dropshipping'],
+      ['seo_title', 'Nexatech Dropshipping Store Done For You High Converting Stores', 'Done-For-You Dropshipping Store Setup | Nexatech Dropshipping'],
+      ['seo_description', 'We build, launch and hand over fully-configured dropshipping stores with winning products and automated fulfillment. You own 100%.', 'We build, launch and hand over your dropshipping store in 7 to 14 days: products, suppliers, payments and design. You own 100%. Serving clients worldwide.'],
+      ['hero_subtitle', 'We handle product research, supplier setup, store design & payment integration. You own everything. We launch in 7 to 14 days with proven winning products.', 'Products, suppliers, payments and design, all set up and handed over to you. No hype, no guaranteed-sales promises, just a store built properly.'],
+      ['hero_subtitle', 'We source, list and ship winning products so you can focus on growing the store.', 'Products, suppliers, payments and design, all set up and handed over to you. No hype, no guaranteed-sales promises, just a store built properly.'],
+      ['chip_1_title', 'New Sale $450', 'Payments Connected'],
+      ['chip_1_sub', 'Elegance Mode - just now', 'Local and international'],
+      ['chip_2_title', 'Order #1029 Shipped', 'Suppliers Connected'],
+      ['chip_2_sub', 'GlowLab - 2m ago', 'Vetted and tested'],
+      ['chip_3_title', '3.2% Conversion Rate', 'Full Ownership'],
+      ['chip_3_sub', 'TechNest - today', 'You own 100%'],
+      ['tagline', "We don't just build stores we engineer high-converting storefronts backed by real, current sales proof.", "We don't just build stores we build, launch and hand over your dropshipping store."],
+      ['portfolio_subtitle', "Real stores we've built explore by niche, see the numbers.", 'Client stores we have built - explore by niche.'],
+      ['portfolio_subtitle', 'Real dropshipping stores we have built - explore by niche and see the numbers.', 'Client stores we have built - explore by niche.'],
+      ['sales_proof_title', 'Revenue Wall Real Results', 'Client Reviews and Proof'],
+      ['sales_proof_title', 'Client Reviews and Proof: Real Results', 'Client Reviews and Proof'],
+      ['sales_proof_subtitle', 'Dashboard screenshots & payout proofs from stores we launched.', 'Sales and payout screenshots shared by clients.'],
+      ['sales_proof_subtitle', 'Dashboard screenshots and payout proofs from stores we launched.', 'Sales and payout screenshots shared by clients.'],
+      ['experts_subtitle', 'The team that engineers your storefront.', 'The people behind Nexatech Dropshipping.'],
+      ['experts_subtitle', 'The people who research, build and launch your store.', 'The people behind Nexatech Dropshipping.'],
+      ['how_it_works_title', 'How It Works 4 Step Launch Engine', 'How Our 4-Step Store Launch Works'],
+      ['how_it_works_subtitle', 'From niche to live store in under 2 weeks.', 'A clear path from niche research to handover.'],
+      ['how_it_works_step1_desc', 'We deep-dive trending data to isolate a low competition, high demand niche and handpick winning products with proven ROAS.', 'We research a niche and shortlist products using market and supplier checks. You approve the products before the build.'],
+      ['how_it_works_step2_desc', 'Premium theme build, conversion-optimized copy, high res creatives, and mobile first design built for trust & speed.', 'We set up the theme, write clear product and store copy, and design mobile-first pages for a professional launch.'],
+      ['how_it_works_step3_desc', 'Supplier vetting, DSers/AutoDS integration, tracking automation, and payment gateway wiring hands free fulfillment.', 'We connect vetted suppliers, install fulfillment and tracking tools, and set up your payment gateway.'],
+      ['how_it_works_step4_desc', 'Full ownership transfer, Loom walkthroughs, ad-angle playbook, and a 30-day scaling roadmap to your first profitable month.', 'We hand over full store ownership, record a walkthrough, and share a 30-day roadmap. You choose how to market the store.'],
+      ['testimonials_title', 'What Clients Say', 'Client Testimonials'],
+      ['testimonials_subtitle', 'Honest feedback from store owners.', 'Feedback shared by clients.'],
+      ['reviews_title', 'Proof You Can See Reviews & Video Testimonials', 'Client Reviews and Video Testimonials'],
+      ['reviews_title', 'Client Reviews and Video Testimonials: Proof You Can See', 'Client Reviews and Video Testimonials'],
+      ['reviews_subtitle', 'Real WhatsApp, Trustpilot and video review screenshots Click any to view full screen.', 'Review screenshots shared by clients, shown full screen.'],
+      ['reviews_subtitle', 'Real WhatsApp, Trustpilot and video review screenshots - click any to view full screen.', 'Review screenshots shared by clients, shown full screen.'],
+      ['certificates_subtitle', 'Verified credentials, partnerships and awards that prove credibility.', 'Certificates and awards we hold.'],
+      ['cta_band_title', 'Ready to Own a Store That Sells?', 'Ready to Start Your Store Build?'],
+      ['cta_band_subtitle', 'Slots are limited by real capacity apply today and lock your build window.', 'Tell us what you want to build and we will confirm scope, timeline and next steps.'],
+      ['cta_band_subtitle', 'Slots are limited by real capacity - apply today and lock your build window.', 'Tell us what you want to build and we will confirm scope, timeline and next steps.'],
+      ['footer_tagline', 'We engineer high-converting storefronts backed by real, current sales proof.', 'We build, launch and hand over dropshipping stores. You own the store.'],
+      ['footer_built_note', 'Built with honesty all proof numbers are live from our database.', 'No guaranteed sales - results depend on your product, marketing and effort.'],
+      ['footer_built_note', 'Built with honesty - all proof numbers are live from our database.', 'No guaranteed sales - results depend on your product, marketing and effort.'],
+      ['portfolio_empty', 'No stores in this category yet check back soon or view All.', 'No stores in this category yet - view All to see every store.'],
+      ['portfolio_empty', 'No stores in this category yet - check back soon or view All.', 'No stores in this category yet - view All to see every store.'],
+      ['modal_fallback_desc', 'A fully-configured dropshipping store built for conversions premium theme, winning products, and automated fulfillment.', 'A dropshipping store built and set up for a client.'],
+      ['proof_caption_fallback', 'Verified sales proof', 'Client proof'],
+      ['proof_empty', 'Sales proof is being added.', 'No client proof added yet.'],
+      ['testi_fallback', 'Great experience with Nexatech.', 'Client testimonial'],
+      ['testi_fallback', 'Great experience with Nexatech Dropshipping.', 'Client testimonial'],
+      ['testi_role_fallback', 'Verified buyer', 'Client'],
+      ['reviews_empty', 'No reviews uploaded yet add them in Admin - Media Manager - Review Screenshots.', 'No customer reviews added yet.'],
+      ['reviews_empty', 'Customer reviews are on their way.', 'No customer reviews added yet.'],
+      ['certs_empty', 'No certificates uploaded yet - add them in Admin - Media Manager - Certificates & Awards.', 'No certificates added yet.'],
+      ['certs_empty', 'Certificates and awards are on their way.', 'No certificates added yet.'],
+      ['testimonials_empty', 'Client testimonials are on their way.', 'No client testimonials added yet.'],
+      ['team_empty', 'Team profiles are being added.', 'No team profiles added yet.'],
+      ['chat_greeting', 'Hi {name}! I am the Nexatech assistant. Ask me about packages, timelines, or proof or tap a quick question below.', 'Hi {name}! I am the Nexatech assistant. Ask me about packages, timelines or how the build works, or tap a quick question below.']
+    ];
+    for(const [key, from, to] of copyUpdates){
+      await db.prepare('UPDATE content SET value=? WHERE key=? AND value=?').run(to, key, from);
+    }
+    const faqFixes = [
+      ["Yes. You own the domain, Shopify/store account, and all assets. We build it in your account nothing is held hostage.", "Yes. You own the store account, domain, and assets we set up for you. We build it in your account."],
+      ["7 to 14 days from kickoff, depending on tier. Timeline is in your contract.", "Typically 7 to 14 days from kickoff, depending on the package and how quickly you share brand details and approvals. The timeline is agreed before the build starts."],
+      ["We show live, DB-verified proof, offer video walkthroughs of past stores, and you own everything before final payment. No vague promises.", "We explain exactly what is included, show you the work as it is built, and set up the store in your account so you own it. We do not promise sales or revenue."],
+      ["Elite includes 60-day CRO support + ad-angle pivots. We don't ghost after handover our roadmap targets your first profitable month.", "We do not guarantee sales. Elite includes 60 days of CRO support, and we can review your store and suggest changes. Results depend on your product, offer, traffic and execution."],
+      ["Due to done-for-you labor, deposits are non-refundable, but we revise until handover criteria are met. Support window depends on tier (14/30/60 days).", "Because the work is done for you, deposits are non-refundable. We revise until the handover criteria are met. Full terms are on the terms page, and support windows depend on tier (14/30/60 days)."],
+      ["We set up your pixel, first campaigns, and hand you the scaling playbook. Ongoing media buying is optional via mentorship.", "We can help set up your pixel and initial campaign structure depending on your package. Ongoing ad management is optional through mentorship."]
+    ];
+    const faqRow = await db.prepare("SELECT value FROM content WHERE key='faq_items'").get();
+    if(faqRow){
+      try{
+        const faqList = JSON.parse(faqRow.value);
+        const answers = new Map(faqFixes);
+        let faqChanged = false;
+        if(Array.isArray(faqList)){
+          for(const item of faqList){
+            if(item && answers.has(item.a)){
+              item.a = answers.get(item.a);
+              faqChanged = true;
+            }
+          }
+        }
+        if(faqChanged){
+          await db.prepare("UPDATE content SET value=?, type='json' WHERE key='faq_items'").run(JSON.stringify(faqList));
+        }
+      }catch(faqErr){ console.error('FAQ trust migration failed:', faqErr.message); }
+    }
+    const oldDisclaimer = 'We provide real, current sales proof but do not guarantee specific revenue. Success depends on traffic, product-market fit, and execution.';
+    const newDisclaimer = 'We do not guarantee specific revenue or results. Success depends on your product, offer, traffic, pricing and execution.';
+    await db.prepare("UPDATE content SET value=REPLACE(value, ?, ?) WHERE key='terms_content' AND value LIKE ?").run(oldDisclaimer, newDisclaimer, '%' + oldDisclaimer + '%');
+    await db.prepare("UPDATE content SET value=REPLACE(value, ?, ?) WHERE key='privacy_content' AND value LIKE ?").run('saheednexatech@gmail.com', 'support@nexatechds.com', '%saheednexatech@gmail.com%');
+    try{
+      const emailUpdates = [
+        ['We have <b>{{investmentRange}}</b> options and can start your store in 7–14 days. Reply to this email or ping us on WhatsApp to lock your slot.', 'We have <b>{{investmentRange}}</b> options and can discuss whether a 7-14 day build fits your goals. Reply to this email or message us on WhatsApp with any questions.'],
+        ['We have <b>{{investmentRange}}</b> options and can start your store in 7-14 days. Reply to this email or ping us on WhatsApp to lock your slot.', 'We have <b>{{investmentRange}}</b> options and can discuss whether a 7-14 day build fits your goals. Reply to this email or message us on WhatsApp with any questions.'],
+        ["Many founders come to us after being scammed. Here’s how we’re different:", 'Here is what a done-for-you build with Nexatech includes:'],
+        ["Many founders come to us after being scammed. Here's how we're different:", 'Here is what a done-for-you build with Nexatech includes:'],
+        ['Video proof + live store walkthroughs', 'A walkthrough and handover so you can run the store'],
+        ['Winning product research + supplier automation', 'Product research and supplier setup for your chosen niche'],
+        ['30-day scaling roadmap', 'A 30-day roadmap; marketing results are not guaranteed'],
+        ['Want the mentorship (results BEFORE payment)? Let us know.', 'Reply if you have questions about scope, timelines or mentorship.']
+      ];
+      for(const [from, to] of emailUpdates){
+        await db.prepare('UPDATE email_templates SET body_html=REPLACE(body_html, ?, ?) WHERE body_html LIKE ?').run(from, to, '%' + from + '%');
+      }
+    }catch(emailErr){ console.error('Email trust migration failed:', emailErr.message); }
+    try{
+      const overridePairs = [
+        ['We don\'t just build stores we engineer high-converting storefronts backed by real, current sales proof.', "We don't just build stores we build, launch and hand over your dropshipping store."],
+        ['We engineer high-converting storefronts backed by real, current sales proof.', 'We build, launch and hand over dropshipping stores. You own the store.'],
+        ['Revenue Wall Real Results', 'Client Reviews and Proof'],
+        ['Client Reviews and Proof: Real Results', 'Client Reviews and Proof'],
+        ['Dashboard screenshots & payout proofs from stores we launched.', 'Sales and payout screenshots shared by clients.'],
+        ['Dashboard screenshots and payout proofs from stores we launched.', 'Sales and payout screenshots shared by clients.'],
+        ['Proof You Can See Reviews & Video Testimonials', 'Client Reviews and Video Testimonials'],
+        ['Client Reviews and Video Testimonials: Proof You Can See', 'Client Reviews and Video Testimonials'],
+        ['Real WhatsApp, Trustpilot and video review screenshots — click any to view full screen.', 'Review screenshots shared by clients, shown full screen.'],
+        ['Real WhatsApp, Trustpilot and video review screenshots - click any to view full screen.', 'Review screenshots shared by clients, shown full screen.'],
+        ['Real WhatsApp, Trustpilot and video review screenshots Click any to view full screen.', 'Review screenshots shared by clients, shown full screen.'],
+        ['Honest feedback from store owners.', 'Feedback shared by clients.'],
+        ['Verified credentials, partnerships and awards that prove credibility.', 'Certificates and awards we hold.'],
+        ['Ready to Own a Store That Sells?', 'Ready to Start Your Store Build?'],
+        ['Video proof + live store walkthroughs', 'A walkthrough and handover so you can run the store'],
+        ['Winning product research + supplier automation', 'Product research and supplier setup for your chosen niche'],
+        ['Want the mentorship (results BEFORE payment)? Let us know.', 'Reply if you have questions about scope, timelines or mentorship.'],
+        ['We handle product research, supplier setup, store design & payment integration. You own everything. We launch in 7 to 14 days with proven winning products.', 'Products, suppliers, payments and design, all set up and handed over to you. No hype, no guaranteed-sales promises, just a store built properly.'],
+        ['We source, list and ship winning products so you can focus on growing the store.', 'Products, suppliers, payments and design, all set up and handed over to you. No hype, no guaranteed-sales promises, just a store built properly.'],
+        ['Slots are limited by real capacity — apply today and lock your build window.', 'Tell us what you want to build and we will confirm scope, timeline and next steps.'],
+        ['Slots are limited by real capacity - apply today and lock your build window.', 'Tell us what you want to build and we will confirm scope, timeline and next steps.'],
+        ['Built with honesty — all proof numbers are live from our database.', 'No guaranteed sales - results depend on your product, marketing and effort.'],
+        ['Built with honesty - all proof numbers are live from our database.', 'No guaranteed sales - results depend on your product, marketing and effort.'],
+        ['From niche to live store in under 2 weeks.', 'A clear path from niche research to handover.'],
+        ['How It Works 4 Step Launch Engine', 'How Our 4-Step Store Launch Works'],
+        ['We show live, DB-verified proof, offer video walkthroughs of past stores, and you own everything before final payment. No vague promises.', 'We explain exactly what is included, show you the work as it is built, and set up the store in your account so you own it. We do not promise sales or revenue.'],
+        ["Elite includes 60-day CRO support + ad-angle pivots. We don't ghost after handover our roadmap targets your first profitable month.", 'We do not guarantee sales. Elite includes 60 days of CRO support, and we can review your store and suggest changes. Results depend on your product, offer, traffic and execution.'],
+        ['We deep-dive trending data to isolate a low competition, high demand niche and handpick winning products with proven ROAS.', 'We research a niche and shortlist products using market and supplier checks. You approve the products before the build.'],
+        ['Premium theme build, conversion-optimized copy, high res creatives, and mobile first design built for trust & speed.', 'We set up the theme, write clear product and store copy, and design mobile-first pages for a professional launch.'],
+        ['Supplier vetting, DSers/AutoDS integration, tracking automation, and payment gateway wiring hands free fulfillment.', 'We connect vetted suppliers, install fulfillment and tracking tools, and set up your payment gateway.'],
+        ['Full ownership transfer, Loom walkthroughs, ad-angle playbook, and a 30-day scaling roadmap to your first profitable month.', 'We hand over full store ownership, record a walkthrough, and share a 30-day roadmap. You choose how to market the store.'],
+        [oldDisclaimer, newDisclaimer],
+        ['saheednexatech@gmail.com', 'support@nexatechds.com']
+      ];
+      const overrideRows = await db.prepare('SELECT page, content FROM page_overrides').all();
+      for(const row of overrideRows){
+        let html = String(row.content ?? '');
+        const before = html;
+        for(const [from, to] of overridePairs){
+          if(html.includes(from)) html = html.split(from).join(to);
+        }
+        html = html.replace(/\s*<section\b[^>]*\bid=["']social-proof["'][^>]*>[\s\S]*?<\/section>/i, '');
+        if(html !== before){
+          await db.prepare("UPDATE page_overrides SET content=?, updated_at=datetime('now') WHERE page=?").run(html, row.page);
+        }
+      }
+    }catch(overrideErr){ console.error('Page override trust migration failed:', overrideErr.message); }
+  }catch(e){ console.error('Trust cleanup migration failed:', e.message); }
 }
 
 export function getDb() { return db; }

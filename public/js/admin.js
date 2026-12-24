@@ -182,7 +182,6 @@ const CONTENT_SCHEMA = {
     {key:'hero_subtitle', label:'Hero Subtitle', type:'textarea'},
     {key:'hero_cta_primary', label:'Hero CTA Primary'},
     {key:'hero_cta_secondary', label:'Hero CTA Secondary'},
-    {key:'hero_badge', label:'Hero Badge (template with {remaining})'},
     {key:'hero_image_url', label:'Hero Mockup Image (upload or URL)', type:'image_upload'},
     {key:'trust_1_bold', label:'Trust Badge 1 (bold part)'},
     {key:'trust_1_text', label:'Trust Badge 1 (rest)'},
@@ -199,11 +198,6 @@ const CONTENT_SCHEMA = {
     {key:'chip_3_sub', label:'Floating Card 3 Subtitle'},
   ],
   social: [
-    {key:'social_proof_title', label:'Social Proof Title'},
-    {key:'stat_stores_label', label:'Stat 1 Label (Stores)'},
-    {key:'stat_sales_label', label:'Stat 2 Label (Sales)'},
-    {key:'stat_clients_label', label:'Stat 3 Label (Clients)'},
-    {key:'stat_launch_label', label:'Stat 4 Label (Launch time)'},
     {key:'messages_promo_title', label:'Messages Promo Title'},
     {key:'messages_promo_subtitle', label:'Messages Promo Subtitle', type:'textarea'},
     {key:'messages_promo_cta', label:'Messages Promo Button Label'},
@@ -229,7 +223,6 @@ const CONTENT_SCHEMA = {
     {key:'sales_proof_subtitle', label:'Sales Proof Subtitle', type:'textarea'},
     {key:'proof_eyebrow', label:'Proof Eyebrow'},
     {key:'proof_caption_fallback', label:'Fallback Caption (no caption uploaded)'},
-    {key:'proof_empty', label:'Empty Proof Message', type:'textarea'},
   ],
   dropshipping: [
     {key:'dropshipping_eyebrow', label:'Eyebrow'},
@@ -266,7 +259,6 @@ const CONTENT_SCHEMA = {
     {key:'experts_subtitle', label:'Experts Subtitle', type:'textarea'},
     {key:'experts_eyebrow', label:'Experts Eyebrow'},
     {key:'team_view_all', label:'View Full Team Link'},
-    {key:'team_empty', label:'Empty Team Message', type:'textarea'},
   ],
   how: [
     {key:'how_it_works_title', label:'How It Works Title'},
@@ -325,13 +317,11 @@ const CONTENT_SCHEMA = {
     {key:'testimonials_eyebrow', label:'Testimonials Eyebrow'},
     {key:'testi_fallback', label:'Fallback Quote (no caption)', type:'textarea'},
     {key:'testi_role_fallback', label:'Fallback Role Line'},
-    {key:'testimonials_empty', label:'Empty Testimonials Message', type:'textarea'},
   ],
   reviews: [
     {key:'reviews_title', label:'Reviews Wall Title'},
     {key:'reviews_subtitle', label:'Reviews Wall Subtitle (include 2550×1650 note)', type:'textarea'},
     {key:'reviews_eyebrow', label:'Reviews Eyebrow'},
-    {key:'reviews_empty', label:'Empty Wall Message', type:'textarea'},
     {key:'review_caption_fallback', label:'Fallback Caption'},
     {key:'review_video_label', label:'Video Review Label'},
   ],
@@ -339,7 +329,6 @@ const CONTENT_SCHEMA = {
     {key:'certificates_title', label:'Certificates & Awards Title'},
     {key:'certificates_subtitle', label:'Certificates Subtitle', type:'textarea'},
     {key:'certs_eyebrow', label:'Certificates Eyebrow'},
-    {key:'certs_empty', label:'Empty Wall Message', type:'textarea'},
     {key:'cert_caption_fallback', label:'Fallback Caption'},
   ],
   faq: [
@@ -440,8 +429,6 @@ const CONTENT_SCHEMA = {
     {key:'chat_wa_continue', label:'Continue-on-WhatsApp Button'},
   ],
   legal: [
-    {key:'scarcity_slots_total', label:'Scarcity Total Slots (number)', type:'number'},
-    {key:'scarcity_label', label:'Scarcity Label Template (use {remaining})'},
     {key:'privacy_title', label:'Privacy Policy Title'},
     {key:'privacy_last_updated', label:'Privacy Last Updated (e.g. September 3, 2026)'},
     {key:'privacy_content', label:'Privacy Content (HTML allowed)', type:'textarea'},
@@ -573,9 +560,6 @@ async function loadContent(){
   const r=await fetch('/api/content'); const j=await r.json();
   CONTENT=j.content;
   lastPublishedContent=JSON.parse(JSON.stringify(CONTENT));
-  // scarcity
-  const scTotal=$('#scarcity-total'); if(scTotal) scTotal.value=CONTENT.scarcity_slots_total||10;
-  const scLabel=$('#scarcity-label'); if(scLabel) scLabel.value=CONTENT.scarcity_label||'Only {remaining} build slots left this month';
   const waEl=$('#int-wa'); if(waEl) waEl.value=CONTENT.whatsapp_number||'';
   const emailEl=$('#int-email'); if(emailEl) emailEl.value=CONTENT.footer_email||'';
   const phoneEl=$('#int-phone'); if(phoneEl) phoneEl.value=CONTENT.footer_phone||'';
@@ -788,19 +772,6 @@ $('#btn-save-content').addEventListener('click', async()=>{
     if(r.ok) await loadContent();
   }catch(e){ if(msg){ msg.textContent='Error: '+e.message; msg.style.color='#B4232F'; } }
   finally{ if(btn){ btn.disabled=false; btn.textContent='Save Content'; } }
-});
-$('#btn-save-scarcity').addEventListener('click', async()=>{
-  const btn=$('#btn-save-scarcity');
-  if(btn){ btn.disabled=true; btn.textContent='Saving...'; }
-  try{
-    const total=$('#scarcity-total')?.value || '10';
-    const label=$('#scarcity-label')?.value || 'Only {remaining} build slots left this month';
-    const r=await fetch('/api/content',{method:'PUT',headers:{'Content-Type':'application/json', ...authHeaders()},body:JSON.stringify({scarcity_slots_total:total, scarcity_label:label})});
-    const j=await r.json().catch(()=>({}));
-    if(r.ok){ alert('Scarcity saved ✓'); await loadContent(); }
-    else alert(j.error||'Save failed');
-  }catch(e){ alert('Error: '+e.message); }
-  finally{ if(btn){ btn.disabled=false; btn.textContent='Save'; } }
 });
 $('#btn-save-integrations').addEventListener('click', async()=>{
   const btn=$('#btn-save-integrations'); const msg=$('#int-msg');
@@ -2588,10 +2559,8 @@ $('#btn-delete-chat')?.addEventListener('click', async()=>{
 
 // Overview & Analytics
 async function loadOverview(){
-  const c=await fetch('/api/content').then(r=>r.json());
   const leads=await fetch('/api/admin/leads',{headers:authHeaders()}).then(r=>r.json()).catch(()=>[]);
   const events=await fetch('/api/admin/analytics',{headers:authHeaders()}).then(r=>r.json()).catch(()=>null);
-  $('#kpi-stores').textContent=c.stats.stores_launched||' ';
   $('#kpi-leads').textContent=leads.length||0;
   $('#kpi-pending').textContent=leads.filter(l=>l.webhook_status!=='sent').length;
   $('#kpi-views').textContent=events? events.totalViews : ' ';
@@ -2858,15 +2827,11 @@ $('#btn-view-unsubs')?.addEventListener('click', loadUnsubs);
 const _origCampaignsTab = document.querySelector('.side-nav button[data-tab="campaigns"]');
 _origCampaignsTab?.addEventListener('click', ()=>{ loadFollowupStatus(); loadFollowupLogs(); }, true);
 
-$('#btn-refresh-stats').addEventListener('click', async()=>{
-  const r=await fetch('/api/admin/refresh-stats',{method:'POST',headers:authHeaders()});
-  if(r.ok){ alert('Stats refreshed'); loadOverview(); }
-});
 $('#btn-reset-defaults')?.addEventListener('click', async()=>{
-  if(!confirm('Reset live site to DEFAULT content? This will overwrite hero, portfolio, pricing, etc. with the seeded defaults from code. Leads will be preserved. Continue?')) return;
+  if(!confirm('Reset editable content and section settings to the code defaults? Leads, messages and uploaded media are preserved. No proof, reviews or team profiles will be seeded. Continue?')) return;
   const r=await fetch('/api/admin/reset-defaults',{method:'POST',headers:authHeaders()});
   const j=await r.json().catch(()=>({}));
-  if(r.ok){ alert('Defaults reseeded - refresh the public site to see changes'); await loadContent(); await loadMedia(); await loadTeam(); await loadSections(); await loadOverview(); }
+  if(r.ok){ alert('Content defaults restored - refresh the public site to see changes'); await loadContent(); await loadMedia(); await loadTeam(); await loadSections(); await loadOverview(); }
   else alert('Reset failed: '+(j.error||r.statusText));
 });
 

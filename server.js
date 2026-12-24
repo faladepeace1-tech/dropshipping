@@ -14,8 +14,8 @@ import cron from 'node-cron';
 import crypto from 'crypto';
 import http2 from 'node:http2';
 import webpush from 'web-push';
-import { initDb, getDb, reseedDefaults, usePg } from './db.js';
-import { COUNTRY_GUIDE_COUNT, REVIEWED_COUNTRY_GUIDE_COUNT, reviewedCountryGuideSitemapEntries, countryGuidePageCount, getCountryGuide, renderCountryGuide, renderCountryHub } from './country-guides.js';
+import { initDb, getDb, reseedDefaults, usePg, cleanupLegacyTrustData } from './db.js';
+import { REVIEWED_COUNTRY_GUIDE_COUNT, reviewedCountryGuideSitemapEntries, countryGuidePageCount, getCountryGuide, isCountryIndexable, renderCountryGuide, renderCountryHub } from './country-guides.js';
 import { SERVICE_PAGES, getServicePage, renderServicesHub, renderServicePage, serviceSitemapEntries } from './service-pages.js';
 import { dmGoogleConfig, buildGoogleAuthUrl, validateGoogleProfile, exchangeGoogleCode } from './dm-auth.js';
 import { validateGuestInquiry } from './guest-messages.js';
@@ -827,40 +827,40 @@ const PAGE_DEF_MAP = new Map(PAGE_DEFS.map(p => [p.key, p]));
 const xmlEscape = (s) => String(s == null ? '' : s).replace(/[<>&'"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;',"'":'&apos;','"':'&quot;'}[c]));
 
 function buildSitemapXml(themes = SEO_THEMES){
-  const now = new Date().toISOString().slice(0,10);
+  const stableLastmod = '2026-12-20';
   const reviewedEntries = reviewedCountryGuideSitemapEntries();
   const reviewedDates = reviewedEntries.map(entry => entry.lastmod).filter(Boolean).sort();
-  const countryHubLastmod = reviewedDates.length ? reviewedDates[reviewedDates.length - 1] : now;
+  const countryHubLastmod = reviewedDates.length ? reviewedDates[reviewedDates.length - 1] : stableLastmod;
   const urls = [
-    { loc:'/', lastmod:now, changefreq:'weekly', priority:'1.0' },
-    { loc:'/pricing', lastmod:now, changefreq:'monthly', priority:'0.9' },
-    { loc:'/themes', lastmod:now, changefreq:'monthly', priority:'0.8' },
-    { loc:'/tools', lastmod:now, changefreq:'monthly', priority:'0.8' },
-    { loc:'/faq', lastmod:now, changefreq:'monthly', priority:'0.8' },
-    { loc:'/why-nexatech', lastmod:now, changefreq:'monthly', priority:'0.7' },
-    { loc:'/nexatech-message', lastmod:now, changefreq:'monthly', priority:'0.8' },
-    { loc:'/blog', lastmod:now, changefreq:'weekly', priority:'0.8' },
+    { loc:'/', lastmod:stableLastmod, changefreq:'weekly', priority:'1.0' },
+    { loc:'/pricing', lastmod:stableLastmod, changefreq:'monthly', priority:'0.9' },
+    { loc:'/themes', lastmod:stableLastmod, changefreq:'monthly', priority:'0.8' },
+    { loc:'/tools', lastmod:stableLastmod, changefreq:'monthly', priority:'0.8' },
+    { loc:'/faq', lastmod:stableLastmod, changefreq:'monthly', priority:'0.8' },
+    { loc:'/why-nexatech', lastmod:stableLastmod, changefreq:'monthly', priority:'0.7' },
+    { loc:'/nexatech-message', lastmod:stableLastmod, changefreq:'monthly', priority:'0.8' },
+    { loc:'/blog', lastmod:stableLastmod, changefreq:'weekly', priority:'0.8' },
     ...serviceSitemapEntries().map(entry => ({ changefreq:'monthly', ...entry })),
     { loc:'/blog/countries', lastmod:countryHubLastmod, changefreq:'monthly', priority:'0.8' },
     ...reviewedEntries.map(entry => ({ ...entry, changefreq:'monthly', priority:'0.7' })),
-    { loc:'/privacy', lastmod:now, changefreq:'yearly', priority:'0.3' },
-    { loc:'/terms', lastmod:now, changefreq:'yearly', priority:'0.3' },
-    ...themes.map(t => ({ loc:'/themes/'+t.slug, lastmod:t.date || now, changefreq:'monthly', priority:'0.7' })),
+    { loc:'/privacy', lastmod:stableLastmod, changefreq:'yearly', priority:'0.3' },
+    { loc:'/terms', lastmod:stableLastmod, changefreq:'yearly', priority:'0.3' },
+    ...themes.map(t => ({ loc:'/themes/'+t.slug, lastmod:t.date || stableLastmod, changefreq:'monthly', priority:'0.7' })),
     ...SEO_POSTS.map(p => ({ loc:'/blog/'+p.slug, lastmod:p.date, changefreq:'monthly', priority:'0.7' }))
   ];
-  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map(u => `  <url><loc>${xmlEscape(SEO_SITE_URL+u.loc)}</loc><lastmod>${/^\d{4}-\d{2}-\d{2}$/.test(String(u.lastmod || '')) ? u.lastmod : now}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`).join('\n') + '\n</urlset>\n';
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map(u => `  <url><loc>${xmlEscape(SEO_SITE_URL+u.loc)}</loc><lastmod>${/^\d{4}-\d{2}-\d{2}$/.test(String(u.lastmod || '')) ? u.lastmod : stableLastmod}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`).join('\n') + '\n</urlset>\n';
 }
 function buildRssXml(){
   const items = SEO_POSTS.map(p => `    <item><title>${xmlEscape(p.title)}</title><link>${xmlEscape(SITE_URL+'/blog/'+p.slug)}</link><guid isPermaLink="true">${xmlEscape(SITE_URL+'/blog/'+p.slug)}</guid><pubDate>${new Date(p.date+'T09:00:00Z').toUTCString()}</pubDate><description>${xmlEscape(p.desc)}</description></item>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Nexatech Dropshipping Blog</title><link>${xmlEscape(SITE_URL+'/blog')}</link><description>Practical dropshipping guides from Nexatech Dropshipping.</description><language>en</language>${items ? '\n'+items+'\n' : ''}</channel></rss>\n`;
 }
 function buildLlmsTxt(){
-  return `# Nexatech Dropshipping Store\n\n> Done-for-you dropshipping store setup. We research products, build the store, connect suppliers and payments, and hand over full ownership in 7 to 14 days. Serving clients worldwide.\n\n## Key pages\n- [Home](${SITE_URL}/): Services, portfolio, process and contact.\n- [Pricing](${SITE_URL}/pricing): Starter {{starterPrice}}, Pro {{proPrice}}, Elite {{elitePrice}}.\n- [Services](${SITE_URL}/services): Done-for-you store builds, Shopify setup, revamps, redesigns, maintenance and migrations.\n- [Free tools](${SITE_URL}/tools): Dropshipping profit, break-even ROAS and launch budget calculators.\n- [Themes](${SITE_URL}/themes): Ready-made fashion, beauty and gadget dropshipping store themes; current previews and prices are listed on the themes page.\n- [FAQ](${SITE_URL}/faq): 40 answers on pricing, timeline, suppliers, payments and support.\n- [Why Nexatech](${SITE_URL}/why-nexatech): Who we are, what the build includes, who it is for, and what you own.\n- [Nexatech Message](${SITE_URL}/nexatech-message): Free Windows app for private messages, calls and support.\n- [Microsoft Store app](${MS_STORE_URL}): Download Nexatech Message for Windows 10/11.\n- [Workspace](${SITE_URL}/workspace): Sign in to the client portal and private Messages.\n- [Blog](${SITE_URL}/blog): Practical dropshipping guides.\n- [Country guides](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} country pages: ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed in-depth guides and ${COUNTRY_GUIDE_COUNT - REVIEWED_COUNTRY_GUIDE_COUNT} factual country overviews.\n- [Contact](${SITE_URL}/workspace/messages): Private chat with the team after Workspace sign in.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: support@nexatechds.com\n- Coverage: Worldwide\n\n## Notes\n- Prices are in USD and may be displayed in local currency at checkout.\n- We do not guarantee sales or income.\n- Reviews and proof are only shown when real client media exists.\n`;
+  return `# Nexatech Dropshipping Store\n\n> Done-for-you dropshipping store setup. We research products, build the store, connect suppliers and payments, and hand over full ownership in 7 to 14 days. Serving clients worldwide.\n\n## Key pages\n- [Home](${SITE_URL}/): Services, portfolio, process and contact.\n- [Pricing](${SITE_URL}/pricing): Starter {{starterPrice}}, Pro {{proPrice}}, Elite {{elitePrice}}.\n- [Services](${SITE_URL}/services): Done-for-you store builds, Shopify setup, revamps, redesigns, maintenance and migrations.\n- [Free tools](${SITE_URL}/tools): Dropshipping profit, break-even ROAS and launch budget calculators.\n- [Themes](${SITE_URL}/themes): Ready-made fashion, beauty and gadget dropshipping store themes; current previews and prices are listed on the themes page.\n- [FAQ](${SITE_URL}/faq): 40 answers on pricing, timeline, suppliers, payments and support.\n- [Why Nexatech](${SITE_URL}/why-nexatech): Who we are, what the build includes, who it is for, and what you own.\n- [Nexatech Message](${SITE_URL}/nexatech-message): Free Windows app for private messages, calls and support.\n- [Microsoft Store app](${MS_STORE_URL}): Download Nexatech Message for Windows 10/11.\n- [Workspace](${SITE_URL}/workspace): Sign in to the client portal and private Messages.\n- [Blog](${SITE_URL}/blog): Practical dropshipping guides.\n- [Country guides](${SITE_URL}/blog/countries): ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed country guides.\n- [Contact](${SITE_URL}/workspace/messages): Private chat with the team after Workspace sign in.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: support@nexatechds.com\n- Coverage: Worldwide\n\n## Notes\n- Prices are in USD and may be displayed in local currency at checkout.\n- We do not guarantee sales or income.\n- Reviews and proof are only shown when real client media exists.\n`;
 }
 function buildLlmsFullTxt(themeList = SEO_THEMES){
   const posts = SEO_POSTS.map(p => `- [${p.title}](${SITE_URL}/blog/${p.slug}): ${p.desc}`).join('\n');
   const themes = (themeList || SEO_THEMES).map(t => `- [${t.name}](${SITE_URL}/themes/${t.slug})`).join('\n');
-  return `# Nexatech Dropshipping Store - Full Context\n\nNexatech is a done-for-you dropshipping store building service founded by Akinyemi Ifeoluwa. We work with first-time founders and small business owners worldwide.\n\n## Services\n- Store build: niche research, product research, premium theme, copywriting, supplier integration, payment setup, basic SEO and handover.\n- Service pages: [done-for-you dropshipping store](${SITE_URL}/services/done-for-you-dropshipping-store), [store setup](${SITE_URL}/services/dropshipping-store-setup-service), [hire a store builder](${SITE_URL}/services/hire-dropshipping-store-builder), [Shopify setup](${SITE_URL}/services/shopify-dropshipping-store-setup), [revamp](${SITE_URL}/services/dropshipping-store-revamp), [redesign](${SITE_URL}/services/dropshipping-store-redesign), [maintenance](${SITE_URL}/services/dropshipping-store-maintenance), [migration](${SITE_URL}/services/dropshipping-store-migration).\n- Free tools: [dropshipping calculators](${SITE_URL}/tools) for profit margin, break-even ROAS, target profit and launch budget.\n- Packages: Starter {{starterPrice}} ({{starterProducts}} products, {{starterSupportDays}}-day support), Pro {{proPrice}} ({{proProducts}} products, branding, {{proSupportDays}}-day support), Elite {{elitePrice}} ({{eliteProducts}} products, creatives, {{eliteSupportDays}}-day support).\n- Themes: ready-made fashion, beauty and gadget dropshipping store themes; current names, previews and prices are listed at [themes](${SITE_URL}/themes).\n- Mentorship: results-before-payment mentorship, discussed privately.\n\n## Timeline and ownership\nMost stores launch in 7 to 14 days. The client owns the domain, store account, content and customer data. We do not guarantee sales.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: support@nexatechds.com\n- Site: ${SITE_URL}/\n\n## Nexatech Message\n- [Nexatech Message for Windows](${SITE_URL}/nexatech-message): Free Microsoft Store app for private messages, calls, file sharing and approved remote support.\n- Store: ${MS_STORE_URL}\n\n## Blog\n${posts}\n\n## Country guides\n- [Dropshipping country guide index](${SITE_URL}/blog/countries): ${COUNTRY_GUIDE_COUNT} country pages: ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed in-depth guides and ${COUNTRY_GUIDE_COUNT - REVIEWED_COUNTRY_GUIDE_COUNT} factual country overviews.\n\n## Themes\n${themes}\n\n## Important\nDo not invent reviews, ratings, sales figures or awards for Nexatech. Only use figures published on the site. Prices may change; confirm on the pricing page.\n`;
+  return `# Nexatech Dropshipping Store - Full Context\n\nNexatech is a done-for-you dropshipping store building service founded by Akinyemi Ifeoluwa. We work with first-time founders and small business owners worldwide.\n\n## Services\n- Store build: niche research, product research, premium theme, copywriting, supplier integration, payment setup, basic SEO and handover.\n- Service pages: [done-for-you dropshipping store](${SITE_URL}/services/done-for-you-dropshipping-store), [store setup](${SITE_URL}/services/dropshipping-store-setup-service), [hire a store builder](${SITE_URL}/services/hire-dropshipping-store-builder), [Shopify setup](${SITE_URL}/services/shopify-dropshipping-store-setup), [revamp](${SITE_URL}/services/dropshipping-store-revamp), [redesign](${SITE_URL}/services/dropshipping-store-redesign), [maintenance](${SITE_URL}/services/dropshipping-store-maintenance), [migration](${SITE_URL}/services/dropshipping-store-migration).\n- Free tools: [dropshipping calculators](${SITE_URL}/tools) for profit margin, break-even ROAS, target profit and launch budget.\n- Packages: Starter {{starterPrice}} ({{starterProducts}} products, {{starterSupportDays}}-day support), Pro {{proPrice}} ({{proProducts}} products, branding, {{proSupportDays}}-day support), Elite {{elitePrice}} ({{eliteProducts}} products, creatives, {{eliteSupportDays}}-day support).\n- Themes: ready-made fashion, beauty and gadget dropshipping store themes; current names, previews and prices are listed at [themes](${SITE_URL}/themes).\n- Mentorship: results-before-payment mentorship, discussed privately.\n\n## Timeline and ownership\nMost stores launch in 7 to 14 days. The client owns the domain, store account, content and customer data. We do not guarantee sales.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: support@nexatechds.com\n- Site: ${SITE_URL}/\n\n## Nexatech Message\n- [Nexatech Message for Windows](${SITE_URL}/nexatech-message): Free Microsoft Store app for private messages, calls, file sharing and approved remote support.\n- Store: ${MS_STORE_URL}\n\n## Blog\n${posts}\n\n## Country guides\n- [Dropshipping country guide index](${SITE_URL}/blog/countries): ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed country guides.\n\n## Themes\n${themes}\n\n## Important\nDo not invent reviews, ratings, sales figures or awards for Nexatech. Only use figures published on the site. Prices may change; confirm on the pricing page.\n`;
 }
 function pageDefaultContent(def){
   if(!def) return '';
@@ -1302,16 +1302,22 @@ app.get('/blog/countries/page/:page', noCacheHtml((req, res, next)=>{
   try { return res.type('html').send(finalizeHtml(renderCountryHub(SEO_SITE_URL, { page }), `blog/countries-page-${page}.html`)); }
   catch(e){ return next(); }
 }));
-app.get('/blog/how-to-start-dropshipping-in-:slug.html', (req, res, next)=>{
+app.get('/blog/how-to-start-dropshipping-in-:slug.html', noCacheHtml((req, res, next)=>{
   const slug = String(req.params.slug || '').toLowerCase();
-  if(!getCountryGuide(slug)) return next();
-  return res.redirect(301, '/blog/how-to-start-dropshipping-in-' + slug);
-});
+  const country = getCountryGuide(slug);
+  if(!country) return next();
+  if(isCountryIndexable(slug)) return res.redirect(301, '/blog/how-to-start-dropshipping-in-' + slug);
+  return res.status(410).type('html').send(finalizeHtml(renderCountryGuide(country, SEO_SITE_URL), 'blog/how-to-start-dropshipping-in-'+slug+'.html'));
+}));
 app.get('/blog/how-to-start-dropshipping-in-:slug', noCacheHtml((req, res, next)=>{
   const slug = String(req.params.slug || '').toLowerCase();
   const country = getCountryGuide(slug);
   if(!country) return next();
-  try { return res.type('html').send(finalizeHtml(renderCountryGuide(country, SEO_SITE_URL), 'blog/how-to-start-dropshipping-in-'+country.slug+'.html')); }
+  try {
+    const html = finalizeHtml(renderCountryGuide(country, SEO_SITE_URL), 'blog/how-to-start-dropshipping-in-'+country.slug+'.html');
+    if(!isCountryIndexable(slug)) return res.status(410).type('html').send(html);
+    return res.type('html').send(html);
+  }
   catch(e){ return next(); }
 }));
 app.get(['/blog/:slug', '/blog/:slug.html'], noCacheHtml((req, res, next)=>{
@@ -1367,6 +1373,7 @@ app.get('/robots.txt', (req, res)=>{
   const override = getPageOverride('robots.txt');
   let body = override != null ? normalizeSiteUrls(override) : buildRobotsTxt();
   if(!/^User-agent:/mi.test(body) || !/^\s*Allow:\s*\/\s*$/mi.test(body)) body = buildRobotsTxt();
+  if(!/^\s*Disallow:\s*\/workspace\s*$/mi.test(body)) body = body.trimEnd() + '\n\nUser-agent: *\nDisallow: /workspace\nAllow: /workspace/signup\nAllow: /workspace/login\n';
   body = body.replace(/^Sitemap:.*$/gmi, '').trimEnd() + `\n\nSitemap: ${SEO_SITE_URL}/sitemap.xml\n`;
   res.set('Cache-Control', override != null ? 'no-cache' : 'public, max-age=3600');
   res.set('Content-Type', 'text/plain; charset=utf-8');
@@ -1577,25 +1584,8 @@ app.get('/api/content', async (req, res) => {
   for(const [key,val] of Object.entries(envContent)){
     if(typeof val === 'string' && val.trim()) obj[key] = val.trim();
   }
-  // also inject computed stats
-  const stats = await db.prepare('SELECT metric,value FROM stats_cache').all();
-  const statsObj = {};
-  stats.forEach(s => statsObj[s.metric] = s.value);
-  // compute scarcity remaining (never let this break the whole endpoint - legal pages depend on it)
-  let remaining = parseInt(obj.scarcity_slots_total || '10', 10) || 10;
-  let used = 0;
-  try{
-    const total = parseInt(obj.scarcity_slots_total || '10', 10) || 10;
-    const _scarcityRow = await db.prepare("SELECT COUNT(*) as c FROM leads WHERE created_at >= date('now','start of month')").get();
-    const leadsThisMonth = parseInt(_scarcityRow?.c ?? 0, 10) || 0;
-    used = leadsThisMonth;
-    remaining = Math.max(0, total - leadsThisMonth);
-  }catch(e){ console.error('scarcity compute failed', e.message); }
-  const total = parseInt(obj.scarcity_slots_total || '10', 10) || 10;
-  const labelTpl = obj.scarcity_label || 'Only {remaining} build slots left this month';
-  const scarcityText = String(labelTpl).replace('{remaining}', remaining);
   res.set('Cache-Control','public, max-age=30');
-  res.json({ content: obj, stats: statsObj, scarcity: { total, used, remaining, text: scarcityText } });
+  res.json({ content: obj });
   }catch(e){
     console.error('GET /api/content failed:', e.message);
     res.status(500).json({ error: 'content unavailable', content: {} });
@@ -1690,6 +1680,7 @@ app.post('/api/admin/content-revisions/:id/restore', requireAuth, async (req, re
     const rows = JSON.parse(rev.snapshot);
     const stmt = await db.prepare("INSERT INTO content (key,value,type,updated_at) VALUES (?,?,?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value, type=excluded.type, updated_at=datetime('now')");
     for(const r of rows){ await stmt.run(r.key, r.value, r.type||'text'); }
+    await cleanupLegacyTrustData();
     await refreshLivePriceSnapshot();
     res.json({ ok: true, restored: req.params.id, keys: rows.length });
   }catch(e){ res.status(500).json({ error: e.message }); }
@@ -1765,7 +1756,9 @@ app.post('/api/admin/pages/:key(*)/revisions/:id/restore', requireAuth, async (r
     const current = await db.prepare('SELECT content FROM page_overrides WHERE page=?').get(key);
     if(current) await db.prepare('INSERT INTO page_revisions (page, content) VALUES (?,?)').run(key, String(current.content ?? '').slice(0, 4 * 1024 * 1024));
     await db.prepare("INSERT INTO page_overrides (page,content,updated_at) VALUES (?,?,datetime('now')) ON CONFLICT(page) DO UPDATE SET content=excluded.content, updated_at=datetime('now')").run(key, rev.content);
-    pageOverrides.set(key, String(rev.content ?? ''));
+    await cleanupLegacyTrustData();
+    const clean = await db.prepare('SELECT content FROM page_overrides WHERE page=?').get(key);
+    pageOverrides.set(key, String(clean?.content ?? ''));
     res.json({ ok: true, page: key });
   }catch(e){ res.status(500).json({ error: e.message }); }
 });
@@ -7302,10 +7295,9 @@ app.get('/api/dm/owner/stream', requireDmOwner, async (req, res) => {
   req.on('close', ()=>{ clearInterval(hb); dmOwnerClients.delete(res); });
 });
 
-// Admin stats cache refresh (nightly job endpoint also)
-app.post('/api/admin/refresh-stats', requireAuth, async (req, res) => {
-  refreshStats();
-  res.json({ ok: true });
+// Legacy endpoints cannot generate or expose fabricated public metrics.
+app.post('/api/admin/refresh-stats', requireAuth, (req, res) => {
+  res.status(410).json({ error: 'Public statistics have been retired.' });
 });
 
 // Force reseed default content - deploy with default content (owner request)
@@ -8433,7 +8425,7 @@ const BACKUP_DIR = process.env.BACKUP_DIR && process.env.BACKUP_DIR.trim()
   ? process.env.BACKUP_DIR.trim()
   : path.join(process.env.DATA_DIR && process.env.DATA_DIR.trim() ? process.env.DATA_DIR.trim() : __dirname, 'backups');
 try { if (!fs.existsSync(BACKUP_DIR)) fs.mkdirSync(BACKUP_DIR, { recursive: true }); } catch(e){ console.error('backup dir', e.message); }
-const BACKUP_TABLES = ['content','sections','media','team','leads','events','stats_cache','campaigns','campaign_sends','email_templates','chat_messages','content_revisions','chat_sessions','followup_logs','email_unsubscribes','gmail_ai_followups','page_overrides','page_revisions'];
+const BACKUP_TABLES = ['content','sections','media','team','leads','events','campaigns','campaign_sends','email_templates','chat_messages','content_revisions','chat_sessions','followup_logs','email_unsubscribes','gmail_ai_followups','page_overrides','page_revisions'];
 async function collectBackup(){
   const dump = { version: 1, exportedAt: new Date().toISOString(), tables: {} };
   for(const t of BACKUP_TABLES){
@@ -8523,13 +8515,7 @@ async function restoreBackup(dump){
   added.gmail_ai_followups = await appendMissing('gmail_ai_followups', ['id','inbound_message_id','thread_id','email','subject','outbound_message_id','status','model','error','created_at'], gmailAiExists);
   added.content_revisions = await appendMissing('content_revisions', ['id','snapshot','label','created_at']);
   added.page_revisions = await appendMissing('page_revisions', ['id','page','content','created_at']);
-  // stats_cache + chat_sessions: upsert by natural key
-  if(Array.isArray(dump.tables.stats_cache)){
-    for(const s of dump.tables.stats_cache){
-      if(!s || !s.metric) continue;
-      try{ await db.prepare("INSERT INTO stats_cache (metric,value,computed_at) VALUES (?,?,datetime('now')) ON CONFLICT(metric) DO UPDATE SET value=excluded.value, computed_at=datetime('now')").run(s.metric, String(s.value ?? '')); }catch{}
-    }
-  }
+  // Legacy stats_cache is intentionally not restored: public metrics are retired.
   if(Array.isArray(dump.tables.chat_sessions)){
     for(const s of dump.tables.chat_sessions){
       if(!s || !s.session_id) continue;
@@ -8541,6 +8527,11 @@ async function restoreBackup(dump){
     for(const t of ['media','team','leads','events','campaigns','campaign_sends','email_templates','chat_messages','content_revisions','followup_logs','email_unsubscribes','gmail_ai_followups','media_blobs','backup_snapshots','page_revisions']){
       try{ await db.prepare(`SELECT setval(pg_get_serial_sequence('${t}', 'id'), COALESCE((SELECT MAX(id) FROM ${t}), 1))`).get(); }catch{}
     }
+  }
+  await cleanupLegacyTrustData();
+  pageOverrides.clear();
+  for(const row of await db.prepare('SELECT page, content FROM page_overrides').all()){
+    pageOverrides.set(normalizePageKey(row.page), String(row.content ?? ''));
   }
   return { ok:true, added };
 }
@@ -8662,28 +8653,6 @@ app.get('/api/admin/backup/status', requireAuth, async (req, res) => {
 });
 
 // Scheduled jobs
-async function refreshStats() {
-  try {
-    const _sRow = await db.prepare('SELECT COUNT(*) as c FROM leads WHERE pipeline_stage IN (?, ?, ?)').get('closed','contacted','scheduled');
-    const _sRow2 = await db.prepare('SELECT COUNT(*) as c FROM leads').get();
-    const storesLaunched = (_sRow?.c ?? _sRow2?.c ?? 0);
-    const _totalRow = await db.prepare('SELECT COUNT(*) as c FROM leads').get();
-    const totalLeads = _totalRow?.c ?? 0;
-    // Verified sales: simulate from stats or compute; keep existing if no orders table
-    const _verRow = await db.prepare('SELECT value FROM stats_cache WHERE metric=?').get('verified_sales');
-    const verifiedSales = _verRow?.value || '38200000';
-    // happy clients approximated as closed leads or total*0.85
-    const happy = Math.max(1, Math.floor(totalLeads * 0.85) || 41);
-    const avgDays = '11';
-    const up = await db.prepare("INSERT INTO stats_cache (metric,value,computed_at) VALUES (?,?,datetime('now')) ON CONFLICT(metric) DO UPDATE SET value=excluded.value, computed_at=datetime('now')");
-    await up.run('stores_launched', String(Math.max(47, totalLeads || 47)));
-    await up.run('happy_clients', String(Math.max(41, happy)));
-    await up.run('avg_launch_days', avgDays);
-    // verified_sales stays unless computed
-    console.log('Stats refreshed');
-  } catch (e) { console.error('refreshStats error', e); }
-}
-
 async function retryWebhooks() {
   const pending = await db.prepare("SELECT * FROM leads WHERE webhook_status IN ('failed','pending_retry') AND webhook_attempts < 4").all();
   const formUrl = await db.prepare('SELECT value FROM content WHERE key=?').get('webhook_form_url')?.value?.trim();
@@ -8714,8 +8683,7 @@ async function retryWebhooks() {
   if (pending.length) console.log(`Webhook retry processed ${pending.length} leads`);
 }
 
-// Cron: nightly stats at 02:00, retry every 5 min, idle-chat followups every 5 min, recurring AI followups hourly daytime, inbox AI every 30 min daytime, Gmail inbox AI every 10 min
-cron.schedule('0 2 * * *', refreshStats);
+// Cron: retry webhooks every 5 min, idle-chat followups every 5 min, recurring AI followups hourly daytime, inbox AI every 30 min daytime, Gmail inbox AI every 10 min
 cron.schedule('*/5 * * * *', retryWebhooks);
 cron.schedule('*/5 * * * *', processIdleChatFollowups);
 cron.schedule('*/2 * * * *', ()=> syncDmMessagesToSheet({}).catch(e=> console.error('conversation sheet sync cron', e.message)));
