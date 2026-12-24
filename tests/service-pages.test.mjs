@@ -189,3 +189,15 @@ test('tools page and server wiring expose calculators, Trustpilot and cleaned co
   assert.doesNotMatch(index, /No reviews uploaded yet/i);
   assert.doesNotMatch(index, /Your browser is too old/);
 });
+
+test('redesigned public pages use the navy and red brand palette', () => {
+  const css = readProjectFile('public/css/redesign.css');
+  assert.match(css, /--nx-paper:#FFFFFF;/);
+  assert.match(css, /--nx-ink:#0F183D;/);
+  assert.match(css, /--nx-accent:#C8323E;/);
+  assert.match(css, /--nx-accent-deep:#A92732;/);
+  assert.match(css, /--nx-footer:#0F183D;/);
+  for (const legacy of ['#F7F3EA', '#F1EADD', '#A84E2A', '#8C3F20', '#2B241C', '#241D16']) {
+    assert.ok(!css.includes(legacy), `redesign.css still contains warm palette value ${legacy}`);
+  }
+});
