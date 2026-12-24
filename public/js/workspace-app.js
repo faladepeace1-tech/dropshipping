@@ -3,137 +3,68 @@ import { renderWorkspaceView, mountWorkspaceView } from './workspace-views.js';
 
 const VIEWS = [
   {
-    id: 'overview',
-    label: 'Overview',
+    id: 'home',
+    label: 'Home',
     icon: 'overview',
-    description: 'Your project summary, package, key dates, current stage and latest updates in one place.',
-    lock: 'Waiting for project setup',
-    emptyTitle: 'Your project overview will appear here',
-    emptyText: 'Once Nexatech sets up your project, you will see your package, start date, estimated launch date, days remaining, current stage and latest three timeline updates.'
+    description: 'Your next step, build progress, payment summary and latest project updates in one place.'
   },
   {
-    id: 'progress',
-    label: 'Progress',
+    id: 'build',
+    label: 'Build',
     icon: 'progress',
-    description: 'Track the four build stages from product research through to your handover and scaling roadmap.',
-    lock: 'Available once your project begins',
-    emptyTitle: 'Build progress is not available yet',
-    emptyText: 'Your four project stages, status badges and Nexatech notes will appear here when your project starts.'
-  },
-  {
-    id: 'onboarding',
-    label: 'Onboarding',
-    icon: 'onboarding',
-    description: 'Tell us your niche, budget, target country, brand direction and stores you like.',
-    lock: 'Available once your project is created',
-    emptyTitle: 'Onboarding is not open yet',
-    emptyText: 'Your guided questionnaire and autosaved completion progress will appear here once your project is created.'
-  },
-  {
-    id: 'approvals',
-    label: 'Approvals',
-    icon: 'approvals',
-    description: 'Review product picks and design previews, then approve, reject or request changes.',
-    lock: 'Available once items are ready for review',
-    emptyTitle: 'Nothing is waiting for approval',
-    emptyText: 'Products and design previews from Nexatech will appear here for your decision, along with revision usage for your package.',
+    description: 'Five clear build stages with your brief, approvals, store access and launch checklist inline.',
     badge: 'approvals'
+  },
+  {
+    id: 'payments',
+    label: 'Payments',
+    icon: 'billing',
+    description: 'Review your plan total, milestone schedule, balance, invoices and receipts.',
+    badge: 'payments'
   },
   {
     id: 'messages',
     label: 'Messages',
     icon: 'messages',
-    description: 'Your private thread with the Nexatech team, including text, attachments and timestamps.',
-    lock: 'Available once your Workspace thread is connected',
-    emptyTitle: 'Your private messages will live here',
-    emptyText: 'You will be able to chat with Nexatech, attach files and receive email notifications when a new message arrives.',
+    description: 'Your private thread with the Nexatech team, including attachments and timestamps.',
     badge: 'messages'
   },
   {
-    id: 'files',
-    label: 'Files',
-    icon: 'files',
-    description: 'Access files from Nexatech and share your own logos, brand notes and project documents.',
-    lock: 'Available once your project begins',
-    emptyTitle: 'No project files yet',
-    emptyText: 'PDFs, Loom links, roadmaps and your own uploads will appear here. Files are private and limited to 10MB per upload.'
-  },
-  {
-    id: 'timeline',
-    label: 'Timeline',
-    icon: 'timeline',
-    description: 'A dated activity feed of everything that happens on your project, newest first.',
-    lock: 'Available once your project begins',
-    emptyTitle: 'No project activity yet',
-    emptyText: 'Milestones such as products uploaded, payment gateway connected and handover completed will appear here.'
-  },
-  {
-    id: 'billing',
-    label: 'Billing',
-    icon: 'billing',
-    description: 'Review your package price, deposit, balance, payment status and downloadable invoices.',
-    lock: 'Available once your package is confirmed',
-    emptyTitle: 'Billing is not available yet',
-    emptyText: 'Your agreed package price, deposit, balance, payment history and PDF invoices will appear here once confirmed.'
-  },
-  {
-    id: 'contract',
-    label: 'Contract',
-    icon: 'contract',
-    description: 'Read the scope, timeline and refund policy, then accept and sign your agreement.',
-    lock: 'Available once your agreement is prepared',
-    emptyTitle: 'Your contract is not ready yet',
-    emptyText: 'When Nexatech prepares your agreement, you will review the scope and sign it here before work begins.'
-  },
-  {
-    id: 'store-access',
-    label: 'Store Access',
-    icon: 'store',
-    description: 'Share your store URL and the email address you invited Nexatech to use as a collaborator.',
-    lock: 'Available during store setup',
-    emptyTitle: 'Store access is not open yet',
-    emptyText: 'Store setup access will be requested here. Never send Nexatech your passwords - invite us as a staff or collaborator account instead.'
-  },
-  {
-    id: 'handover',
-    label: 'Handover',
-    icon: 'handover',
-    description: 'Follow the launch checklist as domain, payments, suppliers, ownership and walkthroughs are completed.',
-    lock: 'Available near your launch date',
-    emptyTitle: 'Handover is not available yet',
-    emptyText: 'Your handover checklist will appear here near launch so you can see exactly what is complete and what remains.'
-  },
-  {
-    id: 'support',
-    label: 'Support',
-    icon: 'support',
-    description: 'See your remaining support days and open or track support tickets.',
-    lock: 'Available after handover',
-    emptyTitle: 'Support opens after handover',
-    emptyText: 'After your store is handed over, you will see your remaining support days and be able to submit and track support tickets.'
-  },
-  {
-    id: 'learn',
-    label: 'Learn',
-    icon: 'learn',
-    description: 'Watch walkthroughs, learn how to process your first order and follow the ad playbook.',
-    lock: 'Available after handover',
-    emptyTitle: 'Training unlocks after handover',
-    emptyText: 'Loom walkthroughs, your first-order guide and the ad playbook will be available here after handover.'
-  },
-  {
-    id: 'refer',
-    label: 'Refer & Review',
-    icon: 'refer',
-    description: 'Share your referral link and, after handover, leave a testimonial and portfolio permission.',
-    lock: 'Available after handover',
-    emptyTitle: 'Referrals and reviews open after handover',
-    emptyText: 'Your personal referral link and review prompt will appear here after your store is handed over.'
+    id: 'more',
+    label: 'More',
+    icon: 'more',
+    description: 'Files, contract, support, training, referrals and account settings.'
   }
 ];
 
-const VIEW_MAP = new Map(VIEWS.map((view) => [view.id, view]));
-const ACCOUNT_VIEW = { id: 'account', label: 'Account settings' };
+const SUBVIEWS = [
+  { id: 'more-files', label: 'Files', icon: 'files', description: 'Access files from Nexatech and share your own logos, brand notes and documents.' },
+  { id: 'more-contract', label: 'Contract', icon: 'contract', description: 'Read the scope, timeline and refund policy, then accept and sign your agreement.' },
+  { id: 'more-support', label: 'Support', icon: 'support', description: 'See your remaining support days and open or track support tickets.' },
+  { id: 'more-learn', label: 'Learn', icon: 'learn', description: 'Watch walkthroughs, learn how to process your first order and follow the ad playbook.' },
+  { id: 'more-refer', label: 'Refer & Review', icon: 'refer', description: 'Share your referral link and, after handover, leave a testimonial and portfolio permission.' }
+];
+
+const VIEW_MAP = new Map([...VIEWS, ...SUBVIEWS].map((view) => [view.id, view]));
+const ACCOUNT_VIEW = { id: 'account', label: 'Account settings', icon: 'account', description: 'Your Workspace account details and current sign-in method.' };
+const LEGACY_VIEWS = {
+  overview: { view: 'home' },
+  progress: { view: 'build' },
+  onboarding: { view: 'build', focus: 'ws-brief' },
+  approvals: { view: 'build', focus: 'ws-approvals' },
+  timeline: { view: 'build', focus: 'ws-activity' },
+  'store-access': { view: 'build', focus: 'ws-store-access' },
+  handover: { view: 'build', focus: 'ws-handover' },
+  billing: { view: 'payments' },
+  files: { view: 'more-files' },
+  contract: { view: 'more-contract' },
+  support: { view: 'more-support' },
+  learn: { view: 'more-learn' },
+  refer: { view: 'more-refer' },
+  'refer-review': { view: 'more-refer' },
+  account: { view: 'account' },
+  'more-account': { view: 'account' }
+};
 const SIDEBAR_PREF = 'ws_sidebar_collapsed';
 
 const ICONS = {
@@ -152,6 +83,7 @@ const ICONS = {
   learn: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v18H6.5A2.5 2.5 0 0 1 4 18.5v-13Z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v18h4.5a2.5 2.5 0 0 0 2.5-2.5v-13Z"/>',
   refer: '<circle cx="8" cy="8" r="3"/><path d="M2.5 20a5.5 5.5 0 0 1 11 0"/><path d="M16 8h6M19 5v6"/><circle cx="17" cy="16" r="3"/>',
   account: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  more: '<circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>',
   lock: '<rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'
 };
 
@@ -188,27 +120,34 @@ const els = {
 
 const state = {
   user: null,
-  badges: { messages: 0, approvals: 0 },
-  view: 'overview',
+  badges: { messages: 0, approvals: 0, payments: 0 },
+  view: 'home',
   data: null,
   viewToken: 0,
   cleanupView: null,
   alertTimer: null,
   drawerOpen: false,
-  notifyOpen: false
+  notifyOpen: false,
+  pendingFocus: ''
 };
 
 const mobileQuery = window.matchMedia('(max-width: 960px)');
 
-function normalizeView(value) {
+function resolveView(value) {
   const id = String(value || '').replace(/^#/, '').trim();
-  if (id === 'account') return 'account';
-  return VIEW_MAP.has(id) ? id : 'overview';
+  if (id === 'account' || id === 'more-account') return { view: 'account', focus: '' };
+  if (id === 'more' || SUBVIEWS.some((sub) => sub.id === id)) return { view: id, focus: '' };
+  if (VIEWS.some((view) => view.id === id)) return { view: id, focus: '' };
+  if (LEGACY_VIEWS[id]) return { ...LEGACY_VIEWS[id] };
+  return { view: 'home', focus: '' };
+}
+
+function normalizeView(value) {
+  return resolveView(value).view;
 }
 
 function currentHashView() {
-  const id = String(location.hash || '').replace(/^#/, '');
-  return normalizeView(id || 'overview');
+  return resolveView(location.hash || 'home').view;
 }
 
 function showAlert(message, type = 'error') {
@@ -255,10 +194,29 @@ function setBadge(id, count) {
 function renderBadges() {
   const messages = Math.max(0, Number(state.badges.messages) || 0);
   const approvals = Math.max(0, Number(state.badges.approvals) || 0);
+  const payments = Math.max(0, Number(state.badges.payments) || 0);
   setBadge('ws-badge-messages', messages);
   setBadge('ws-badge-approvals', approvals);
+  setBadge('ws-badge-payments', payments);
+  setBadge('ws-tab-badge-messages', messages);
+  setBadge('ws-tab-badge-approvals', approvals);
+  setBadge('ws-tab-badge-payments', payments);
 
   const entries = [];
+  if (payments > 0) {
+    entries.push({
+      view: 'payments',
+      label: 'Payment due now',
+      detail: 'A project milestone is ready to pay online.'
+    });
+  }
+  if (approvals > 0) {
+    entries.push({
+      view: 'build',
+      label: `${approvals} item${approvals === 1 ? '' : 's'} waiting for approval`,
+      detail: 'Open Build to review products, designs or your project brief.'
+    });
+  }
   if (messages > 0) {
     entries.push({
       view: 'messages',
@@ -266,14 +224,7 @@ function renderBadges() {
       detail: 'Open Messages to read the latest from Nexatech.'
     });
   }
-  if (approvals > 0) {
-    entries.push({
-      view: 'approvals',
-      label: `${approvals} pending approval${approvals === 1 ? '' : 's'}`,
-      detail: 'Review products or design previews waiting for you.'
-    });
-  }
-  const total = messages + approvals;
+  const total = messages + approvals + payments;
   if (els.notifyDot) els.notifyDot.hidden = total <= 0;
   if (els.notifyBtn) els.notifyBtn.setAttribute('aria-label', total > 0 ? `Notifications, ${total} unread` : 'Notifications');
   if (els.notifyEmpty) els.notifyEmpty.hidden = entries.length > 0;
@@ -360,7 +311,11 @@ function renderAccount() {
 function refreshBadges() {
   if (!state.user) return Promise.resolve();
   return api('/api/workspace/me').then((data) => {
-    state.badges = { messages: Number(data?.badges?.messages) || 0, approvals: Number(data?.badges?.approvals) || 0 };
+    state.badges = {
+      messages: Number(data?.badges?.messages) || 0,
+      approvals: Number(data?.badges?.approvals) || 0,
+      payments: state.badges.payments || 0
+    };
     renderBadges();
   }).catch(() => {});
 }
@@ -388,6 +343,16 @@ function reloadCurrentView() {
   return Promise.resolve(renderView(state.view)).then(() => refreshBadges());
 }
 
+function applyPendingFocus() {
+  const id = state.pendingFocus;
+  state.pendingFocus = '';
+  if (!id) return;
+  requestAnimationFrame(() => {
+    const target = document.getElementById(id);
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+}
+
 function renderView(viewId) {
   const token = ++state.viewToken;
   if (typeof state.cleanupView === 'function') {
@@ -403,11 +368,13 @@ function renderView(viewId) {
     els.host.innerHTML = renderAccount();
     return Promise.resolve();
   }
-  const view = VIEW_MAP.get(viewId) || VIEW_MAP.get('overview');
+  const view = VIEW_MAP.get(viewId) || VIEW_MAP.get('home');
   if (!state.data) els.host.innerHTML = '<div class="ws-view-loading">Loading your Workspace...</div>';
   return api('/api/workspace/data').then((data) => {
     if (token !== state.viewToken) return;
     state.data = data;
+    state.badges.payments = data?.summary?.payment_due ? 1 : 0;
+    renderBadges();
     const ctx = {
       data, user: state.user || {}, meta: view, iconSvg, root: els.host,
       notify: (message, isError = false) => showAlert(message, isError ? 'error' : 'success'),
@@ -416,6 +383,7 @@ function renderView(viewId) {
     };
     els.host.innerHTML = renderWorkspaceView(viewId, ctx);
     state.cleanupView = mountWorkspaceView(viewId, ctx) || null;
+    applyPendingFocus();
     if (viewId === 'messages') setTimeout(() => refreshBadges(), 1500);
   }).catch((error) => {
     if (token !== state.viewToken) return;
@@ -496,17 +464,31 @@ function applyCollapsed(collapsed, persist = true) {
   }
 }
 
-function setView(value, { moveFocus = false } = {}) {
-  const viewId = normalizeView(value);
+function setView(value, { moveFocus = false, focus = '' } = {}) {
+  const resolved = resolveView(value);
+  const viewId = resolved.view;
   state.view = viewId;
+  state.pendingFocus = focus || resolved.focus || '';
   hideAlert();
-  const meta = viewId === 'account' ? ACCOUNT_VIEW : (VIEW_MAP.get(viewId) || VIEW_MAP.get('overview'));
+  if (location.hash && location.hash !== `#${viewId}`) {
+    try { history.replaceState(null, '', `#${viewId}`); } catch {}
+  }
+  const meta = viewId === 'account' ? ACCOUNT_VIEW : (VIEW_MAP.get(viewId) || VIEW_MAP.get('home'));
   if (els.title) els.title.textContent = meta.label;
   document.title = `${meta.label} - Workspace - Nexatech`;
 
+  const activeGroup = viewId === 'account' || String(viewId).startsWith('more-') ? 'more' : viewId;
   $$('[data-ws-view]').forEach((link) => {
-    if (!link.closest('.ws-side-nav') && link.id !== 'ws-account-link') return;
-    const active = link.dataset.wsView === viewId;
+    const inNav = link.closest('.ws-side-nav') || link.closest('.ws-bottom-tabs');
+    const isAccount = link.id === 'ws-account-link';
+    if (!inNav && !isAccount) return;
+    let active = false;
+    if (isAccount) active = viewId === 'account';
+    else {
+      const target = normalizeView(link.dataset.wsView);
+      const targetGroup = target === 'account' || String(target).startsWith('more-') ? 'more' : target;
+      active = targetGroup === activeGroup;
+    }
     link.classList.toggle('is-active', active);
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -529,6 +511,7 @@ function applyBrand(brand) {
 function bind() {
   renderNav();
   let focusAfterHashChange = false;
+  let pendingHashFocus = '';
 
   document.addEventListener('click', (event) => {
     const retry = event.target.closest('[data-ws-retry]');
@@ -538,15 +521,25 @@ function bind() {
       renderView(state.view);
       return;
     }
+    const jump = event.target.closest('[data-ws-jump]');
+    if (jump) {
+      event.preventDefault();
+      const target = document.getElementById(jump.dataset.wsJump);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     const link = event.target.closest('a[data-ws-view]');
     if (link) {
       event.preventDefault();
-      const viewId = normalizeView(link.dataset.wsView);
+      const resolved = resolveView(link.dataset.wsView);
+      const viewId = resolved.view;
+      const focus = link.dataset.wsFocus || resolved.focus || '';
       closeNotifications();
       if (link.closest('.ws-sidebar')) closeDrawer({ restoreFocus: false });
-      if (location.hash === `#${viewId}`) setView(viewId, { moveFocus: true });
+      if (currentHashView() === viewId) setView(viewId, { moveFocus: true, focus });
       else {
         focusAfterHashChange = true;
+        pendingHashFocus = focus;
         location.hash = viewId;
       }
       return;
@@ -556,7 +549,9 @@ function bind() {
 
   window.addEventListener('hashchange', () => {
     closeNotifications();
-    setView(currentHashView(), { moveFocus: focusAfterHashChange });
+    const resolved = resolveView(location.hash || 'home');
+    setView(resolved.view, { moveFocus: focusAfterHashChange, focus: pendingHashFocus || resolved.focus });
+    pendingHashFocus = '';
     focusAfterHashChange = false;
   });
 
@@ -621,8 +616,8 @@ async function init() {
 
   loadBrand().then(applyBrand).catch(() => {});
 
-  if (location.hash) setView(currentHashView());
-  else setView('overview');
+  if (location.hash) setView(location.hash);
+  else setView('home');
 
   try {
     const data = await api('/api/workspace/me');

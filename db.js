@@ -421,6 +421,10 @@ export async function initDb() {
         cryptomus_order_id TEXT DEFAULT '',
         payment_url TEXT DEFAULT '',
         download_token TEXT DEFAULT '',
+        plan_key TEXT DEFAULT '',
+        milestone_key TEXT DEFAULT '',
+        plan_total_cents INTEGER DEFAULT 0,
+        plan_schedule_json TEXT DEFAULT '',
         created_at TIMESTAMP DEFAULT NOW(),
         paid_at TIMESTAMP
       );
@@ -642,6 +646,7 @@ export async function initDb() {
         status TEXT DEFAULT 'active',
         source_lead_id INTEGER,
         source_order_id INTEGER,
+        plan_key TEXT DEFAULT '',
         referral_code TEXT,
         handover_completed_at TIMESTAMP,
         created_at TIMESTAMP DEFAULT NOW(),
@@ -734,10 +739,34 @@ export async function initDb() {
         paid_at TIMESTAMP,
         payment_method TEXT DEFAULT '',
         notes TEXT DEFAULT '',
+        milestone_id INTEGER,
         created_at TIMESTAMP DEFAULT NOW(),
         updated_at TIMESTAMP DEFAULT NOW()
       );
       CREATE INDEX IF NOT EXISTS idx_workspace_invoices_project ON workspace_invoices(project_id);
+      CREATE TABLE IF NOT EXISTS workspace_payment_milestones (
+        id SERIAL PRIMARY KEY,
+        project_id INTEGER NOT NULL,
+        milestone_key TEXT NOT NULL,
+        label TEXT DEFAULT '',
+        description TEXT DEFAULT '',
+        percent INTEGER DEFAULT 0,
+        amount_cents INTEGER NOT NULL DEFAULT 0,
+        currency TEXT DEFAULT 'USD',
+        trigger TEXT DEFAULT '',
+        blocking INTEGER DEFAULT 0,
+        status TEXT DEFAULT 'upcoming',
+        due_date TEXT,
+        paid_at TIMESTAMP,
+        payment_method TEXT DEFAULT '',
+        order_ref TEXT DEFAULT '',
+        notes TEXT DEFAULT '',
+        sort_order INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_milestones_project_key ON workspace_payment_milestones(project_id, milestone_key);
+      CREATE INDEX IF NOT EXISTS idx_workspace_milestones_project ON workspace_payment_milestones(project_id);
       CREATE TABLE IF NOT EXISTS workspace_contracts (
         id SERIAL PRIMARY KEY,
         project_id INTEGER NOT NULL UNIQUE,
@@ -1076,6 +1105,10 @@ export async function initDb() {
       cryptomus_order_id TEXT DEFAULT '',
       payment_url TEXT DEFAULT '',
       download_token TEXT DEFAULT '',
+      plan_key TEXT DEFAULT '',
+      milestone_key TEXT DEFAULT '',
+      plan_total_cents INTEGER DEFAULT 0,
+      plan_schedule_json TEXT DEFAULT '',
       created_at TEXT DEFAULT (datetime('now')),
       paid_at TEXT
     );
@@ -1297,6 +1330,7 @@ export async function initDb() {
       status TEXT DEFAULT 'active',
       source_lead_id INTEGER,
       source_order_id INTEGER,
+      plan_key TEXT DEFAULT '',
       referral_code TEXT,
       handover_completed_at TEXT,
       created_at TEXT DEFAULT (datetime('now')),
@@ -1389,10 +1423,34 @@ export async function initDb() {
       paid_at TEXT,
       payment_method TEXT DEFAULT '',
       notes TEXT DEFAULT '',
+      milestone_id INTEGER,
       created_at TEXT DEFAULT (datetime('now')),
       updated_at TEXT DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_workspace_invoices_project ON workspace_invoices(project_id);
+    CREATE TABLE IF NOT EXISTS workspace_payment_milestones (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL,
+      milestone_key TEXT NOT NULL,
+      label TEXT DEFAULT '',
+      description TEXT DEFAULT '',
+      percent INTEGER DEFAULT 0,
+      amount_cents INTEGER NOT NULL DEFAULT 0,
+      currency TEXT DEFAULT 'USD',
+      trigger TEXT DEFAULT '',
+      blocking INTEGER DEFAULT 0,
+      status TEXT DEFAULT 'upcoming',
+      due_date TEXT,
+      paid_at TEXT,
+      payment_method TEXT DEFAULT '',
+      order_ref TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      sort_order INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_milestones_project_key ON workspace_payment_milestones(project_id, milestone_key);
+    CREATE INDEX IF NOT EXISTS idx_workspace_milestones_project ON workspace_payment_milestones(project_id);
     CREATE TABLE IF NOT EXISTS workspace_contracts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       project_id INTEGER NOT NULL UNIQUE,
@@ -1499,6 +1557,14 @@ export async function initDb() {
   try{ await db.prepare("ALTER TABLE media ADD COLUMN demo_url TEXT DEFAULT ''").run(); }catch{}
   try{ await db.prepare("ALTER TABLE team ADD COLUMN tiktok_url TEXT DEFAULT ''").run(); }catch{}
   try{ await db.prepare("ALTER TABLE team ADD COLUMN instagram_url TEXT DEFAULT ''").run(); }catch{}
+  try{ await db.prepare("ALTER TABLE orders ADD COLUMN plan_key TEXT DEFAULT ''").run(); }catch{}
+  try{ await db.prepare("ALTER TABLE orders ADD COLUMN milestone_key TEXT DEFAULT ''").run(); }catch{}
+  try{ await db.prepare('ALTER TABLE orders ADD COLUMN plan_total_cents INTEGER DEFAULT 0').run(); }catch{}
+  try{ await db.prepare("ALTER TABLE orders ADD COLUMN plan_schedule_json TEXT DEFAULT ''").run(); }catch{}
+  try{ await db.prepare("ALTER TABLE workspace_projects ADD COLUMN plan_key TEXT DEFAULT ''").run(); }catch{}
+  try{ await db.prepare('ALTER TABLE workspace_invoices ADD COLUMN milestone_id INTEGER').run(); }catch{}
+  try{ await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_milestones_project_key ON workspace_payment_milestones(project_id, milestone_key)').run(); }catch{}
+  try{ await db.prepare('CREATE INDEX IF NOT EXISTS idx_workspace_milestones_project ON workspace_payment_milestones(project_id)').run(); }catch{}
   try{ await db.prepare("UPDATE themes SET name=REPLACE(name, ?, ?) WHERE name LIKE ?").run('\uFFFD', 'é', '%\uFFFD%'); }catch{}
   try{ await db.prepare("UPDATE team SET social_url='' WHERE social_url IN ('https://linkedin.com','https://www.linkedin.com','http://linkedin.com','http://www.linkedin.com')").run(); }catch{}
   try{ await db.prepare("UPDATE team SET tiktok_url=social_url WHERE (tiktok_url IS NULL OR tiktok_url='') AND social_url LIKE '%tiktok.com%'").run(); }catch{}
@@ -1521,7 +1587,7 @@ export async function initDb() {
       ['hero_title', '<span class="hero-line"><span>We build your dropshipping store in 7 to 14 days.</span></span><span class="hero-line"><span><em>You own 100%.</em></span></span>', 'text'],
       ['hero_subtitle', 'Products, suppliers, payments and design, all set up and handed over to you. No hype, no guaranteed-sales promises, just a store built properly.', 'text'],
       ['hero_cta_primary', 'See pricing', 'text'],
-      ['hero_cta_secondary', 'Chat with us', 'text'],
+      ['hero_cta_secondary', 'Get started', 'text'],
       ['portfolio_title', 'Store Portfolio', 'text'],
       ['portfolio_subtitle', 'Client stores we have built - explore by niche.', 'text'],
       ['sales_proof_title', 'Client Reviews and Proof', 'text'],
@@ -1666,7 +1732,7 @@ export async function initDb() {
       ['nav_link_about', 'About', 'text'],
       ['nav_link_messages', 'Messages', 'text'],
       ['nav_whatsapp_label', 'WhatsApp', 'text'],
-      ['nav_book_label', 'Start a Chat', 'text'],
+      ['nav_book_label', 'Get started', 'text'],
       ['footer_blog_label', 'Journal', 'text'],
       ['footer_themes_label', 'Themes', 'text'],
       ['footer_faq_label', 'FAQ', 'text'],
@@ -1759,7 +1825,7 @@ export async function initDb() {
       ['cert_caption_fallback', 'Certificate', 'text'],
       ['faq_eyebrow', 'FAQ', 'text'],
       ['cta_whatsapp_label', 'Chat on WhatsApp', 'text'],
-      ['cta_book_label', 'Start a Chat', 'text'],
+      ['cta_book_label', 'Get started', 'text'],
       ['footer_tagline', 'We build, launch and hand over dropshipping stores. You own the store.', 'text'],
       ['footer_quick_links', 'Quick Links', 'text'],
       ['footer_contact', 'Contact', 'text'],
@@ -1773,7 +1839,6 @@ export async function initDb() {
       ['social_facebook_url', '', 'text'],
       ['social_youtube_url', '', 'text'],
       ['social_linkedin_url', '', 'text'],
-      ['nav_workspace_label', 'Client Login', 'text'],
       ['footer_message_link', 'Send us a message', 'text'],
       ['proof_empty', 'No client proof added yet.', 'text'],
       ['testimonials_empty', 'No client testimonials added yet.', 'text'],
@@ -1838,7 +1903,7 @@ export async function initDb() {
       ['privacy_content', `<h2>Introduction</h2><p>At Nexatech Dropshipping Store, we respect your privacy and are committed to protecting your personal data. This policy explains how we collect, use, and safeguard your information.</p><h2>Information We Collect</h2><p>We collect information you provide via our application form (name, email, WhatsApp, niche preferences) and anonymous analytics (page views, click events) to improve our service.</p><h2>How We Use Your Information</h2><ul><li>To contact you about your store application via WhatsApp/Email</li><li>To personalize your experience</li><li>To improve our website and services</li><li>To comply with legal obligations</li></ul><h2>Data Sharing</h2><p>We never sell your data. We may share it with trusted automation tools (e.g., webhooks you configure) solely to fulfill your request.</p><h2>Your Rights</h2><p>You may request access, correction, or deletion of your personal data by emailing support@nexatechds.com.</p><h2>Contact</h2><p>Questions? Email <strong>support@nexatechds.com</strong> or WhatsApp <strong>+44 7411 200927</strong>.</p>`, 'html'],
       ['terms_title', 'Terms and Conditions', 'text'],
       ['terms_last_updated', 'September 3, 2026', 'text'],
-      ['terms_content', `<h2>1. Services</h2><p>Nexatech builds, launches, and hands over done-for-you dropshipping stores. Timelines (7 to 14 days) are estimates and depend on client responsiveness.</p><h2>2. Ownership</h2><p>You own 100% of the store, domain, and assets upon handover. We build in your account.</p><h2>3. Payments & Refunds</h2><p>Due to done-for-you labor, deposits are non-refundable. We revise until handover criteria are met. Support windows: Starter 14 days, Pro 30 days, Elite 60 days.</p><h2>4. Results Disclaimer</h2><p>We do not guarantee specific revenue or results. Success depends on your product, offer, traffic, pricing and execution.</p><h2>5. Client Responsibilities</h2><p>You are responsible for running traffic (ads), complying with platform policies, and providing timely feedback.</p><h2>6. Limitation of Liability</h2><p>Our liability is limited to the amount paid for services.</p><h2>7. Governing Law</h2><p>These terms are governed by applicable international commercial law.</p><p>Contact: support@nexatechds.com | +44 7411 200927</p>`, 'html']
+      ['terms_content', `<h2>1. Services</h2><p>Nexatech builds, launches, and hands over done-for-you dropshipping stores. Timelines (7 to 14 days) are estimates and depend on client responsiveness.</p><h2>2. Ownership</h2><p>You own 100% of the store, domain, and assets upon handover. We build in your account.</p><h2>3. Payments & Refunds</h2><p>Package prices are in USD and may be paid in milestone installments shown at checkout and in your Client Workspace: Starter 50% deposit then 50% before launch; Pro 40% deposit, 30% when products and designs are approved, then 30% before launch; Elite 30% deposit, 25% when products are approved, 25% when designs are approved, then 20% before handover. Milestone amounts are fixed from your plan total at purchase. Build work continues while a scheduled milestone is unpaid, but launch and handover are completed only after the pre-launch or handover milestone is paid. Due to done-for-you labor, deposits and paid milestone work are non-refundable once that stage has started. We revise until handover criteria are met. Support windows: Starter 14 days, Pro 30 days, Elite 60 days. Nothing in these terms limits rights you have under applicable consumer law.</p><h2>4. Results Disclaimer</h2><p>We do not guarantee specific revenue or results. Success depends on your product, offer, traffic, pricing and execution.</p><h2>5. Client Responsibilities</h2><p>You are responsible for running traffic (ads), complying with platform policies, and providing timely feedback.</p><h2>6. Limitation of Liability</h2><p>Our liability is limited to the amount paid for services.</p><h2>7. Governing Law</h2><p>These terms are governed by applicable international commercial law.</p><p>Contact: support@nexatechds.com | +44 7411 200927</p>`, 'html']
   ];
   const count = await getCount('content');
   const forceReset = process.env.FORCE_DEFAULT_CONTENT === 'true' || process.env.RESET_CONTENT === 'true';
@@ -2454,6 +2519,8 @@ export async function initDb() {
       }
     }catch(e){ console.error('Brand migration failed:', e.message); }
   try { await cleanupLegacyTrustData(); } catch(e){ console.error('Trust cleanup migration failed:', e.message); }
+  try { await cleanupLegacyCtaData(); } catch(e){ console.error('CTA cleanup migration failed:', e.message); }
+  try { await cleanupMilestoneCopyData(); } catch(e){ console.error('Milestone copy migration failed:', e.message); }
   } catch(e){ console.error('migration error', e); }
 
   // Seed sample themes (preview only - admin uploads the zip per theme)
@@ -2728,6 +2795,97 @@ export async function cleanupLegacyTrustData(){
       }
     }catch(overrideErr){ console.error('Page override trust migration failed:', overrideErr.message); }
   }catch(e){ console.error('Trust cleanup migration failed:', e.message); }
+}
+
+export async function cleanupLegacyCtaData(){
+  try{
+    const labelUpdates = [
+      ['nav_book_label', ['Start a Chat', 'Start a chat', 'Get Started', 'Book a Call', 'Book a Free Call']],
+      ['cta_book_label', ['Start a Chat', 'Start a chat', 'Get Started', 'Book a Free Call', 'Book a Call']],
+      ['hero_cta_secondary', ['Chat with us', 'Start a Chat', 'Start a chat', 'Get Started', 'Chat on WhatsApp', 'Talk to Us Directly']]
+    ];
+    let changed = 0;
+    for(const [key, olds] of labelUpdates){
+      for(const from of olds){
+        const run = await db.prepare('UPDATE content SET value=? WHERE key=? AND value=?').run('Get started', key, from);
+        if(run && run.changes) changed += run.changes;
+      }
+    }
+    const removed = await db.prepare("DELETE FROM content WHERE key='nav_workspace_label'").run();
+    if(removed && removed.changes) changed += removed.changes;
+    const legacyLabel = /^(Start a [Cc]hat|Get Started|Chat with us)$/;
+    const rows = await db.prepare('SELECT page, content FROM page_overrides').all();
+    for(const row of rows){
+      let html = String(row.content == null ? '' : row.content);
+      const before = html;
+      html = html.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (match, attrs, inner) => {
+        const plain = inner.replace(/<[^>]*>/g, '').replace(/→/g, '').trim();
+        if(/^Client Login$/i.test(plain)) return '';
+        if(!legacyLabel.test(plain)) return match;
+        const nextAttrs = attrs
+          .replace(/\bhref=["'][^"']*["']/i, 'href="/workspace/signup"')
+          .replace(/\s(?:target|rel)=["'][^"']*["']/gi, '');
+        const arrowMatch = inner.match(/<span\b[^>]*>[\s\S]*?<\/span>/i);
+        const arrow = arrowMatch && /→/.test(arrowMatch[0]) ? arrowMatch[0] : (/→/.test(inner) ? '<span aria-hidden="true">→</span>' : '');
+        return `<a${nextAttrs}>Get started${arrow ? ' ' + arrow : ''}</a>`;
+      });
+      html = html.replace(/(<(?:button|span)\b[^>]*>)\s*(?:Start a [Cc]hat|Get Started)\s*(<span\b[^>]*>→<\/span>)?\s*(<\/(?:button|span)>)/gi, (m, open, arrow, close) => `${open}Get started${arrow ? ' ' + arrow : ''}${close}`);
+      if(html !== before){
+        await db.prepare("UPDATE page_overrides SET content=?, updated_at=datetime('now') WHERE page=?").run(html, row.page);
+        changed++;
+      }
+    }
+    if(changed) console.log('CTA cleanup migration complete: ' + changed + ' changes');
+  }catch(e){ console.error('CTA cleanup migration failed:', e.message); }
+}
+
+const MILESTONE_TERMS_HTML = '<h2>3. Payments &amp; Refunds</h2><p>Package prices are in USD and may be paid in milestone installments shown at checkout and in your Client Workspace: Starter 50% deposit then 50% before launch; Pro 40% deposit, 30% when products and designs are approved, then 30% before launch; Elite 30% deposit, 25% when products are approved, 25% when designs are approved, then 20% before handover. Milestone amounts are fixed from your plan total at purchase. Build work continues while a scheduled milestone is unpaid, but launch and handover are completed only after the pre-launch or handover milestone is paid. Due to done-for-you labor, deposits and paid milestone work are non-refundable once that stage has started. We revise until handover criteria are met. Support windows: Starter 14 days, Pro 30 days, Elite 60 days. Nothing in these terms limits rights you have under applicable consumer law.</p>';
+
+export async function cleanupMilestoneCopyData(){
+  try{
+    let changed = 0;
+    const termsRow = await db.prepare("SELECT value FROM content WHERE key='terms_content'").get();
+    if(termsRow && typeof termsRow.value === 'string'){
+      const before = termsRow.value;
+      let html = before.replace(/<h2>3\. Payments (?:&amp;|&) Refunds<\/h2><p>[\s\S]*?<\/p>/, MILESTONE_TERMS_HTML);
+      if(html === before && !/milestone installments/i.test(before)){
+        html = before.replace(/<h2>3\. Payments (?:&amp;|&) Refunds<\/h2>/, MILESTONE_TERMS_HTML);
+      }
+      if(html !== before){
+        await db.prepare("UPDATE content SET value=? WHERE key='terms_content'").run(html);
+        changed++;
+      }
+    }
+    const payFaq = {
+      q: 'How do payments work?',
+      a: 'Every package is split into USD milestones shown at checkout and in your Client Workspace. Starter is 50% deposit then 50% before launch; Pro is 40% deposit, 30% when products and designs are approved, then 30% before launch; Elite is 30% deposit, 25% when products are approved, 25% when designs are approved, then 20% before handover. Unpaid milestones do not stop build work, but launch and handover wait for the pre-launch or handover payment.'
+    };
+    const faqRow = await db.prepare("SELECT value FROM content WHERE key='faq_items'").get();
+    if(faqRow && typeof faqRow.value === 'string'){
+      try{
+        const list = JSON.parse(faqRow.value);
+        if(Array.isArray(list)){
+          let touched = false;
+          let found = false;
+          const next = list.map((item) => {
+            const q = String(item && item.q || '');
+            const a = String(item && item.a || '');
+            if(/payment plans|how do payments work/i.test(q)){
+              found = true;
+              if(a !== payFaq.a || q !== payFaq.q){ touched = true; return { ...item, q: payFaq.q, a: payFaq.a }; }
+            }
+            return item;
+          });
+          if(!found){ next.push(payFaq); touched = true; }
+          if(touched){
+            await db.prepare("UPDATE content SET value=?, type='json' WHERE key='faq_items'").run(JSON.stringify(next));
+            changed++;
+          }
+        }
+      }catch{}
+    }
+    if(changed) console.log('Milestone copy migration complete: ' + changed + ' updates');
+  }catch(e){ console.error('Milestone copy migration failed:', e.message); }
 }
 
 export function getDb() { return db; }

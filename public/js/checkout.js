@@ -127,6 +127,7 @@ function kindLabel(k){
   if(k === 'theme') return 'Theme - Instant Download';
   if(k === 'offer') return 'Custom Offer';
   if(k === 'dm') return 'Custom Offer - From Messages';
+  if(k === 'plan_milestone') return 'Project Payment';
   return 'Launch Package';
 }
 function applyPrefill(item){
@@ -138,17 +139,81 @@ function applyPrefill(item){
     if(el && !el.value) el.value = String(value || '');
   });
 }
+function renderSchedule(item){
+  const rows = Array.isArray(item && item.schedule) ? item.schedule : [];
+  [$('#co-schedule'), $('#co-card-schedule')].filter(Boolean).forEach(box => {
+    box.textContent = '';
+    if(!rows.length){ box.classList.add('hidden'); return; }
+    const h = document.createElement('h4');
+    h.textContent = 'Payment schedule';
+    box.appendChild(h);
+    rows.forEach((m, i) => {
+      const row = document.createElement('div');
+      row.className = 'co-schedule-row' + (i === 0 ? ' is-today' : '');
+      const left = document.createElement('div');
+      const lab = document.createElement('span');
+      lab.className = 'co-sch-label';
+      lab.textContent = (m.label || m.key || 'Milestone') + ' · ' + (Number(m.percent) || 0) + '%';
+      left.appendChild(lab);
+      const meta = document.createElement('span');
+      meta.className = 'co-sch-meta';
+      meta.textContent = i === 0 ? ('Due today' + (m.due_text ? ' — ' + m.due_text : '')) : (m.due_text || '');
+      left.appendChild(meta);
+      const amt = document.createElement('span');
+      amt.className = 'co-sch-amt';
+      amt.textContent = m.amount_text || '';
+      row.appendChild(left); row.appendChild(amt);
+      box.appendChild(row);
+    });
+    if(item.plan_total_text){
+      const total = document.createElement('div');
+      total.className = 'co-note';
+      total.style.marginTop = '8px';
+      total.textContent = 'Plan total: ' + item.plan_total_text + ' · Schedule amounts are in USD.';
+      box.appendChild(total);
+    }
+    box.classList.remove('hidden');
+  });
+}
 function fillSummary(){
-  $('#co-item-kind').textContent = kindLabel(ITEM.kind);
+  const isDeposit = ITEM.kind === 'plan' && !!ITEM.plan_key;
+  const isMilestone = ITEM.kind === 'plan_milestone';
+  $('#co-item-kind').textContent = isDeposit ? 'Launch Package · ' + (ITEM.deposit_percent || '') + '% Deposit' : kindLabel(ITEM.kind);
   $('#co-item-name').textContent = ITEM.name || '';
   $('#co-item-desc').textContent = ITEM.description || '';
   $('#co-item-price').textContent = ITEM.price_text || '';
+  const tl = $('#co-total-label');
+  if(tl) tl.textContent = isDeposit ? 'Due today' : isMilestone ? 'Amount due' : 'Total';
   const cn = $('#co-cur-note');
-  if(cn) cn.textContent = 'One-time payment. No subscription.' + (ITEM.currency && ITEM.currency !== 'USD' ? ' You will be charged in ' + ITEM.currency + '.' : '');
+  if(cn){
+    if(isDeposit){
+      cn.textContent = 'Pay ' + (ITEM.price_text || '') + ' today (' + (ITEM.deposit_percent || 0) + '% deposit). Remaining milestones are below and in your Client Workspace.'
+        + (ITEM.currency && ITEM.currency !== 'USD' ? ' You will be charged in ' + ITEM.currency + '; schedule totals are in USD.' : '');
+    } else if(isMilestone){
+      cn.textContent = 'Applied to your project balance once payment is confirmed. Charged in ' + (ITEM.currency || 'USD') + '.';
+    } else {
+      cn.textContent = 'One-time payment. No subscription.' + (ITEM.currency && ITEM.currency !== 'USD' ? ' You will be charged in ' + ITEM.currency + '.' : '');
+    }
+  }
+  renderSchedule(ITEM);
   const img = $('#co-item-img');
   if(ITEM.preview_url){ img.src = ITEM.preview_url; img.alt = ITEM.name || ''; img.classList.remove('hidden'); }
   else img.classList.add('hidden');
-  $('#co-title').textContent = ITEM.kind === 'theme' ? 'Get the "' + ITEM.name + '" Theme' : ITEM.kind === 'offer' ? 'Order: ' + ITEM.name : ITEM.kind === 'dm' ? 'Pay for your custom order' : 'Get the ' + ITEM.name;
+  $('#co-title').textContent = isMilestone
+    ? 'Pay for ' + (ITEM.name || 'Your Project')
+    : ITEM.kind === 'theme' ? 'Get the "' + ITEM.name + '" Theme'
+      : ITEM.kind === 'offer' ? 'Order: ' + ITEM.name
+        : ITEM.kind === 'dm' ? 'Pay for your custom order'
+          : isDeposit ? 'Start your ' + (ITEM.plan_name || ITEM.name) + ' today'
+            : 'Get the ' + ITEM.name;
+  const sub = document.getElementById('co-subtitle');
+  if(sub){
+    sub.textContent = isDeposit
+      ? 'Pay your deposit securely today. Your remaining balance is split into milestones you can track in your Client Workspace.'
+      : isMilestone
+        ? 'Complete this milestone payment securely. Your Workspace balance updates as soon as payment is confirmed.'
+        : 'Pay securely - card, bank transfer, USSD and wallets. You get instant access the moment payment confirms.';
+  }
 }
 function validate(){
   let ok = true;
@@ -160,6 +225,13 @@ function validate(){
 }
 // ---- Step 1: create the order, then show the inline card form ----
 async function createOrder(){
+  if(ITEM && ITEM.precreated_order_ref){
+    ORDER_REF = ITEM.precreated_order_ref;
+    BUYER_EMAIL = (ITEM.prefill && ITEM.prefill.email) || BUYER_EMAIL;
+    BUYER_NAME = (ITEM.prefill && ITEM.prefill.name) || BUYER_NAME;
+    showCardView();
+    return;
+  }
   const msg = $('#co-form-msg');
   msg.textContent = '';
   if(!validate()) return;
@@ -246,10 +318,23 @@ window.addEventListener('message', (e) => {
   }catch{}
 });
 function showCardView(){
+  const isDeposit = ITEM.kind === 'plan' && !!ITEM.plan_key;
+  const isMilestone = ITEM.kind === 'plan_milestone';
   $('#co-card-ref').textContent = ORDER_REF;
-  $('#co-card-kind').textContent = kindLabel(ITEM.kind);
+  $('#co-card-kind').textContent = isDeposit ? 'Launch Package · ' + (ITEM.deposit_percent || 0) + '% Deposit' : kindLabel(ITEM.kind);
   $('#co-card-name').textContent = ITEM.name || '';
   $('#co-card-price').textContent = ITEM.price_text || '';
+  const ctl = $('#co-card-total-label');
+  if(ctl) ctl.textContent = isDeposit ? 'Due today' : isMilestone ? 'Amount due' : 'Total';
+  const cn = $('#co-card-note');
+  if(cn){
+    cn.textContent = isDeposit
+      ? 'Deposit only today. Remaining milestones are in your Client Workspace.'
+      : isMilestone
+        ? 'Applied to your project balance once confirmed. Charged in ' + (ITEM.currency || 'USD') + '.'
+        : 'One-time payment. No subscription.' + (ITEM.currency && ITEM.currency !== 'USD' ? ' You will be charged in ' + ITEM.currency + '.' : '');
+  }
+  renderSchedule(ITEM);
   const charge = ITEM.price_text || '';
   const startBtn = $('#co-flw-start-btn');
   if(startBtn){ startBtn.disabled = false; startBtn.textContent = 'Pay ' + charge + ' →'; }
@@ -370,14 +455,33 @@ function stopPolling(){ if(POLL_TIMER){ clearInterval(POLL_TIMER); POLL_TIMER = 
 function showSuccess(o){
   $('#co-success-ref').textContent = o.order_ref;
   $('#co-success-email').textContent = o.email || BUYER_EMAIL || '';
+  const planWrap = $('#co-plan-wrap');
+  const wsBtn = $('#co-workspace-btn');
+  const planNote = $('#co-plan-note');
   if(o.kind === 'theme' && o.download_url){
     $('#co-download-wrap').classList.remove('hidden');
-    $('#co-plan-wrap').classList.add('hidden');
+    planWrap?.classList.add('hidden');
     $('#co-download').href = o.download_url;
   } else {
-    $('#co-plan-wrap').classList.toggle('hidden', o.kind === 'dm');
+    const isMilestone = o.kind === 'plan_milestone';
+    const isPlan = o.kind === 'plan';
+    planWrap?.classList.toggle('hidden', o.kind === 'dm');
     $('#co-download-wrap').classList.add('hidden');
-    $('#co-plan-wa').href = waLink('Hi Nexatech! I just paid for the ' + o.item_name + ' (order ' + o.order_ref + '). What is the next step?');
+    if(wsBtn){
+      if(isMilestone){ wsBtn.classList.remove('hidden'); wsBtn.href = '/workspace#payments'; wsBtn.textContent = 'Back to Payments →'; }
+      else if(isPlan){ wsBtn.classList.remove('hidden'); wsBtn.href = '/workspace'; wsBtn.textContent = 'Open Client Workspace →'; }
+      else wsBtn.classList.add('hidden');
+    }
+    if(planNote){
+      planNote.textContent = isMilestone
+        ? 'Payment applied. Your updated balance and payment schedule are in your Client Workspace.'
+        : isPlan
+          ? 'Your deposit is received. If you are new, use the separate email we just sent to set your Workspace password, then get started in your Client Workspace.'
+          : 'Our team will reach out on WhatsApp within 24 hours to kick off your build.';
+    }
+    $('#co-plan-wa').href = waLink(isMilestone
+      ? 'Hi Nexatech! I just paid milestone ' + o.order_ref + ' (' + o.item_name + ').'
+      : 'Hi Nexatech! I just paid for the ' + o.item_name + ' (order ' + o.order_ref + '). What is the next step?');
   }
   $('#co-messages-wrap')?.classList.toggle('hidden', o.kind !== 'dm');
   show('co-success-view');
@@ -410,12 +514,22 @@ async function resumeByRef(ref){
       showError('This payment ' + o.status + '. Please start a new checkout from the site.');
       return;
     }
-    const ir = await apiFetch('/api/checkout/item?kind=' + encodeURIComponent(o.kind) + '&ref=' + encodeURIComponent(o.item_ref) + '&currency=' + encodeURIComponent(BUY_CUR), {}, 'item details');
+    const itemRef = o.kind === 'plan_milestone' ? o.order_ref : o.item_ref;
+    const ir = await apiFetch('/api/checkout/item?kind=' + encodeURIComponent(o.kind) + '&ref=' + encodeURIComponent(itemRef) + '&currency=' + encodeURIComponent(BUY_CUR), {}, 'item details');
     const ij = await readJson(ir, 'item details');
     if(!ir.ok) throw new Error(ij.error || 'Item not available.');
     ITEM = ij;
     applyPrefill(ITEM);
-    showCardView();
+    if(ITEM.precreated_order_ref){
+      ORDER_REF = ITEM.precreated_order_ref;
+      BUYER_EMAIL = (ITEM.prefill && ITEM.prefill.email) || BUYER_EMAIL;
+      BUYER_NAME = (ITEM.prefill && ITEM.prefill.name) || BUYER_NAME;
+      fillSummary();
+      showCardView();
+    } else {
+      fillSummary();
+      showCardView();
+    }
   }catch{
     showError('We could not find that order. It may have expired - please check out again.');
   }
@@ -553,11 +667,11 @@ function formatCardInputs(){
     }catch{ alert('Could not check status - try again in a moment.'); }
   });
   const q = new URLSearchParams(location.search);
-  await buyCurrency();
   const ref = (q.get('ref') || q.get('reference') || q.get('trxref') || '').trim();
-  if(ref){ await resumeByRef(ref); return; }
+  if(ref){ await buyCurrency(); await resumeByRef(ref); return; }
   const kind = (q.get('kind') || '').trim(), item = (q.get('item') || '').trim();
   if(!kind || !item){ showError('Choose a plan or theme first, then come back to pay.'); return; }
+  if(kind === 'plan_milestone') BUY_CUR = 'USD'; else await buyCurrency();
   try{
     const r = await apiFetch('/api/checkout/item?kind=' + encodeURIComponent(kind) + '&ref=' + encodeURIComponent(item) + '&currency=' + encodeURIComponent(BUY_CUR), {}, 'item details');
     const j = await readJson(r, 'item details');
@@ -565,7 +679,14 @@ function formatCardInputs(){
     ITEM = j;
     applyPrefill(ITEM);
     fillSummary();
-    show('co-form-view');
+    if(ITEM.precreated_order_ref){
+      ORDER_REF = ITEM.precreated_order_ref;
+      BUYER_EMAIL = (ITEM.prefill && ITEM.prefill.email) || BUYER_EMAIL;
+      BUYER_NAME = (ITEM.prefill && ITEM.prefill.name) || BUYER_NAME;
+      showCardView();
+    } else {
+      show('co-form-view');
+    }
   }catch(e){
     showError(e.message);
   }

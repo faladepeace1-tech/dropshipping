@@ -473,11 +473,9 @@ function applyMicroCopy(){
   setText('drawer-link-faq', T('nav_link_faq','FAQ'));
   setText('drawer-link-blog', T('nav_link_blog','Journal'));
   setText('nav-whatsapp', T('nav_whatsapp_label','WhatsApp'));
-  setText('nav-book', T('nav_book_label','Start a Chat'));
+  setText('nav-book', T('nav_book_label','Get started'));
   setText('drawer-wa', T('nav_whatsapp_label','WhatsApp'));
-  setText('drawer-book', T('nav_book_label','Start a Chat'));
-  setText('nav-workspace', T('nav_workspace_label','Client Login'));
-  setText('drawer-workspace', T('nav_workspace_label','Client Login'));
+  setText('drawer-book', T('nav_book_label','Get started'));
   setText('footer-link-portfolio', T('nav_link_portfolio','Work'));
   setText('footer-link-proof', T('nav_link_proof','Proof'));
   setText('footer-link-pricing', T('nav_link_pricing','Pricing'));
@@ -563,7 +561,7 @@ function applyMicroCopy(){
   setText('view-full-team', T('team_view_all','View full team')+' →');
   setText('mentorship-wa', T('mentorship_cta','Chat about Mentorship')+' →');
   setText('cta-wa', T('cta_whatsapp_label','Chat on WhatsApp'));
-  setText('cta-book', T('cta_book_label','Start a Chat')+' →');
+  setText('cta-book', T('cta_book_label','Get started')+' →');
   setText('footer-tagline', T('footer_tagline','We build, launch and hand over dropshipping stores. You own the store.'));
   setText('footer-quick-links', T('footer_quick_links','Quick Links'));
   setText('footer-contact-h', T('footer_contact','Contact'));
@@ -630,20 +628,20 @@ async function loadContent(){
   CONTENT=j.content || {};
   applyTheme(CONTENT);
   const waNum=CONTENT.whatsapp_number||'447411200927';
-  const chatLink='/messages';
-  const legacyCta=/^(Talk to Us Directly|Chat on WhatsApp)$/i;
-  const heroSecondary = CONTENT.hero_cta_secondary && !legacyCta.test(CONTENT.hero_cta_secondary.trim()) ? CONTENT.hero_cta_secondary : 'Chat with us';
+  const signupLink='/workspace/signup';
+  const legacyCta=/^(Talk to Us Directly|Chat on WhatsApp|Chat with us|Start a Chat|Start a chat)$/i;
+  const heroSecondary = CONTENT.hero_cta_secondary && !legacyCta.test(CONTENT.hero_cta_secondary.trim()) ? CONTENT.hero_cta_secondary : 'Get started';
   const heroBook = CONTENT.hero_cta_primary && !legacyCta.test(CONTENT.hero_cta_primary.trim()) ? CONTENT.hero_cta_primary : 'See pricing';
   const heroBookEl=document.getElementById('hero-book');
   if(heroBookEl){ heroBookEl.innerHTML=sanitize(heroBook)+' <span aria-hidden="true">→</span>'; heroBookEl.href='/pricing'; heroBookEl.removeAttribute('target'); heroBookEl.removeAttribute('rel'); }
   const heroSecondaryEl=document.getElementById('hero-pricing');
-  if(heroSecondaryEl){ heroSecondaryEl.innerHTML=sanitize(heroSecondary)+' <span aria-hidden="true">→</span>'; heroSecondaryEl.href=whatsappLink(waNum, 'Hi Nexatech! Quick question about your store packages.'); heroSecondaryEl.target='_blank'; heroSecondaryEl.rel='noopener'; }
+  if(heroSecondaryEl){ heroSecondaryEl.innerHTML=sanitize(heroSecondary)+' <span aria-hidden="true">→</span>'; heroSecondaryEl.href=signupLink; heroSecondaryEl.removeAttribute('target'); heroSecondaryEl.removeAttribute('rel'); }
   const navWa=document.getElementById('nav-whatsapp'); if(navWa) navWa.href=whatsappLink(waNum, `Hi Nexatech! Quick question about your store packages.`);
   const drawerWa=document.getElementById('drawer-wa'); if(drawerWa) drawerWa.href=whatsappLink(waNum, `Hi Nexatech! Quick question about your store packages.`);
   const ctaWa=document.getElementById('cta-wa'); if(ctaWa) ctaWa.href=whatsappLink(waNum, `Hi Nexatech! I'm ready to own a store that sells what's the next step?`);
   for(const sel of ['#nav-book','#drawer-book','#cta-book']){
     const el=document.querySelector(sel);
-    if(el){ el.href=chatLink; el.removeAttribute('target'); el.removeAttribute('rel'); }
+    if(el){ el.href=signupLink; el.removeAttribute('target'); el.removeAttribute('rel'); }
   }
   for(const id of ['nav-whatsapp','nav-book','hero-book','hero-pricing','cta-wa','cta-book','mentorship-wa']){
     const el=document.getElementById(id);

@@ -7,6 +7,7 @@ import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
 import { dmGoogleConfig, buildGoogleAuthUrl, validateGoogleProfile, exchangeGoogleCode } from './dm-auth.js';
 import { registerWorkspaceProjectRoutes } from './workspace-projects.js';
+import { snapshotFromOrder, formatUsd } from './workspace-payments.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -783,12 +784,69 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
     }
   });
 
-  registerWorkspaceProjectRoutes({
+  const projectApi = registerWorkspaceProjectRoutes({
     app, db, siteUrl: publicSite, env, brandName, secret, requireUser, requireCsrf, requireAdmin,
     publicWorkspaceUser, issueToken, sendWorkspaceEmail, sendGmailRaw, devTokens,
     normalizeEmail: normalizeWorkspaceEmail, hashPassword: hashWorkspacePassword, validatePassword: validateWorkspacePassword,
     dmBridge
   });
 
-  return { loadSession, csrfMatches, clearSessionCookies, sendPage };
+  // Called after a plan deposit order is marked paid: auto-onboard the buyer
+  // into the Workspace, send the set-password invite and attach the schedule.
+  async function onPlanDepositPaid(order){
+    try{
+      const snap = snapshotFromOrder(order);
+      if(!snap) return null;
+      const email = normalizeWorkspaceEmail(order.customer_email);
+      if(!email){ console.error('workspace onboarding skipped: order has no valid email', order.order_ref || ''); return null; }
+      let user = await db.prepare('SELECT * FROM workspace_users WHERE email=?').get(email);
+      let inviteUrl = '';
+      let inviteSent = false;
+      const name = String(order.customer_name || '').trim().slice(0, 120) || email.split('@')[0];
+      if(!user){
+        try{
+          await db.prepare("INSERT INTO workspace_users (name,email,password_hash,role,email_verified_at,created_at) VALUES (?,?,?,?,?,?)")
+            .run(name, email, '', 'client', null, new Date().toISOString());
+        }catch(error){
+          if(!/unique|duplicate/i.test(error.message || '')) throw error;
+        }
+        user = await db.prepare('SELECT * FROM workspace_users WHERE email=?').get(email);
+      }
+      if(user && !user.email_verified_at && !String(user.password_hash || '')){
+        const raw = await issueToken(user.id, 'password_reset', 7 * 24 * 60 * 60 * 1000);
+        inviteUrl = `${publicSite}/workspace/reset/${encodeURIComponent(raw)}`;
+        try{
+          const deposit = snap.milestones.find((m) => m.key === 'deposit');
+          const depositText = formatUsd(deposit?.amount_cents || 0);
+          const remaining = snap.milestones.filter((m) => m.key !== 'deposit').map((m) => `${m.label}: ${m.percent}%`).join(', ');
+          await sendWorkspaceEmail({
+            to: user.email,
+            subject: `Your ${brandName} Client Workspace is ready`,
+            html: `<div style="font-family:Inter,Arial,sans-serif;line-height:1.6;color:#101a3a"><h2>Your Client Workspace is ready</h2><p>Hi ${escapeHtml(name)}, we received your ${escapeHtml(depositText)} deposit for the ${escapeHtml(snap.plan_name)}. Your project is now in your Client Workspace.</p><p>Set your password to see your build stages, next steps and payment schedule${remaining ? ` (${escapeHtml(remaining)})` : ''}.</p><p><a href="${escapeHtml(inviteUrl)}" style="display:inline-block;background:#c8323e;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:700">Set your password</a></p><p>This link expires in 7 days.</p></div>`,
+            text: `Hi ${name}, we received your ${depositText} deposit for the ${snap.plan_name}. Set your password to open your Client Workspace: ${inviteUrl}\n\nThis link expires in 7 days.`,
+            brandName, sendGmailRaw, env
+          });
+          inviteSent = true;
+        }catch(error){
+          console.error('workspace onboarding invite email failed:', error.message);
+        }
+      }
+      const project = user ? await projectApi.applyOrderScheduleToProject(user.id, order) : null;
+      return { userId: user?.id || null, projectId: project?.id || null, invite_sent: inviteSent, ...(devTokens && inviteUrl ? { invite_url: inviteUrl } : {}) };
+    }catch(error){
+      console.error('workspace onboarding from paid plan order failed:', error.message);
+      return null;
+    }
+  }
+
+  async function onPlanMilestonePaid(order){
+    try{
+      return await projectApi.markMilestonePaidFromOrder(order);
+    }catch(error){
+      console.error('workspace milestone payment update failed:', error.message);
+      return null;
+    }
+  }
+
+  return { loadSession, csrfMatches, clearSessionCookies, sendPage, onPlanDepositPaid, onPlanMilestonePaid };
 }

@@ -38,7 +38,7 @@
     <div class="co-grid">
       <form class="co-card" id="co-form" novalidate>
         <h3 style="margin:0 0 4px">Your details</h3>
-        <p class="sub" style="margin:0 0 14px;font-size:13px">We send your receipt and download link here.</p>
+        <p class="sub" style="margin:0 0 14px;font-size:13px">We send your receipt and next steps here.</p>
         <div class="field"><label for="co-name">Full Name *</label><input id="co-name" name="name" required placeholder="Ada Lovelace" autocomplete="name"><small>Required</small></div>
         <div class="field"><label for="co-email">Email *</label><input id="co-email" name="email" type="email" required placeholder="you@example.com" autocomplete="email"><small>Enter a valid email</small></div>
         
@@ -56,8 +56,9 @@
         <div class="co-kind" id="co-item-kind">Plan</div>
         <div class="co-item-name" id="co-item-name">-</div>
         <p class="co-item-desc" id="co-item-desc"></p>
-        <div class="co-total"><span>Total</span><strong id="co-item-price">-</strong></div>
+        <div class="co-total"><span id="co-total-label">Total</span><strong id="co-item-price">-</strong></div>
         <div class="co-note" id="co-cur-note">One-time payment. No subscription.</div>
+        <div id="co-schedule" class="co-schedule hidden"></div>
       </aside>
     </div>
   </div>
@@ -87,8 +88,9 @@
         <h3 style="margin:0 0 10px">Order summary</h3>
         <div class="co-kind" id="co-card-kind">Plan</div>
         <div class="co-item-name" id="co-card-name">-</div>
-        <div class="co-total"><span>Total</span><strong id="co-card-price">-</strong></div>
-        <div class="co-note">One-time payment. No subscription.</div>
+        <div class="co-total"><span id="co-card-total-label">Total</span><strong id="co-card-price">-</strong></div>
+        <div class="co-note" id="co-card-note">One-time payment. No subscription.</div>
+        <div id="co-card-schedule" class="co-schedule hidden"></div>
       </aside>
     </div>
   </div>
@@ -134,8 +136,11 @@
       <p class="sub" style="margin:10px 0 0;font-size:12px">Keep this page bookmarked - this link is your access key.</p>
     </div>
     <div id="co-plan-wrap" class="hidden" style="margin-top:14px">
-      <p class="sub" style="margin:0 0 12px">Our team will reach out on WhatsApp within 24 hours to kick off your build.</p>
-      <a class="btn btn-primary btn-glow" id="co-plan-wa" href="#" target="_blank" rel="noopener">Chat on WhatsApp &rarr;</a>
+      <p class="sub" id="co-plan-note" style="margin:0 0 12px">Our team will reach out on WhatsApp within 24 hours to kick off your build.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+        <a class="btn btn-primary btn-glow hidden" id="co-workspace-btn" href="/workspace">Open Client Workspace &rarr;</a>
+        <a class="btn btn-ghost" id="co-plan-wa" href="#" target="_blank" rel="noopener">Chat on WhatsApp &rarr;</a>
+      </div>
     </div>
     <div id="co-messages-wrap" class="hidden" style="margin-top:12px">
       <a class="btn btn-ghost" href="/messages">Back to Messages</a>

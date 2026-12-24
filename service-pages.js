@@ -419,7 +419,7 @@ function shell({ title, description, canonical, jsonLdMarkup, body, siteUrl, ogT
 ${jsonLdMarkup}
 </head>
 <body class="nx-page">
-<header class="nx-head"><div class="container nx-head-inner"><a class="nx-logo" href="/">NEXATECH</a><nav class="nx-nav" aria-label="Primary"><a href="/">Home</a><a href="/pricing">Pricing</a><a href="/themes">Themes</a><a href="/services">Services</a><a href="/tools">Tools</a><a href="/faq">FAQ</a><a class="nx-cta" href="/messages">Start a Chat</a></nav></div></header>
+<header class="nx-head"><div class="container nx-head-inner"><a class="nx-logo" href="/">NEXATECH</a><nav class="nx-nav" aria-label="Primary"><a href="/">Home</a><a href="/pricing">Pricing</a><a href="/themes">Themes</a><a href="/services">Services</a><a href="/tools">Tools</a><a href="/faq">FAQ</a><a class="nx-cta" href="/workspace/signup">Get started</a></nav></div></header>
 ${body}
 <footer class="nx-foot"><div class="container nx-foot-inner"><span>&copy; <span id="year"></span> Nexatech Dropshipping. Serving clients worldwide.</span><span><a href="/privacy.html">Privacy</a> &middot; <a href="/terms.html">Terms</a> &middot; <a href="/services">Services</a> &middot; <a href="/tools">Tools</a> &middot; <a href="/blog">Blog</a> &middot; <a href="/faq">FAQ</a></span></div></footer>
 <script>document.getElementById('year').textContent=new Date().getFullYear();</script>
@@ -615,7 +615,7 @@ export function renderServicesHub(siteUrlInput) {
     </div>
     <h2 class="nx-h2">Not sure which service fits?</h2>
     <p>Compare <a href="/pricing">dropshipping store setup packages</a>, browse <a href="/themes">ready-made themes</a>, read the <a href="/faq">setup FAQ</a>, or use the free <a href="/tools">dropshipping calculators</a> to check your numbers before you commit.</p>
-    <p><a class="nx-btn" href="/messages">Start a Chat</a> <a class="nx-btn-ghost" href="/pricing">Compare Pricing</a></p>
+    <p><a class="nx-btn" href="/workspace/signup">Get started</a> <a class="nx-btn-ghost" href="/pricing">Compare Pricing</a></p>
     <section class="nx-card" style="margin-top:30px">
       <h2 class="nx-h3" style="margin-top:0">More from Nexatech</h2>
       <p class="nx-muted"><a href="/blog">Dropshipping guides</a> &middot; <a href="/blog/countries">Country guides</a> &middot; <a href="/why-nexatech">Why Nexatech</a> &middot; <a href="/nexatech-message">Windows app</a></p>
@@ -658,7 +658,7 @@ export function renderServicePage(serviceItem, siteUrlInput) {
     <p class="nx-kicker">${esc(serviceItem.kicker)}</p>
     <h1 class="nx-h1">${esc(serviceItem.h1)}</h1>
     <p class="nx-lead">${esc(serviceItem.lead)}</p>
-    <p style="margin-top:22px"><a class="nx-btn" href="/messages">Start a Chat</a> <a class="nx-btn-ghost" href="/pricing">Compare Pricing</a> <a class="nx-btn-ghost" href="/services">All Services</a></p>
+    <p style="margin-top:22px"><a class="nx-btn" href="/workspace/signup">Get started</a> <a class="nx-btn-ghost" href="/pricing">Compare Pricing</a> <a class="nx-btn-ghost" href="/services">All Services</a></p>
     <div class="nx-card" style="margin-top:24px">
       <strong>Quick answer:</strong> ${esc(serviceItem.quickAnswer)}
     </div>
@@ -688,7 +688,7 @@ export function renderServicePage(serviceItem, siteUrlInput) {
     </div>
     ${relatedServiceCards(serviceItem, siteUrl)}
     ${blogLinks(serviceItem, siteUrl)}
-    <p style="margin-top:28px"><a class="nx-btn" href="/messages">Start a Chat</a> <a class="nx-btn-ghost" href="/pricing">View Pricing &amp; Order</a></p>
+    <p style="margin-top:28px"><a class="nx-btn" href="/workspace/signup">Get started</a> <a class="nx-btn-ghost" href="/pricing">View Pricing &amp; Order</a></p>
   </div>
 </main>`;
   return shell({ title: serviceItem.metaTitle, description: serviceItem.description, canonical, jsonLdMarkup: jsonLd(graph), body, siteUrl });

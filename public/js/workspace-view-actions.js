@@ -12,13 +12,15 @@ function metaRows(meta) {
   return `<dl class="ws-details ws-approval-meta">${entries.map(([k, v]) => `<div><dt>${esc(k.replace(/_/g, ' '))}</dt><dd>${esc(String(v))}</dd></div>`).join('')}</dl>`;
 }
 
-function approvalCard(a, ctx) {
+export function approvalCard(a, ctx) {
   const p = ctx.data.project || {};
   const pending = a.status === 'pending';
   const preview = imageUrl(a.preview_url);
   const atLimit = Number(p.revisions_used) >= Number(p.revision_limit);
+  const kindKey = String(a.kind || 'product').toLowerCase();
+  const kindText = { niche: 'Niche', product: 'Products', products: 'Products', design: 'Design', designs: 'Design', document: 'Document', documents: 'Document' }[kindKey] || 'Review';
   return `<article class="ws-card ws-approval-card" data-approval-id="${a.id}">
-    <div class="ws-approval-top"><div class="ws-badge-row">${badge(String(a.kind || 'product'), a.kind === 'design' ? 'Design' : 'Product')}${badge(a.status, a.status.replace(/_/g, ' '))}</div><time>${esc(dateTime(a.created_at))}</time></div>
+    <div class="ws-approval-top"><div class="ws-badge-row">${badge(kindKey, kindText)}${badge(a.status, a.status.replace(/_/g, ' '))}</div><time>${esc(dateTime(a.created_at))}</time></div>
     <h3>${esc(a.title)}</h3>
     ${a.description ? `<p class="ws-preline">${esc(a.description)}</p>` : ''}
     ${metaRows(a.meta)}
@@ -211,15 +213,8 @@ export function renderActionView(id, ctx) {
   return fn ? fn(ctx) : '';
 }
 
-function mountApprovals(ctx) {
-  const tabs = [...ctx.root.querySelectorAll('[data-approval-tab]')];
-  const panels = [...ctx.root.querySelectorAll('[data-approval-panel]')];
-  tabs.forEach((btn) => btn.addEventListener('click', () => {
-    const tab = btn.dataset.approvalTab;
-    tabs.forEach((b) => { const on = b === btn; b.classList.toggle('is-active', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
-    panels.forEach((p) => { p.hidden = p.dataset.approvalPanel !== tab; });
-  }));
-  ctx.root.querySelectorAll('[data-decision]').forEach((btn) => btn.addEventListener('click', async () => {
+export function bindApprovalDecisions(root, ctx) {
+  root.querySelectorAll('[data-decision]').forEach((btn) => btn.addEventListener('click', async () => {
     const card = btn.closest('[data-approval-id]');
     const id = card?.dataset.approvalId;
     if (!id) return;
@@ -243,6 +238,17 @@ function mountApprovals(ctx) {
       ctx.notify(error.message || 'Could not save your decision.', true);
     }
   }));
+}
+
+function mountApprovals(ctx) {
+  const tabs = [...ctx.root.querySelectorAll('[data-approval-tab]')];
+  const panels = [...ctx.root.querySelectorAll('[data-approval-panel]')];
+  tabs.forEach((btn) => btn.addEventListener('click', () => {
+    const tab = btn.dataset.approvalTab;
+    tabs.forEach((b) => { const on = b === btn; b.classList.toggle('is-active', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+    panels.forEach((p) => { p.hidden = p.dataset.approvalPanel !== tab; });
+  }));
+  bindApprovalDecisions(ctx.root, ctx);
   return () => {};
 }
 

@@ -1,9 +1,15 @@
 import crypto from 'crypto';
 import express from 'express';
+import {
+  PLAN_KEYS, PLAN_NAMES, normalizePlanKey, buildScheduleSnapshot, parseScheduleSnapshot, snapshotFromOrder,
+  getProjectMilestones, serializeMilestone, scheduleSummary, refreshMilestoneDue, ensureProjectMilestones,
+  markMilestonePaid, refreshMilestoneStatusAfterPayment, blockingMilestoneUnpaid, formatUsd
+} from './workspace-payments.js';
 
 const STAGE_DEFS = [
-  { key: 'research', title: 'Product Research', description: 'Niche validation, product shortlist, competitor and margin checks.' },
-  { key: 'build', title: 'Store Design & Build', description: 'Theme setup, pages, copywriting and product uploads.' },
+  { key: 'niche', title: 'Choose Your Niche', description: 'Pick a validated niche, audience and product direction for your store.' },
+  { key: 'products', title: 'Products Listing', description: 'Product shortlist, supplier options, pricing and margin checks.' },
+  { key: 'design', title: 'Store Design & Build', description: 'Theme setup, design, pages, copywriting and product uploads.' },
   { key: 'suppliers', title: 'Suppliers & Payments', description: 'Supplier connections, shipping profiles, payment gateways and test orders.' },
   { key: 'launch', title: 'Testing & Launch', description: 'Final quality checks, launch and handover walkthrough.' }
 ];
@@ -256,12 +262,50 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
   }
 
   async function ensureStages(projectId) {
+    // Migrate legacy 4-stage projects (research, build, suppliers, launch) to
+    // the 5-stage build flow in place so statuses, notes and timestamps survive.
+    const legacyResearch = await db.prepare("SELECT * FROM workspace_stages WHERE project_id=? AND stage_key='research'").get(projectId);
+    const nicheRow = await db.prepare("SELECT * FROM workspace_stages WHERE project_id=? AND stage_key='niche'").get(projectId);
+    if (legacyResearch) {
+      if (!nicheRow) {
+        await db.prepare("UPDATE workspace_stages SET stage_key='niche', title=?, description=?, sort_order=0, updated_at=? WHERE id=?")
+          .run(STAGE_DEFS[0].title, STAGE_DEFS[0].description, nowIso(), legacyResearch.id);
+      } else {
+        if (legacyResearch.admin_note && !(nicheRow.admin_note || '').trim()) {
+          await db.prepare('UPDATE workspace_stages SET admin_note=?, updated_at=? WHERE id=?').run(legacyResearch.admin_note, nowIso(), nicheRow.id);
+        }
+        await db.prepare('DELETE FROM workspace_stages WHERE id=?').run(legacyResearch.id);
+      }
+    }
+    const legacyBuild = await db.prepare("SELECT * FROM workspace_stages WHERE project_id=? AND stage_key='build'").get(projectId);
+    const designRow = await db.prepare("SELECT * FROM workspace_stages WHERE project_id=? AND stage_key='design'").get(projectId);
+    if (legacyBuild) {
+      if (!designRow) {
+        await db.prepare("UPDATE workspace_stages SET stage_key='design', title=?, description=?, sort_order=2, updated_at=? WHERE id=?")
+          .run(STAGE_DEFS[2].title, STAGE_DEFS[2].description, nowIso(), legacyBuild.id);
+      } else {
+        if (legacyBuild.admin_note && !(designRow.admin_note || '').trim()) {
+          await db.prepare('UPDATE workspace_stages SET admin_note=?, updated_at=? WHERE id=?').run(legacyBuild.admin_note, nowIso(), designRow.id);
+        }
+        await db.prepare('DELETE FROM workspace_stages WHERE id=?').run(legacyBuild.id);
+      }
+    }
     for (let i = 0; i < STAGE_DEFS.length; i++) {
       const def = STAGE_DEFS[i];
-      const existing = await db.prepare('SELECT id FROM workspace_stages WHERE project_id=? AND stage_key=?').get(projectId, def.key);
+      const existing = await db.prepare('SELECT * FROM workspace_stages WHERE project_id=? AND stage_key=?').get(projectId, def.key);
       if (!existing) {
-        await db.prepare('INSERT INTO workspace_stages (project_id,stage_key,title,description,status,sort_order,updated_at) VALUES (?,?,?,?,?,?,?)')
-          .run(projectId, def.key, def.title, def.description, 'pending', i, nowIso());
+        let status = 'pending';
+        let startedAt = null;
+        let completedAt = null;
+        if (def.key === 'products' && legacyBuild) {
+          status = legacyBuild.status === 'completed' ? 'completed' : legacyBuild.status === 'in_progress' ? 'in_progress' : 'pending';
+          startedAt = legacyBuild.started_at || null;
+          completedAt = status === 'completed' ? (legacyBuild.completed_at || legacyBuild.started_at || nowIso()) : null;
+        }
+        await db.prepare('INSERT INTO workspace_stages (project_id,stage_key,title,description,status,sort_order,started_at,completed_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
+          .run(projectId, def.key, def.title, def.description, status, i, startedAt, completedAt, nowIso());
+      } else if (Number(existing.sort_order) !== i) {
+        await db.prepare('UPDATE workspace_stages SET sort_order=? WHERE id=?').run(i, existing.id);
       }
     }
   }
@@ -350,6 +394,88 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
     return !contract || contract.status !== 'signed';
   }
 
+  function invoicesByMilestone(invoices) {
+    const map = new Map();
+    for (const inv of invoices || []) {
+      const mid = Number(inv.milestone_id) || 0;
+      if (!mid || inv.status === 'void') continue;
+      if (!map.has(mid)) map.set(mid, inv);
+    }
+    return map;
+  }
+
+  function milestoneOut(project, row, invoiceMap, { adminPdf = false } = {}) {
+    const out = serializeMilestone(row, project);
+    const inv = invoiceMap?.get(Number(row.id));
+    if (inv) {
+      out.invoice_id = inv.id;
+      out.invoice_number = inv.number;
+      out.invoice_status = inv.status;
+      out.invoice_pdf_url = adminPdf ? `/api/workspace/admin/invoices/${inv.id}/pdf` : `/api/workspace/invoices/${inv.id}/pdf`;
+    }
+    return out;
+  }
+
+  async function applyOrderScheduleToProject(userId, order) {
+    if (!userId || !order) return null;
+    const snap = snapshotFromOrder(order);
+    if (!snap) return null;
+    const project = await ensureProject(userId);
+    let rows = await getProjectMilestones(db, project.id);
+    const created = !rows.length;
+    if (created) {
+      rows = await ensureProjectMilestones(db, project, { snapshot: snap, paidOrder: order });
+      if (!rows.length) return project;
+      const now = nowIso();
+      await db.prepare('UPDATE workspace_projects SET package_name=?, package_price_cents=?, currency=?, source_order_id=COALESCE(source_order_id, ?), updated_at=? WHERE id=?')
+        .run(String(project.package_name || '').trim() || snap.plan_name, snap.total_cents, 'USD', order.id || null, now, project.id);
+      await addTimeline(project.id, { type: 'payment', title: 'Payment schedule created', body: `${snap.plan_name}: ${snap.milestones.map((m) => `${m.label} ${m.percent}%`).join(' · ')}`, actorId: null });
+      await addActivity(project.id, null, 'payment_schedule_created', `${snap.plan_name} (${formatUsd(snap.total_cents)})`);
+      if (String(order.status || '') === 'paid') {
+        const deposit = snap.milestones.find((m) => m.key === 'deposit');
+        await addActivity(project.id, null, 'milestone_paid', `Deposit: ${formatUsd(deposit?.amount_cents || 0)} (${order.order_ref})`);
+      }
+    } else {
+      const now = nowIso();
+      if (!project.plan_key) {
+        await db.prepare('UPDATE workspace_projects SET plan_key=?, updated_at=? WHERE id=?').run(snap.plan_key, now, project.id);
+      }
+      if (String(order.status || '') === 'paid') {
+        const deposit = rows.find((r) => r.milestone_key === 'deposit');
+        if (deposit && deposit.status !== 'paid') {
+          const res = await markMilestonePaid(db, deposit, { orderRef: order.order_ref, method: 'flutterwave', paidAt: order.paid_at });
+          if (res.changed) {
+            await refreshMilestoneStatusAfterPayment(db, project.id, deposit.label, deposit.amount_cents, 'Flutterwave');
+            await addActivity(project.id, null, 'milestone_paid', `${deposit.label}: ${formatUsd(deposit.amount_cents)} (${order.order_ref})`);
+          }
+        }
+      }
+    }
+    return project;
+  }
+
+  async function markMilestonePaidFromOrder(order) {
+    if (!order || String(order.kind || '').toLowerCase() !== 'plan_milestone') return null;
+    const itemRef = String(order.item_ref || '');
+    const sep = itemRef.indexOf(':');
+    if (sep <= 0) return null;
+    const projectId = intValue(itemRef.slice(0, sep), 0, 1);
+    const key = itemRef.slice(sep + 1).trim();
+    const project = projectId ? await db.prepare('SELECT * FROM workspace_projects WHERE id=?').get(projectId) : null;
+    if (!project || !key) return null;
+    const row = await db.prepare('SELECT * FROM workspace_payment_milestones WHERE project_id=? AND milestone_key=?').get(project.id, key);
+    if (!row) return null;
+    const res = await markMilestonePaid(db, row, { orderRef: order.order_ref, method: 'flutterwave', paidAt: order.paid_at });
+    if (res.changed) {
+      await refreshMilestoneStatusAfterPayment(db, project.id, row.label, row.amount_cents, 'Flutterwave');
+      await addActivity(project.id, null, 'milestone_paid', `${row.label}: ${formatUsd(row.amount_cents)} (${order.order_ref})`);
+      try {
+        await db.prepare("UPDATE orders SET status='cancelled' WHERE kind='plan_milestone' AND item_ref=? AND status='pending' AND order_ref<>?").run(itemRef, order.order_ref);
+      } catch {}
+    }
+    return { projectId: project.id, projectUserId: project.user_id, key, changed: res.changed, alreadyPaid: !res.changed };
+  }
+
   async function loadTickets(projectId) {
     const tickets = await db.prepare('SELECT * FROM workspace_tickets WHERE project_id=? ORDER BY id DESC').all(projectId);
     const replies = await db.prepare('SELECT * FROM workspace_ticket_replies WHERE project_id=? ORDER BY id ASC').all(projectId);
@@ -382,16 +508,24 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
     const support = supportState(project);
     const learnRows = await db.prepare('SELECT id,title,description,category,kind,url,content,sort_order FROM workspace_learn_resources WHERE published=1 ORDER BY sort_order ASC, id ASC').all();
     const review = await db.prepare('SELECT * FROM workspace_reviews WHERE project_id=?').get(project.id);
-    const paidCents = invoices.filter((inv) => inv.status === 'paid').reduce((sum, inv) => sum + (Number(inv.amount_cents) || 0), 0);
-    const invoicedCents = invoices.filter((inv) => inv.status !== 'void' && inv.status !== 'draft').reduce((sum, inv) => sum + (Number(inv.amount_cents) || 0), 0);
-    const totalCents = Number(project.package_price_cents) || invoicedCents;
+    const invoicePaidCents = invoices.filter((inv) => inv.status === 'paid').reduce((sum, inv) => sum + (Number(inv.amount_cents) || 0), 0);
+    const invoiceInvoicedCents = invoices.filter((inv) => inv.status !== 'void' && inv.status !== 'draft').reduce((sum, inv) => sum + (Number(inv.amount_cents) || 0), 0);
+    const milestoneRows = await refreshMilestoneDue(db, project, { approvals });
+    const invoiceMap = invoicesByMilestone(invoices);
+    const milestoneList = milestoneRows.map((row) => milestoneOut(project, row, invoiceMap));
+    const scheduled = milestoneRows.length > 0;
+    const paySummary = scheduleSummary(milestoneRows, Number(project.package_price_cents) || invoiceInvoicedCents, invoicePaidCents);
+    const totalCents = paySummary.total_cents;
+    const paidCents = paySummary.paid_cents;
     const current = stages.find((s) => s.status === 'in_progress') || stages.find((s) => s.status !== 'completed') || stages[stages.length - 1] || null;
     const handoverDone = !!project.handover_completed_at;
+    const nextDue = scheduled ? (milestoneList.find((m) => m.status === 'due') || milestoneList.find((m) => m.status === 'upcoming') || null) : null;
     return {
       ok: true,
       project: {
         id: project.id, package_name: project.package_name || '', package_price_cents: Number(project.package_price_cents) || 0,
-        currency: project.currency || 'USD', start_date: dateOnly(project.start_date), launch_date: dateOnly(project.launch_date),
+        currency: project.currency || 'USD', plan_key: project.plan_key || '',
+        start_date: dateOnly(project.start_date), launch_date: dateOnly(project.launch_date),
         support_days: intValue(project.support_days, 30, 0, 3650), revision_limit: intValue(project.revision_limit, 2, 0, 100),
         revisions_used: intValue(project.revisions_used, 0, 0, 100), contract_required: !!Number(project.contract_required),
         status: project.status || 'active', handover_completed_at: toIso(project.handover_completed_at), days_remaining: daysRemaining(project),
@@ -400,11 +534,19 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
         created_at: toIso(project.created_at), updated_at: toIso(project.updated_at)
       },
       summary: {
-        total_cents: totalCents, paid_cents: paidCents, balance_cents: Math.max(0, totalCents - paidCents),
+        total_cents: totalCents, paid_cents: paidCents, balance_cents: paySummary.balance_cents,
+        payment_due: !!paySummary.payment_due, payment_due_cents: Number(paySummary.due_cents) || 0,
+        handover_blocked: !!paySummary.handover_blocked, payment_scheduled: scheduled,
         pending_approvals: approvals.filter((a) => a.status === 'pending').length,
         open_tickets: tickets.filter((t) => !['resolved', 'closed'].includes(t.status)).length,
         onboarding_complete: !!onboardingRow.completed_at, handover_done: handoverDone,
         handover_completed: handover.filter((i) => i.status === 'completed').length, handover_total: handover.length
+      },
+      payments: {
+        scheduled, plan_key: project.plan_key || '', plan_name: project.package_name || '',
+        currency: 'USD', total_cents: totalCents, paid_cents: paidCents, balance_cents: paySummary.balance_cents,
+        due_cents: Number(paySummary.due_cents) || 0, payment_due: !!paySummary.payment_due,
+        handover_blocked: !!paySummary.handover_blocked, next_due: nextDue, milestones: milestoneList
       },
       stages: stages.map((s) => ({
         id: s.id, key: s.stage_key, title: s.title, description: s.description || '', status: s.status, admin_note: s.admin_note || '',
@@ -421,8 +563,8 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
       invoices: invoices.map((inv) => ({
         id: inv.id, number: inv.number, description: inv.description || '', amount_cents: Number(inv.amount_cents) || 0,
         currency: inv.currency || 'USD', status: inv.status, due_date: dateOnly(inv.due_date), issued_at: toIso(inv.issued_at),
-        paid_at: toIso(inv.paid_at), payment_method: inv.payment_method || '', notes: inv.notes || '', created_at: toIso(inv.created_at),
-        pdf_url: `/api/workspace/invoices/${inv.id}/pdf`
+        paid_at: toIso(inv.paid_at), payment_method: inv.payment_method || '', notes: inv.notes || '', milestone_id: inv.milestone_id || null,
+        created_at: toIso(inv.created_at), pdf_url: `/api/workspace/invoices/${inv.id}/pdf`
       })),
       contract: contract ? {
         id: contract.id, title: contract.title || 'Client Services Agreement', scope: contract.scope || '', timeline: contract.timeline || '',
@@ -464,7 +606,7 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
       user_id: user.id, name: user.name || '', email: user.email || '', role: user.role || 'client', email_verified: !!user.email_verified_at,
       avatar_url: user.avatar_url || '', created_at: toIso(user.created_at), last_login: toIso(user.last_login), project_id: project.id,
       package_name: project.package_name || '', package_price_cents: Number(project.package_price_cents) || 0, currency: project.currency || 'USD',
-      start_date: dateOnly(project.start_date), launch_date: dateOnly(project.launch_date), status: project.status || 'active',
+      plan_key: project.plan_key || '', start_date: dateOnly(project.start_date), launch_date: dateOnly(project.launch_date), status: project.status || 'active',
       referral_code: project.referral_code || '', handover_completed_at: toIso(project.handover_completed_at)
     };
   }
@@ -488,17 +630,31 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
     const tickets = await loadTickets(project.id);
     const review = await db.prepare('SELECT * FROM workspace_reviews WHERE project_id=?').get(project.id);
     const support = supportState(project);
-    const paidCents = invoices.filter((i) => i.status === 'paid').reduce((sum, i) => sum + (Number(i.amount_cents) || 0), 0);
-    const invoicedCents = invoices.filter((i) => i.status !== 'void' && i.status !== 'draft').reduce((sum, i) => sum + (Number(i.amount_cents) || 0), 0);
-    const totalCents = Number(project.package_price_cents) || invoicedCents;
-    const sourceLead = project.source_lead_id ? await db.prepare('SELECT id,name,email,whatsapp,preferredNiche,investmentRange,created_at FROM leads WHERE id=?').get(project.source_lead_id).catch(() => null) : null;
-    const sourceOrder = project.source_order_id ? await db.prepare('SELECT id,order_ref,item_name,amount_cents,currency,status,customer_email,created_at FROM orders WHERE id=?').get(project.source_order_id).catch(() => null) : null;
+    const invoicePaidCents = invoices.filter((i) => i.status === 'paid').reduce((sum, i) => sum + (Number(i.amount_cents) || 0), 0);
+    const invoiceInvoicedCents = invoices.filter((i) => i.status !== 'void' && i.status !== 'draft').reduce((sum, i) => sum + (Number(i.amount_cents) || 0), 0);
+    const milestoneRows = await refreshMilestoneDue(db, project, { approvals });
+    const invoiceMap = invoicesByMilestone(invoices);
+    const milestoneList = milestoneRows.map((row) => milestoneOut(project, row, invoiceMap, { adminPdf: true }));
+    const scheduled = milestoneRows.length > 0;
+    const paySummary = scheduleSummary(milestoneRows, Number(project.package_price_cents) || invoiceInvoicedCents, invoicePaidCents);
+    const totalCents = paySummary.total_cents;
+    const paidCents = paySummary.paid_cents;
+    let sourceLead = null;
+    if (project.source_lead_id) {
+      try { sourceLead = await db.prepare('SELECT id,name,email,whatsapp,preferredNiche,investmentRange,created_at FROM leads WHERE id=?').get(project.source_lead_id); }
+      catch { sourceLead = null; }
+    }
+    let sourceOrder = null;
+    if (project.source_order_id) {
+      try { sourceOrder = await db.prepare('SELECT id,order_ref,item_name,amount_cents,currency,status,customer_email,created_at FROM orders WHERE id=?').get(project.source_order_id); }
+      catch { sourceOrder = null; }
+    }
     return {
       ok: true,
       user: publicWorkspaceUser(user) || { id: user.id, name: user.name, email: user.email, role: user.role },
       project: {
         id: project.id, user_id: project.user_id, package_name: project.package_name || '', package_price_cents: Number(project.package_price_cents) || 0,
-        currency: project.currency || 'USD', start_date: dateOnly(project.start_date), launch_date: dateOnly(project.launch_date),
+        currency: project.currency || 'USD', plan_key: project.plan_key || '', start_date: dateOnly(project.start_date), launch_date: dateOnly(project.launch_date),
         support_days: intValue(project.support_days, 30, 0, 3650), revision_limit: intValue(project.revision_limit, 2, 0, 100),
         revisions_used: intValue(project.revisions_used, 0, 0, 100), contract_required: !!Number(project.contract_required), status: project.status || 'active',
         referral_code: project.referral_code || '', referral_link: project.referral_code ? `${publicSite}/?ref=${encodeURIComponent(project.referral_code)}` : '',
@@ -507,9 +663,17 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
         created_at: toIso(project.created_at), updated_at: toIso(project.updated_at)
       },
       summary: {
-        total_cents: totalCents, paid_cents: paidCents, balance_cents: Math.max(0, totalCents - paidCents),
+        total_cents: totalCents, paid_cents: paidCents, balance_cents: paySummary.balance_cents,
+        payment_due: !!paySummary.payment_due, payment_due_cents: Number(paySummary.due_cents) || 0,
+        handover_blocked: !!paySummary.handover_blocked, payment_scheduled: scheduled,
         pending_approvals: approvals.filter((a) => a.status === 'pending').length,
         open_tickets: tickets.filter((t) => !['resolved', 'closed'].includes(t.status)).length
+      },
+      payments: {
+        scheduled, plan_key: project.plan_key || '', plan_name: project.package_name || '',
+        currency: 'USD', total_cents: totalCents, paid_cents: paidCents, balance_cents: paySummary.balance_cents,
+        due_cents: Number(paySummary.due_cents) || 0, payment_due: !!paySummary.payment_due,
+        handover_blocked: !!paySummary.handover_blocked, milestones: milestoneList
       },
       stages: stages.map((s) => ({
         id: s.id, key: s.stage_key, title: s.title, description: s.description || '', status: s.status, admin_note: s.admin_note || '',
@@ -527,7 +691,7 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
       invoices: invoices.map((inv) => ({
         id: inv.id, number: inv.number, description: inv.description || '', amount_cents: Number(inv.amount_cents) || 0, currency: inv.currency || 'USD',
         status: inv.status, due_date: dateOnly(inv.due_date), issued_at: toIso(inv.issued_at), paid_at: toIso(inv.paid_at),
-        payment_method: inv.payment_method || '', notes: inv.notes || '', created_at: toIso(inv.created_at), pdf_url: `/api/workspace/admin/invoices/${inv.id}/pdf`
+        payment_method: inv.payment_method || '', notes: inv.notes || '', milestone_id: inv.milestone_id || null, created_at: toIso(inv.created_at), pdf_url: `/api/workspace/admin/invoices/${inv.id}/pdf`
       })),
       contract: contract ? {
         id: contract.id, title: contract.title || 'Client Services Agreement', scope: contract.scope || '', timeline: contract.timeline || '',
@@ -586,11 +750,21 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
   }
 
   async function createInvoice(project, b = {}) {
-    const amount = b.amount_cents != null && b.amount_cents !== '' ? intValue(b.amount_cents, 0, 0, 100000000) : moneyToCents(b.amount);
-    const description = text(b.description, 240);
+    let milestone = null;
+    let milestoneId = b.milestone_id != null && b.milestone_id !== '' ? intValue(b.milestone_id, 0, 0) : 0;
+    if (!milestoneId && b.milestone_key) {
+      milestone = await db.prepare('SELECT * FROM workspace_payment_milestones WHERE project_id=? AND milestone_key=?').get(project.id, String(b.milestone_key));
+      if (milestone) milestoneId = milestone.id;
+    }
+    if (milestoneId && !milestone) milestone = await db.prepare('SELECT * FROM workspace_payment_milestones WHERE id=? AND project_id=?').get(milestoneId, project.id);
+    if (milestoneId && !milestone) return { error: 'Selected payment milestone was not found.' };
+    if (!milestone) milestoneId = 0;
+    let amount = b.amount_cents != null && b.amount_cents !== '' ? intValue(b.amount_cents, 0, 0, 100000000) : moneyToCents(b.amount);
+    if (milestone && b.amount_cents == null && b.amount == null) amount = Number(milestone.amount_cents) || 0;
+    const description = text(b.description, 240) || (milestone ? `${project.package_name || 'Project'} - ${milestone.label}` : '');
     if (amount <= 0) return { error: 'Enter an invoice amount greater than zero.' };
     if (!description) return { error: 'Add a description for the invoice.' };
-    const cr = String(b.currency || project.currency || 'USD').toUpperCase();
+    const cr = String(milestone ? 'USD' : (b.currency || project.currency || 'USD')).toUpperCase();
     const currency = /^[A-Z]{3}$/.test(cr) ? cr : 'USD';
     const status = INVOICE_STATUSES.has(b.status) ? b.status : 'sent';
     const cnt = await db.prepare('SELECT COUNT(*) AS n FROM workspace_invoices WHERE project_id=?').get(project.id);
@@ -598,9 +772,20 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
     const number = 'INV-' + now.slice(2, 7).replace('-', '') + '-' + String(project.id).padStart(3, '0') + '-' + String(Number(cnt?.n || 0) + 1).padStart(2, '0') + crypto.randomBytes(1).toString('hex').toUpperCase();
     const issued = ['sent', 'paid'].includes(status) ? now : null;
     const paid = status === 'paid' ? (toIso(b.paid_at) || now) : null;
-    const info = await db.prepare('INSERT INTO workspace_invoices (project_id,number,description,amount_cents,currency,status,due_date,issued_at,paid_at,payment_method,notes) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-      .run(project.id, number, description, amount, currency, status, dateOnly(b.due_date), issued, paid, text(b.payment_method, 120), multiline(b.notes, 2000));
+    const info = await db.prepare('INSERT INTO workspace_invoices (project_id,number,description,amount_cents,currency,status,due_date,issued_at,paid_at,payment_method,notes,milestone_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(project.id, number, description, amount, currency, status, dateOnly(b.due_date), issued, paid, text(b.payment_method, 120), multiline(b.notes, 2000), milestoneId || null);
     const invoice = await db.prepare('SELECT * FROM workspace_invoices WHERE id=?').get(info.lastInsertRowid);
+    if (milestone) {
+      if (status === 'paid') {
+        const res = await markMilestonePaid(db, milestone, { method: text(b.payment_method, 120) || 'manual', paidAt: paid });
+        if (res.changed) {
+          await refreshMilestoneStatusAfterPayment(db, project.id, milestone.label, milestone.amount_cents, text(b.payment_method, 120) || 'manual');
+          await addActivity(project.id, null, 'milestone_paid', `${milestone.label}: ${formatUsd(milestone.amount_cents)} (invoice ${number})`);
+        }
+      } else if (status === 'sent' && milestone.status === 'upcoming') {
+        await db.prepare("UPDATE workspace_payment_milestones SET status='due', updated_at=? WHERE id=?").run(now, milestone.id);
+      }
+    }
     return { invoice };
   }
 
@@ -630,6 +815,35 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
     } catch (error) {
       console.error('workspace data failed:', error.message);
       return res.status(500).json({ error: 'Could not load your Workspace. Please try again.' });
+    }
+  });
+
+  // Create (or reuse) a pending checkout order for a milestone so the browser
+  // can complete payment through the existing Flutterwave checkout flow.
+  app.post('/api/workspace/payments/milestones/:id/checkout', requireUser, requireCsrf, async (req, res) => {
+    try {
+      const project = await ensureProject(req.workspaceSession.id);
+      const id = intValue(req.params.id, 0, 1);
+      const milestone = await db.prepare('SELECT * FROM workspace_payment_milestones WHERE id=? AND project_id=?').get(id, project.id);
+      if (!milestone) return res.status(404).json({ error: 'Payment milestone not found.' });
+      if (milestone.status === 'paid') return res.status(409).json({ error: 'This payment has already been received.', code: 'already_paid' });
+      if (milestone.status === 'void') return res.status(409).json({ error: 'This payment milestone is no longer active. Contact Nexatech if you have a question.' });
+      const itemRef = `${project.id}:${milestone.milestone_key}`;
+      let order = await db.prepare("SELECT * FROM orders WHERE kind='plan_milestone' AND item_ref=? AND status='pending' ORDER BY id DESC LIMIT 1").get(itemRef);
+      if (!order) {
+        const orderRef = 'NXT-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+        const itemName = `${project.package_name || 'Project'} - ${milestone.label}`.slice(0, 160);
+        const totalCents = Number(project.package_price_cents) || (await getProjectMilestones(db, project.id)).reduce((sum, m) => sum + (Number(m.amount_cents) || 0), 0);
+        await db.prepare("INSERT INTO orders (order_ref,kind,item_ref,item_name,amount_cents,currency,customer_name,customer_email,customer_whatsapp,status,plan_key,milestone_key,plan_total_cents,plan_schedule_json) VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?,?,'')")
+          .run(orderRef, 'plan_milestone', itemRef, itemName, Number(milestone.amount_cents) || 0, 'USD',
+            String(req.workspaceSession.name || '').slice(0, 120), String(req.workspaceSession.email || '').slice(0, 160), '',
+            project.plan_key || '', milestone.milestone_key, totalCents);
+        order = await db.prepare('SELECT * FROM orders WHERE order_ref=?').get(orderRef);
+      }
+      return res.json({ ok: true, order_ref: order.order_ref, checkout_url: `/checkout?kind=plan_milestone&ref=${encodeURIComponent(order.order_ref)}` });
+    } catch (error) {
+      console.error('workspace milestone checkout failed:', error.message);
+      return res.status(500).json({ error: 'Could not start this payment. Please try again.' });
     }
   });
 
@@ -676,6 +890,7 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
       const label = decision === 'approved' ? 'approved' : decision === 'rejected' ? 'rejected' : 'requested changes to';
       await addTimeline(project.id, { type: 'approval', title: `You ${label} "${item.title}"`, body: comment, actorId: req.workspaceSession.id });
       await addActivity(project.id, req.workspaceSession.id, 'approval_decision', `${decision}: ${item.title}${comment ? ' - ' + comment : ''}`);
+      await refreshMilestoneDue(db, project);
       return res.json({ ok: true });
     } catch (error) {
       console.error('workspace approval decision failed:', error.message);
@@ -871,7 +1086,11 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
       const projects = await db.prepare('SELECT COUNT(*) AS n FROM workspace_projects').get();
       const pendingApprovals = await db.prepare("SELECT COUNT(*) AS n FROM workspace_approvals WHERE status='pending'").get();
       const openTickets = await db.prepare("SELECT COUNT(*) AS n FROM workspace_tickets WHERE status NOT IN ('resolved','closed')").get();
-      const paid = await db.prepare("SELECT COALESCE(SUM(amount_cents),0) AS n FROM workspace_invoices WHERE status='paid'").get();
+      const paid = await db.prepare("SELECT COALESCE(SUM(amount_cents),0) AS n FROM workspace_invoices WHERE status='paid' AND milestone_id IS NULL").get();
+      let milestonePaid = { n: 0 };
+      try { milestonePaid = await db.prepare("SELECT COALESCE(SUM(amount_cents),0) AS n FROM workspace_payment_milestones WHERE status='paid'").get() || { n: 0 }; }
+      catch { milestonePaid = { n: 0 }; }
+      const collectedCents = Number(paid?.n || 0) + Number(milestonePaid?.n || 0);
       const users = await db.prepare('SELECT id,name,email,role,email_verified_at,google_id,avatar_url,created_at,last_login FROM workspace_users ORDER BY id DESC LIMIT 100').all();
       return res.json({
         ok: true,
@@ -880,7 +1099,7 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
           unverified_users: Math.max(0, Number(total?.n || 0) - Number(verified?.n || 0)),
           admin_users: Number(admins?.n || 0), new_users_7d: Number(recent?.n || 0),
           projects: Number(projects?.n || 0), pending_approvals: Number(pendingApprovals?.n || 0),
-          open_tickets: Number(openTickets?.n || 0), collected_cents: Number(paid?.n || 0)
+          open_tickets: Number(openTickets?.n || 0), collected_cents: collectedCents
         },
         users: users.map(publicWorkspaceUser)
       });
@@ -901,11 +1120,16 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
         const pendingApprovals = await db.prepare("SELECT COUNT(*) AS n FROM workspace_approvals WHERE project_id=? AND status='pending'").get(project.id);
         const openTickets = await db.prepare("SELECT COUNT(*) AS n FROM workspace_tickets WHERE project_id=? AND status NOT IN ('resolved','closed')").get(project.id);
         const paid = await db.prepare("SELECT COALESCE(SUM(amount_cents),0) AS n FROM workspace_invoices WHERE project_id=? AND status='paid'").get(project.id);
+        const milestones = await getProjectMilestones(db, project.id);
         const support = supportState(project);
-        const totalCents = Number(project.package_price_cents) || 0;
+        const paySummary = scheduleSummary(milestones, Number(project.package_price_cents) || 0, Number(paid?.n || 0));
+        const totalCents = paySummary.total_cents;
+        const paidCents = paySummary.paid_cents;
         clients.push({
-          ...clientSummary(user, project), total_cents: totalCents, paid_cents: Number(paid?.n || 0),
-          balance_cents: Math.max(0, totalCents - Number(paid?.n || 0)), pending_approvals: Number(pendingApprovals?.n || 0),
+          ...clientSummary(user, project), total_cents: totalCents, paid_cents: paidCents,
+          balance_cents: Math.max(0, totalCents - paidCents), payment_due_cents: Number(paySummary.due_cents) || 0,
+          payment_due: !!paySummary.payment_due, handover_blocked: !!paySummary.handover_blocked,
+          pending_approvals: Number(pendingApprovals?.n || 0),
           open_tickets: Number(openTickets?.n || 0), support_open: support.open, support_remaining_days: support.remaining_days
         });
       }
@@ -941,11 +1165,13 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
       let lead = null;
       let order = null;
       if (body.lead_id) {
-        lead = await db.prepare('SELECT * FROM leads WHERE id=?').get(intValue(body.lead_id, 0, 1)).catch(() => null);
+        try { lead = await db.prepare('SELECT * FROM leads WHERE id=?').get(intValue(body.lead_id, 0, 1)); }
+        catch { lead = null; }
         if (!lead) return res.status(404).json({ error: 'Selected lead was not found.' });
       }
       if (body.order_id) {
-        order = await db.prepare('SELECT * FROM orders WHERE id=?').get(intValue(body.order_id, 0, 1)).catch(() => null);
+        try { order = await db.prepare('SELECT * FROM orders WHERE id=?').get(intValue(body.order_id, 0, 1)); }
+        catch { order = null; }
         if (!order) return res.status(404).json({ error: 'Selected order was not found.' });
       }
       const rawEmail = body.email || order?.customer_email || lead?.email || '';
@@ -998,12 +1224,13 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
       }
       const now = nowIso();
       let project = await ensureProject(user.id);
-      const packageName = text(body.package_name || order?.item_name || '', 160);
-      const priceFromOrder = order ? Number(order.amount_cents) || 0 : 0;
+      const orderSnap = snapshotFromOrder(order);
+      const packageName = text(body.package_name || orderSnap?.plan_name || order?.item_name || '', 160);
+      const priceFromOrder = orderSnap ? orderSnap.total_cents : (order ? Number(order.amount_cents) || 0 : 0);
       const packagePrice = body.package_price_cents != null && body.package_price_cents !== ''
         ? intValue(body.package_price_cents, 0, 0, 100000000)
         : (body.package_price != null && body.package_price !== '' ? moneyToCents(body.package_price) : (priceFromOrder || Number(project.package_price_cents) || 0));
-      const currencyRaw = String(body.currency || order?.currency || project.currency || 'USD').toUpperCase();
+      const currencyRaw = String(body.currency || (orderSnap ? 'USD' : order?.currency) || project.currency || 'USD').toUpperCase();
       const currency = /^[A-Z]{3}$/.test(currencyRaw) ? currencyRaw : 'USD';
       const startDate = dateOnly(body.start_date) || dateOnly(project.start_date);
       const launchDate = dateOnly(body.launch_date) || dateOnly(project.launch_date);
@@ -1018,6 +1245,7 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
       if (newlyLinked) {
         await addTimeline(project.id, { type: 'milestone', title: order ? 'Project created from your order' : 'Project created from your enquiry', body: packageName || '', actorId: req.workspaceSession.id });
       }
+      if (orderSnap) await applyOrderScheduleToProject(user.id, order);
       await addActivity(project.id, req.workspaceSession.id, 'client_saved', `${user.email} - ${packageName || 'project setup'}`);
       const created = await adminClientDetail(user.id);
       return res.status(body.user_id ? 200 : 201).json({ ok: true, client: created, invite_sent: inviteSent, invite_error: inviteError, ...(devTokens && inviteUrl ? { invite_url: inviteUrl } : {}) });
@@ -1035,6 +1263,74 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
     } catch (error) {
       console.error('workspace admin client detail failed:', error.message);
       return res.status(500).json({ error: 'Could not load this client.' });
+    }
+  });
+
+  app.post('/api/workspace/admin/clients/:userId/payments/schedule', requireUser, requireAdmin, requireCsrf, async (req, res) => {
+    try {
+      const userId = intValue(req.params.userId, 0, 1);
+      if (!await ensureUser(userId)) return res.status(404).json({ error: 'Client not found.' });
+      const project = await ensureProject(userId);
+      const existing = await getProjectMilestones(db, project.id);
+      if (existing.length) return res.status(409).json({ error: 'This project already has a payment schedule.' });
+      const body = req.body || {};
+      const planKey = normalizePlanKey(body.plan_key);
+      if (!planKey) return res.status(400).json({ error: 'Choose Starter, Pro or Elite.' });
+      const total = body.total_cents != null && body.total_cents !== ''
+        ? intValue(body.total_cents, 0, 0, 100000000)
+        : (body.total != null && body.total !== '' ? moneyToCents(body.total) : Number(project.package_price_cents) || 0);
+      if (total <= 0) return res.status(400).json({ error: 'Set a package total greater than zero before creating the payment schedule.' });
+      const planName = text(body.plan_name, 160) || (PLAN_NAMES[planKey] + ' Plan');
+      const snapshot = buildScheduleSnapshot(planKey, planName, total);
+      if (!snapshot) return res.status(400).json({ error: 'Could not build a schedule for that plan total.' });
+      const now = nowIso();
+      await db.prepare('UPDATE workspace_projects SET package_name=?, package_price_cents=?, currency=?, plan_key=?, updated_at=? WHERE id=?')
+        .run(project.package_name || planName, total, 'USD', planKey, now, project.id);
+      await ensureProjectMilestones(db, { ...project, plan_key: planKey }, { snapshot, paidOrder: null });
+      await addTimeline(project.id, { type: 'payment', title: 'Payment schedule set', body: `${planName}: ${snapshot.milestones.map((m) => `${m.label} ${m.percent}%`).join(' · ')}`, actorId: req.workspaceSession.id });
+      await addActivity(project.id, req.workspaceSession.id, 'payment_schedule_created', `${planName} (${formatUsd(total)})`);
+      return res.status(201).json({ ok: true, client: await adminClientDetail(userId) });
+    } catch (error) {
+      console.error('workspace admin payment schedule failed:', error.message);
+      return res.status(500).json({ error: 'Could not create the payment schedule.' });
+    }
+  });
+
+  app.patch('/api/workspace/admin/clients/:userId/payments/:id', requireUser, requireAdmin, requireCsrf, async (req, res) => {
+    try {
+      const userId = intValue(req.params.userId, 0, 1);
+      if (!await ensureUser(userId)) return res.status(404).json({ error: 'Client not found.' });
+      const project = await ensureProject(userId);
+      const id = intValue(req.params.id, 0, 1);
+      const milestone = await db.prepare('SELECT * FROM workspace_payment_milestones WHERE id=? AND project_id=?').get(id, project.id);
+      if (!milestone) return res.status(404).json({ error: 'Payment milestone not found.' });
+      const b = req.body || {};
+      const action = String(b.action || '').trim();
+      const now = nowIso();
+      if (action === 'mark_paid') {
+        const method = text(b.method, 120) || 'manual';
+        const res = await markMilestonePaid(db, milestone, { method, paidAt: b.paid_at || now, notes: multiline(b.notes, 1000) });
+        if (res.changed) {
+          await refreshMilestoneStatusAfterPayment(db, project.id, milestone.label, milestone.amount_cents, method);
+          await addActivity(project.id, req.workspaceSession.id, 'milestone_paid', `${milestone.label}: ${formatUsd(milestone.amount_cents)} (${method})`);
+        }
+        await db.prepare('UPDATE workspace_payment_milestones SET due_date=?, updated_at=? WHERE id=?')
+          .run(b.due_date !== undefined ? dateOnly(b.due_date) : milestone.due_date, now, milestone.id);
+      } else if (['mark_due', 'restore', 'void'].includes(action)) {
+        if (milestone.status === 'paid') return res.status(409).json({ error: 'Paid milestones cannot be changed.' });
+        const nextStatus = action === 'mark_due' ? 'due' : action === 'restore' ? 'upcoming' : 'void';
+        await db.prepare('UPDATE workspace_payment_milestones SET status=?, due_date=?, updated_at=? WHERE id=?')
+          .run(nextStatus, b.due_date !== undefined ? dateOnly(b.due_date) : milestone.due_date, now, milestone.id);
+        await addActivity(project.id, req.workspaceSession.id, 'payment_milestone_updated', `${milestone.label}: ${milestone.status} -> ${nextStatus}`);
+      } else if (b.due_date !== undefined) {
+        await db.prepare('UPDATE workspace_payment_milestones SET due_date=?, updated_at=? WHERE id=?').run(dateOnly(b.due_date), now, milestone.id);
+      } else {
+        return res.status(400).json({ error: 'Choose an action for this payment milestone.' });
+      }
+      return res.json({ ok: true, client: await adminClientDetail(userId) });
+    } catch (error) {
+      console.error('workspace admin payment milestone update failed:', error.message);
+      return res.status(500).json({ error: 'Could not update the payment milestone.' });
     }
   });
 
@@ -1066,8 +1362,18 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
           if (parsed && parsed !== toIso(project.handover_completed_at)) { handoverAt = parsed; handoverChanged = true; }
         }
       }
+      if (handoverAt && !project.handover_completed_at) {
+        const block = await blockingMilestoneUnpaid(db, project.id);
+        if (block) {
+          return res.status(409).json({
+            error: `The final payment of ${formatUsd(block.amount_cents)} (${block.label}) must be paid before handover can be completed.`,
+            code: 'payment_due', milestone: serializeMilestone(block, project)
+          });
+        }
+      }
       await db.prepare('UPDATE workspace_projects SET package_name=?, package_price_cents=?, currency=?, start_date=?, launch_date=?, support_days=?, revision_limit=?, contract_required=?, status=?, handover_completed_at=?, updated_at=? WHERE id=?')
         .run(packageName, packagePrice, currency, startDate, launchDate, supportDays, revisionLimit, contractRequired, status, handoverAt, now, project.id);
+      if (handoverAt) await refreshMilestoneDue(db, { ...project, handover_completed_at: handoverAt, status });
       await addActivity(project.id, req.workspaceSession.id, 'project_updated', `Package: ${packageName || '-'}; price: ${money(packagePrice, currency)}; launch: ${launchDate || '-'}; status: ${status}`);
       if (handoverChanged) {
         if (handoverAt) {
@@ -1096,6 +1402,15 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
       if (['in_progress', 'completed'].includes(status) && status !== stage.status && await contractBlocks(project)) {
         return res.status(409).json({ error: 'Work cannot start before the client accepts the agreement. Send the contract and wait for signature, or turn off the contract requirement.', code: 'contract_required' });
       }
+      if (String(stage.stage_key) === 'launch' && status === 'completed' && stage.status !== 'completed') {
+        const block = await blockingMilestoneUnpaid(db, project.id);
+        if (block) {
+          return res.status(409).json({
+            error: `The final payment of ${formatUsd(block.amount_cents)} (${block.label}) must be paid before launch can be completed.`,
+            code: 'payment_due', milestone: serializeMilestone(block, project)
+          });
+        }
+      }
       const now = nowIso();
       const title = req.body?.title !== undefined ? text(req.body.title, 120) || stage.title : stage.title;
       const description = req.body?.description !== undefined ? multiline(req.body.description, 1000) : (stage.description || '');
@@ -1117,6 +1432,7 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
         await addTimeline(project.id, { type: 'stage', title: `Update on ${title}`, body: adminNote, actorId: req.workspaceSession.id });
         await addActivity(project.id, req.workspaceSession.id, 'stage_note_updated', title);
       }
+      await refreshMilestoneDue(db, project);
       return res.json(await adminClientDetail(userId));
     } catch (error) {
       console.error('workspace admin stage update failed:', error.message);
@@ -1129,7 +1445,7 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
       const userId = intValue(req.params.userId, 0, 1);
       if (!await ensureUser(userId)) return res.status(404).json({ error: 'Client not found.' });
       const project = await ensureProject(userId);
-      const kind = ['product', 'design'].includes(req.body?.kind) ? req.body.kind : 'product';
+      const kind = ['niche', 'product', 'design', 'document'].includes(req.body?.kind) ? req.body.kind : 'product';
       const title = text(req.body?.title, 160);
       const description = multiline(req.body?.description, 3000);
       const previewUrl = validHttpUrl(req.body?.preview_url);
@@ -1138,7 +1454,7 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
       const now = nowIso();
       const info = await db.prepare('INSERT INTO workspace_approvals (project_id,kind,title,description,preview_url,meta_json,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
         .run(project.id, kind, title, description, previewUrl, meta, 'pending', now, now);
-      await addTimeline(project.id, { type: 'approval', title: `New ${kind} ready for your approval: ${title}`, body: 'Open Approvals to review and respond.', actorId: req.workspaceSession.id });
+      await addTimeline(project.id, { type: 'approval', title: `New ${kind} ready for your approval: ${title}`, body: 'Open Build to review and respond.', actorId: req.workspaceSession.id });
       await addActivity(project.id, req.workspaceSession.id, 'approval_created', `${kind}: ${title}`);
       return res.status(201).json({ ok: true, approval_id: info.lastInsertRowid, client: await adminClientDetail(userId) });
     } catch (error) {
@@ -1176,6 +1492,7 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
           .run(title, description, previewUrl, adminResponse, status, now, id);
         await addActivity(project.id, req.workspaceSession.id, 'approval_updated', title);
       }
+      await refreshMilestoneDue(db, project);
       return res.json({ ok: true, client: await adminClientDetail(userId) });
     } catch (error) {
       console.error('workspace admin approval update failed:', error.message);
@@ -1193,6 +1510,7 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
       if (!item) return res.status(404).json({ error: 'Approval item not found.' });
       await db.prepare('DELETE FROM workspace_approvals WHERE id=? AND project_id=?').run(id, project.id);
       await addActivity(project.id, req.workspaceSession.id, 'approval_deleted', item.title);
+      await refreshMilestoneDue(db, project);
       return res.json({ ok: true, client: await adminClientDetail(userId) });
     } catch (error) {
       console.error('workspace admin approval delete failed:', error.message);
@@ -1350,6 +1668,21 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
       const paid = status === 'paid' ? (toIso(b.paid_at) || toIso(inv.paid_at) || now) : null;
       await db.prepare('UPDATE workspace_invoices SET description=?, amount_cents=?, currency=?, status=?, due_date=?, issued_at=?, paid_at=?, payment_method=?, notes=?, updated_at=? WHERE id=?')
         .run(description, amount, currency, status, b.due_date !== undefined ? dateOnly(b.due_date) : inv.due_date, issued, paid, b.payment_method !== undefined ? text(b.payment_method, 120) : inv.payment_method, b.notes !== undefined ? multiline(b.notes, 2000) : inv.notes, now, inv.id);
+      if (inv.milestone_id) {
+        const milestone = await db.prepare('SELECT * FROM workspace_payment_milestones WHERE id=? AND project_id=?').get(inv.milestone_id, project.id);
+        if (milestone) {
+          if (status === 'paid' && milestone.status !== 'paid') {
+            const method = (b.payment_method !== undefined ? text(b.payment_method, 120) : inv.payment_method) || 'manual';
+            const res = await markMilestonePaid(db, milestone, { method, paidAt: paid });
+            if (res.changed) {
+              await refreshMilestoneStatusAfterPayment(db, project.id, milestone.label, milestone.amount_cents, method);
+              await addActivity(project.id, req.workspaceSession.id, 'milestone_paid', `${milestone.label}: ${formatUsd(milestone.amount_cents)} (invoice ${inv.number})`);
+            }
+          } else if (status === 'sent' && milestone.status === 'upcoming') {
+            await db.prepare("UPDATE workspace_payment_milestones SET status='due', updated_at=? WHERE id=?").run(now, milestone.id);
+          }
+        }
+      }
       await addActivity(project.id, req.workspaceSession.id, 'invoice_updated', `${inv.number}: ${inv.status} -> ${status}, ${money(amount, currency)}`);
       return res.json({ ok: true, client: await adminClientDetail(userId) });
     } catch (error) {
@@ -1728,4 +2061,5 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
     }
   });
 
+  return { applyOrderScheduleToProject, markMilestonePaidFromOrder };
 }

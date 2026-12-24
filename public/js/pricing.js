@@ -7,6 +7,11 @@ const $ = s => document.querySelector(s);
 const FX_ZERO = ['XAF', 'XOF', 'RWF', 'UGX'];
 let RATES = null, CURRENCIES = ['USD'], CUR = 'USD';
 let CONTENT = {};
+const PLAN_TERMS = {
+  starter: { deposit: 50, summary: '50% deposit, 50% before launch' },
+  pro: { deposit: 40, summary: '40% deposit, 30% when products and designs are approved, 30% before launch' },
+  elite: { deposit: 30, summary: '30% deposit, 25% when products are approved, 25% when designs are approved, 20% before handover' }
+};
 
 function sanitize(t){ const d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
 function T(key, fb){ const v = CONTENT[key]; if(v === undefined || v === null) return fb; const s = String(v); return s.trim() === '' && typeof fb === 'string' && fb !== '' ? fb : s; }
@@ -72,13 +77,19 @@ function renderPricing(){
   grid.innerHTML = '';
   tiers.forEach(t => {
     const el = document.createElement('div'); el.className = 'price-card' + (t.popular ? ' popular' : '');
-    const c = fxConvertFrom(fxUsdCentsFromText(t.price), 'USD', CUR);
+    const usdCents = fxUsdCentsFromText(t.price);
+    const c = fxConvertFrom(usdCents, 'USD', CUR);
     const disp = fxFormat(c.amount_cents, c.currency);
+    const terms = PLAN_TERMS[t.key] || PLAN_TERMS.starter;
+    const depositC = fxConvertFrom(Math.round(usdCents * terms.deposit / 100), 'USD', CUR);
+    const depositDisp = fxFormat(depositC.amount_cents, depositC.currency);
+    const ctaLabel = T('pricing_cta_label', 'Get started');
     el.innerHTML = `${t.popular ? '<span class="popular-badge">' + sanitize(T('pricing_popular_badge', 'Most Popular')) + '</span>' : ''}`
       + `<div class="eyebrow" style="margin:0">${sanitize(t.name)}</div>`
       + `<div class="price" title="${sanitize(t.price)} USD">${sanitize(disp)}</div>`
+      + `<div class="price-plan"><b>Deposit today: ${sanitize(depositDisp)} (${terms.deposit}%)</b><span>${sanitize(terms.summary)}. Milestones are locked in USD at checkout.</span></div>`
       + `<ul>${t.features.map(f => `<li>${sanitize(f)}</li>`).join('')}</ul>`
-      + `<a class="btn ${t.popular ? 'btn-primary btn-glow' : 'btn-ghost'}" href="/checkout?kind=plan&item=${encodeURIComponent(t.key)}&currency=${encodeURIComponent(CUR)}" style="margin-top:auto">${sanitize(T('pricing_cta_template', 'Choose {name}').replace('{name}', t.name))} →</a>`;
+      + `<a class="btn ${t.popular ? 'btn-primary btn-glow' : 'btn-ghost'}" href="/checkout?kind=plan&item=${encodeURIComponent(t.key)}&currency=${encodeURIComponent(CUR)}" style="margin-top:auto" aria-label="${sanitize(ctaLabel + ' - ' + t.name)}">${sanitize(ctaLabel)}</a>`;
     grid.appendChild(el);
   });
 }

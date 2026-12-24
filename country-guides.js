@@ -205,7 +205,7 @@ function countryPageShell({ title, description, canonical, jsonLd, body, siteUrl
 <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
 </head>
 <body class="nx-page">
-<header class="nx-head"><div class="container nx-head-inner"><a class="nx-logo" href="/">NEXATECH</a><nav class="nx-nav"><a href="/">Home</a><a href="/pricing">Pricing</a><a href="/themes">Themes</a><a href="/faq">FAQ</a><a href="/blog" aria-current="page">Blog</a><a class="nx-cta" href="/messages">Start a Chat</a></nav></div></header>
+<header class="nx-head"><div class="container nx-head-inner"><a class="nx-logo" href="/">NEXATECH</a><nav class="nx-nav"><a href="/">Home</a><a href="/pricing">Pricing</a><a href="/themes">Themes</a><a href="/faq">FAQ</a><a href="/blog" aria-current="page">Blog</a><a class="nx-cta" href="/workspace/signup">Get started</a></nav></div></header>
 <main class="nx-main">
 ${body}
 </main>
@@ -320,7 +320,7 @@ export function renderReviewedCountryGuide(country, content, siteUrl){
 
       <h2 class="nx-h2">Next step</h2>
       <p>If you want a store built around a specific country instead of a generic template, compare the <a href="/pricing">packages</a>, browse <a href="/themes">ready-made themes</a>, or <a href="/messages">start a private chat</a>. You can also return to the <a href="/blog/countries">country guide index</a> or read the <a href="/faq">setup FAQ</a>.</p>
-      <p><a class="nx-btn" href="/pricing">View Pricing &amp; Order</a> <a class="nx-btn-ghost" href="/messages">Start a Chat</a></p>
+      <p><a class="nx-btn" href="/pricing">View Pricing &amp; Order</a> <a class="nx-btn-ghost" href="/workspace/signup">Get started</a></p>
       <p class="nx-muted" style="font-size:12px">This guide is educational. Payment, tax, import and consumer rules change. Verify the current requirements for ${esc(label)} with local professionals before you launch or scale.</p>
     </article>
   </div>`;
@@ -363,7 +363,7 @@ export function renderCountryGuideGone(country, siteUrl){
       <h1 class="nx-h1">No reviewed guide for ${esc(label)} yet</h1>
       <p class="nx-lead">We have not published a reviewed, source-cited dropshipping guide for ${esc(label)}. This page has been removed rather than showing an unverified overview.</p>
       <div class="nx-card" style="margin-top:22px"><strong>What happens next:</strong> We add a country guide only after it has been researched, sourced and reviewed. Browse the countries that are ready now, or ask us about your target market.</div>
-      <p><a class="nx-btn" href="/blog/countries">Browse reviewed country guides</a> <a class="nx-btn-ghost" href="/pricing">View Pricing</a> <a class="nx-btn-ghost" href="/messages">Start a Chat</a></p>
+      <p><a class="nx-btn" href="/blog/countries">Browse reviewed country guides</a> <a class="nx-btn-ghost" href="/pricing">View Pricing</a> <a class="nx-btn-ghost" href="/workspace/signup">Get started</a></p>
     </article>
   </div>`;
   return countryPageShell({ title, description, canonical, jsonLd, body, siteUrl, ogType: 'website', robots: 'noindex,follow' });
@@ -477,7 +477,7 @@ export function renderCountryHub(siteUrl, { page = 1 } = {}){
       ${renderCountryPagination(page, totalPages)}
       <h2 class="nx-h2">Build for your target market</h2>
       <p>If you want a store built for a specific country, compare the <a href="/pricing">done-for-you packages</a> or browse <a href="/themes">ready-made themes</a>. You can also read the <a href="/blog">general dropshipping blog</a> and the <a href="/faq">setup FAQ</a>.</p>
-      <p><a class="nx-btn" href="/pricing">View Pricing &amp; Order</a> <a class="nx-btn-ghost" href="/messages">Start a Chat</a></p>
+      <p><a class="nx-btn" href="/pricing">View Pricing &amp; Order</a> <a class="nx-btn-ghost" href="/workspace/signup">Get started</a></p>
     </div>
   </div>`;
   return countryPageShell({

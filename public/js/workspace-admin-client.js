@@ -218,20 +218,67 @@ function renderActivity(c) {
 
 const INVOICE_STATUS_OPTIONS = [['draft', 'Draft'], ['sent', 'Sent'], ['paid', 'Paid'], ['void', 'Void']];
 
+const PLAN_OPTIONS = [
+  ['starter', 'Starter - 50% deposit / 50% before launch'],
+  ['pro', 'Pro - 40% deposit / 30% products + designs / 30% before launch'],
+  ['elite', 'Elite - 30% deposit / 25% products / 25% designs / 20% handover']
+];
+
 function renderBilling(c) {
   const p = c.project || {};
   const s = c.summary || {};
+  const pay = c.payments || {};
   const invoices = c.invoices || [];
-  const currency = p.currency || 'USD';
+  const milestones = pay.milestones || [];
+  const scheduled = !!pay.scheduled && milestones.length > 0;
+  const currency = scheduled ? 'USD' : (p.currency || 'USD');
+  const total = scheduled ? pay.total_cents : (s.total_cents || 0);
+  const paid = scheduled ? pay.paid_cents : (s.paid_cents || 0);
+  const balance = scheduled ? pay.balance_cents : (s.balance_cents || 0);
+  const dueCents = scheduled ? (pay.due_cents || 0) : 0;
+  const defaultTotal = p.package_price_cents ? moneyInput(p.package_price_cents) : '';
+  const milestoneOptions = [['', 'No milestone (general invoice)'], ...milestones.map((m) => [String(m.id), `${m.label} - ${m.amount_text || ''} (${m.status})`])];
+  const milestoneLabel = (id) => milestones.find((m) => String(m.id) === String(id));
   return `<div class="ws-admin-detail-grid ws-admin-detail-grid-1">
-    <div class="ws-stats ws-stats-3">
-      <div class="ws-stat"><span>Package total</span><b>${esc(money(s.total_cents || 0, currency))}</b><small>${esc(p.package_name || 'Not set')}</small></div>
-      <div class="ws-stat"><span>Paid</span><b>${esc(money(s.paid_cents || 0, currency))}</b></div>
-      <div class="ws-stat"><span>Balance</span><b>${esc(money(s.balance_cents || 0, currency))}</b></div>
+    <div class="ws-stats ws-stats-4">
+      <div class="ws-stat"><span>Package total</span><b>${esc(money(total, currency))}</b><small>${esc(p.package_name || 'Not set')}${scheduled ? ' · USD' : ''}</small></div>
+      <div class="ws-stat"><span>Paid</span><b>${esc(money(paid, currency))}</b><small>Recorded payments</small></div>
+      <div class="ws-stat"><span>Balance</span><b>${esc(money(balance, currency))}</b><small>${balance > 0 ? 'Remaining' : 'Nothing outstanding'}</small></div>
+      <div class="ws-stat"><span>Due now</span><b>${esc(money(dueCents, currency))}</b><small>${pay.handover_blocked ? 'Handover blocked' : 'No handover block'}</small></div>
     </div>
+    ${scheduled ? `<section class="ws-card" id="ws-cd-milestones">
+      <div class="ws-card-head ws-card-head-flush"><div><span class="ws-card-tag">Payment schedule</span><h3>${milestones.length} milestone${milestones.length === 1 ? '' : 's'}</h3></div><span class="ws-badge ws-badge-${pay.handover_blocked ? 'warn' : 'ok'}">${pay.handover_blocked ? 'Pre-launch payment open' : 'Handover clear'}</span></div>
+      <p class="ws-muted">Marking a milestone paid updates the client balance and unlocks launch/handover when the blocking milestone is cleared. Use the invoice form below to send a milestone invoice instead of paying online.</p>
+      ${milestones.map((milestone) => `<form class="ws-admin-invoice-form" data-milestone-form="${milestone.id}">
+          <div class="ws-approval-top">
+            <div class="ws-badge-row"><b>${esc(milestone.label)} &middot; ${Number(milestone.percent) || 0}%</b>${badge(milestone.status, milestone.status)}${milestone.blocking ? '<span class="ws-badge ws-badge-warn">Blocks handover</span>' : ''}${milestone.invoice_pdf_url ? '<span class="ws-badge ws-badge-info">Invoice linked</span>' : ''}</div>
+            <div class="ws-card-actions">
+              ${milestone.status !== 'paid' ? `<button class="ws-btn ws-btn-primary ws-btn-sm" type="button" data-ms-action="mark_paid">Mark paid</button>` : ''}
+              ${milestone.status === 'upcoming' ? `<button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-ms-action="mark_due">Mark due</button>` : ''}
+              ${['due', 'void'].includes(milestone.status) ? `<button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-ms-action="restore">Restore upcoming</button>` : ''}
+              ${['upcoming', 'due'].includes(milestone.status) ? `<button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-ms-action="void">Void</button>` : ''}
+            </div>
+          </div>
+          <p class="ws-muted"><b>${esc(milestone.amount_text || money(milestone.amount_cents, 'USD'))}</b> &middot; ${esc(milestone.description || '')}${milestone.paid_at ? ` &middot; Paid ${esc(dateTime(milestone.paid_at))}${milestone.payment_method ? ' via ' + esc(milestone.payment_method) : ''}` : ''}${milestone.order_ref ? ` &middot; Order ${esc(milestone.order_ref)}` : ''}</p>
+          ${milestone.status === 'paid' ? '' : `<div class="ws-form-grid">
+            <label class="ws-field"><span>Due date</span><input type="date" name="due_date" value="${esc(milestone.due_date || '')}"></label>
+            <label class="ws-field"><span>Payment method <em>when marking paid</em></span><input type="text" name="method" maxlength="120" placeholder="Bank transfer, cash, Flutterwave..."></label>
+            <label class="ws-field ws-field-wide"><span>Internal note <em>when marking paid</em></span><input type="text" name="notes" maxlength="1000" placeholder="Reference or note for this payment"></label>
+          </div>
+          <div class="ws-form-foot"><span class="ws-save-status" data-milestone-status role="status"></span><button class="ws-btn ws-btn-ghost ws-btn-sm" type="submit">Save due date</button></div>`}
+        </form>`).join('')}
+    </section>` : `<form class="ws-card ws-form" id="ws-cd-schedule-new" novalidate>
+      <span class="ws-card-tag">Payment schedule</span><h3>Set milestone payments</h3>
+      <p>Create a locked USD schedule for this project from the package total. Starter splits 50/50, Pro 40/30/30 and Elite 30/25/25/20. Existing one-time paid clients stay as they are unless you set a schedule here.</p>
+      <div class="ws-form-grid">
+        <label class="ws-field ws-field-wide"><span>Plan *</span><select name="plan_key">${options(PLAN_OPTIONS, p.plan_key || 'pro')}</select></label>
+        <label class="ws-field"><span>Plan total (USD) *</span><input type="number" name="total" min="1" step="0.01" required value="${esc(defaultTotal)}" placeholder="1290.00"></label>
+      </div>
+      <div class="ws-form-foot"><span class="ws-save-status" id="ws-cd-schedule-status" role="status"></span><button class="ws-btn ws-btn-primary" type="submit">Create payment schedule</button></div>
+    </form>`}
     <form class="ws-card ws-form" id="ws-cd-invoice-new" novalidate>
       <span class="ws-card-tag">New invoice</span><h3>Create an invoice</h3>
-      <p>Invoices are visible in the client's Billing tab with a downloadable PDF. Marking an invoice paid updates their balance.</p>
+      <p>Invoices are visible in the client's Payments tab with a downloadable PDF. Marking an invoice paid updates their balance${scheduled ? '; linking it to a milestone also settles that milestone and can unblock handover' : ''}.</p>
       <div class="ws-form-grid">
         <label class="ws-field ws-field-wide"><span>Description *</span><input type="text" name="description" required maxlength="240" placeholder="e.g. Launch Store Build - deposit"></label>
         <label class="ws-field"><span>Amount *</span><input type="number" name="amount" required min="0.01" step="0.01" placeholder="250.00"></label>
@@ -239,13 +286,16 @@ function renderBilling(c) {
         <label class="ws-field"><span>Status</span><select name="status">${options(INVOICE_STATUS_OPTIONS, 'sent')}</select></label>
         <label class="ws-field"><span>Due date</span><input type="date" name="due_date"></label>
         <label class="ws-field"><span>Payment method <em>if paid</em></span><input type="text" name="payment_method" maxlength="120" placeholder="Bank transfer, Stripe..."></label>
+        ${scheduled ? `<label class="ws-field ws-field-wide"><span>Linked milestone</span><select name="milestone_id">${options(milestoneOptions, '')}</select></label>` : ''}
         <label class="ws-field ws-field-wide"><span>Notes</span><textarea name="notes" rows="2" maxlength="2000"></textarea></label>
       </div>
       <div class="ws-form-foot"><span class="ws-save-status" id="ws-cd-invoice-new-status" role="status"></span><button class="ws-btn ws-btn-primary" type="submit">Create invoice</button></div>
     </form>
     <section class="ws-card"><div class="ws-card-head ws-card-head-flush"><div><span class="ws-card-tag">Invoices</span><h3>${invoices.length} invoice${invoices.length === 1 ? '' : 's'}</h3></div></div>
-      ${invoices.length ? invoices.map((inv) => `<form class="ws-admin-invoice-form" data-invoice-form="${inv.id}">
-        <div class="ws-approval-top"><div class="ws-badge-row"><b>${esc(inv.number)}</b>${badge(inv.status, inv.status)}</div><div class="ws-card-actions"><a class="ws-btn ws-btn-ghost ws-btn-sm" href="${esc(inv.pdf_url)}" target="_blank" rel="noopener">PDF</a><button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-invoice-delete="${inv.id}">Delete</button></div></div>
+      ${invoices.length ? invoices.map((inv) => {
+        const linked = inv.milestone_id ? milestoneLabel(inv.milestone_id) : null;
+        return `<form class="ws-admin-invoice-form" data-invoice-form="${inv.id}">
+        <div class="ws-approval-top"><div class="ws-badge-row"><b>${esc(inv.number)}</b>${badge(inv.status, inv.status)}${linked ? `<span class="ws-badge ws-badge-info">Milestone: ${esc(linked.label)}</span>` : ''}</div><div class="ws-card-actions"><a class="ws-btn ws-btn-ghost ws-btn-sm" href="${esc(inv.pdf_url)}" target="_blank" rel="noopener">PDF</a><button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-invoice-delete="${inv.id}">Delete</button></div></div>
         <div class="ws-form-grid">
           <label class="ws-field ws-field-wide"><span>Description</span><input type="text" name="description" maxlength="240" value="${esc(inv.description || '')}"></label>
           <label class="ws-field"><span>Amount</span><input type="number" name="amount" min="0.01" step="0.01" value="${esc(moneyInput(inv.amount_cents))}"></label>
@@ -255,7 +305,8 @@ function renderBilling(c) {
           <label class="ws-field ws-field-wide"><span>Notes</span><textarea name="notes" rows="2" maxlength="2000">${esc(inv.notes || '')}</textarea></label>
         </div>
         <div class="ws-form-foot"><span class="ws-save-status" data-invoice-status role="status"></span><button class="ws-btn ws-btn-primary ws-btn-sm" type="submit">Save invoice</button></div>
-      </form>`).join('') : '<p class="ws-muted">No invoices yet. Create the first invoice above.</p>'}
+      </form>`;
+      }).join('') : '<p class="ws-muted">No invoices yet. Create the first invoice above.</p>'}
     </section>
   </div>`;
 }
@@ -502,6 +553,42 @@ export async function mountClientDetail(userId, tab, ctx) {
   }
 
   if (activeTab === 'billing') {
+    const scheduleForm = body.querySelector('#ws-cd-schedule-new');
+    scheduleForm?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const raw = formToObject(scheduleForm);
+      if (!(Number(raw.total) > 0)) { ctx.notify('Enter a plan total greater than zero.', true); return; }
+      const status = scheduleForm.querySelector('#ws-cd-schedule-status');
+      if (status) status.textContent = 'Creating schedule...';
+      run(scheduleForm.querySelector('button[type="submit"]'), async () => {
+        await ctx.mutate(`/api/workspace/admin/clients/${uid}/payments/schedule`, { method: 'POST', body: { plan_key: raw.plan_key, total: raw.total } });
+        await done('Payment schedule created.');
+      }, 'Creating...');
+    });
+    body.querySelectorAll('[data-milestone-form]').forEach((form) => {
+      const id = form.dataset.milestoneForm;
+      const status = form.querySelector('[data-milestone-status]');
+      const patch = (action, okMessage) => {
+        if (action === 'mark_paid' && !confirmAction('Mark this milestone as paid? This updates the client balance and may unlock launch or handover.')) return;
+        if (action === 'void' && !confirmAction('Void this milestone? It will no longer be collectible.')) return;
+        const raw = formToObject(form);
+        const payload = action === 'mark_paid'
+          ? { action, method: raw.method || '', notes: raw.notes || '', due_date: raw.due_date || '' }
+          : action === 'due_date'
+            ? { due_date: raw.due_date || '' }
+            : { action, due_date: raw.due_date || '' };
+        if (status) status.textContent = 'Saving milestone...';
+        run(form.querySelector(`[data-ms-action="${action}"]`) || form.querySelector('button[type="submit"]'), async () => {
+          await ctx.mutate(`/api/workspace/admin/clients/${uid}/payments/${id}`, { method: 'PATCH', body: payload });
+          await done(okMessage);
+        }, 'Saving...');
+      };
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        patch('due_date', 'Due date saved.');
+      });
+      form.querySelectorAll('[data-ms-action]').forEach((btn) => btn.addEventListener('click', () => patch(btn.dataset.msAction, btn.dataset.msAction === 'mark_paid' ? 'Milestone marked paid.' : 'Payment milestone updated.')));
+    });
     const newForm = body.querySelector('#ws-cd-invoice-new');
     newForm?.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -511,7 +598,7 @@ export async function mountClientDetail(userId, tab, ctx) {
       const status = newForm.querySelector('#ws-cd-invoice-new-status');
       if (status) status.textContent = 'Creating invoice...';
       run(newForm.querySelector('button[type="submit"]'), async () => {
-        await ctx.mutate(`/api/workspace/admin/clients/${uid}/invoices`, { method: 'POST', body: { description: raw.description, amount: raw.amount, currency: raw.currency, status: raw.status, due_date: raw.due_date || '', payment_method: raw.payment_method, notes: raw.notes } });
+        await ctx.mutate(`/api/workspace/admin/clients/${uid}/invoices`, { method: 'POST', body: { description: raw.description, amount: raw.amount, currency: raw.currency, status: raw.status, due_date: raw.due_date || '', payment_method: raw.payment_method, notes: raw.notes, milestone_id: raw.milestone_id || '' } });
         await done('Invoice created.');
       }, 'Creating...');
     });

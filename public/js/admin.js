@@ -174,8 +174,7 @@ const CONTENT_SCHEMA = {
     {key:'nav_link_blog', label:'Nav Link: Blog'},
     {key:'nav_link_messages', label:'Nav Link: Messages'},
     {key:'nav_whatsapp_label', label:'Nav WhatsApp Button Label'},
-    {key:'nav_book_label', label:'Nav Chat Button Label'},
-    {key:'nav_workspace_label', label:'Nav Client Login Label'},
+    {key:'nav_book_label', label:'Nav Get Started Button Label'},
   ],
   hero: [
     {key:'hero_title', label:'Hero Title'},
@@ -341,7 +340,7 @@ const CONTENT_SCHEMA = {
     {key:'cta_band_title', label:'CTA Band Title'},
     {key:'cta_band_subtitle', label:'CTA Band Subtitle', type:'textarea'},
     {key:'cta_whatsapp_label', label:'WhatsApp Button Label'},
-    {key:'cta_book_label', label:'Book Button Label'},
+    {key:'cta_book_label', label:'CTA Get Started Button Label'},
   ],
   footer: [
     {key:'footer_email', label:'Footer Email'},

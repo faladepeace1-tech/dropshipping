@@ -5,6 +5,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GUEST_BODY_MAX, GUEST_NAME_MAX, normalizeGuestPhone, validateGuestInquiry } from '../guest-messages.js';
 import {
+  PLAN_SCHEDULES,
+  buildSchedule,
+  buildScheduleSnapshot,
+  formatUsd,
+  normalizePlanKey,
+  parseScheduleSnapshot,
+  scheduleSummary,
+  snapshotFromOrder
+} from '../workspace-payments.js';
+import {
   WS_CSRF_COOKIE,
   WS_OAUTH_COOKIE,
   WS_SESSION_COOKIE,
@@ -262,4 +272,141 @@ test('Guest messaging and owner Questions UI are wired', () => {
   assert.ok(inboxJs.includes('function renderQuestions'));
   assert.ok(inboxJs.includes('function patchQuestion'));
   assert.ok(inboxJs.includes('function deleteQuestion'));
+});
+
+test('Plan payment schedules match the approved USD splits and absorb rounding', () => {
+  assert.deepEqual(PLAN_SCHEDULES.starter.map((m) => m.key), ['deposit', 'launch']);
+  assert.deepEqual(PLAN_SCHEDULES.pro.map((m) => m.key), ['deposit', 'products_design', 'launch']);
+  assert.deepEqual(PLAN_SCHEDULES.elite.map((m) => m.key), ['deposit', 'products', 'design', 'handover']);
+  assert.deepEqual(buildSchedule('starter', 10000).map((m) => m.amount_cents), [5000, 5000]);
+  assert.deepEqual(buildSchedule('pro', 10000).map((m) => m.amount_cents), [4000, 3000, 3000]);
+  assert.deepEqual(buildSchedule('elite', 10000).map((m) => m.amount_cents), [3000, 2500, 2500, 2000]);
+  assert.deepEqual(buildSchedule('starter', 9999).map((m) => m.amount_cents), [5000, 4999]);
+  assert.deepEqual(buildSchedule('pro', 9999).map((m) => m.amount_cents), [4000, 3000, 2999]);
+  assert.deepEqual(buildSchedule('elite', 9999).map((m) => m.amount_cents), [3000, 2500, 2500, 1999]);
+  for (const key of ['starter', 'pro', 'elite']) {
+    for (const total of [100, 101, 12345, 99999]) {
+      assert.equal(buildSchedule(key, total).reduce((sum, m) => sum + m.amount_cents, 0), total);
+    }
+  }
+  assert.deepEqual(buildSchedule('elite', 0), []);
+  assert.deepEqual(buildSchedule('unknown', 10000), []);
+  assert.equal(normalizePlanKey('Pro Plan'), 'pro');
+  assert.equal(normalizePlanKey('starter package'), 'starter');
+  assert.equal(normalizePlanKey('Elite'), 'elite');
+  assert.equal(normalizePlanKey('mystery'), '');
+  assert.equal(formatUsd(5000), '$50.00');
+  assert.equal(formatUsd(0), '$0.00');
+});
+
+test('Schedule snapshots lock plan percentages and only bridge paid deposits', () => {
+  const snapshot = buildScheduleSnapshot('Pro Plan', 'Pro Plan', 9999);
+  assert.equal(snapshot.plan_key, 'pro');
+  assert.equal(snapshot.plan_name, 'Pro Plan');
+  assert.equal(snapshot.currency, 'USD');
+  assert.deepEqual(snapshot.milestones.map((m) => [m.key, m.percent, m.amount_cents]), [
+    ['deposit', 40, 4000],
+    ['products_design', 30, 3000],
+    ['launch', 30, 2999]
+  ]);
+
+  const tampered = parseScheduleSnapshot({
+    plan_key: 'elite',
+    plan_name: '<b>Elite</b>',
+    total_cents: 10000,
+    milestones: [{ key: 'deposit', percent: 99, amount_cents: 9900 }]
+  });
+  assert.equal(tampered.plan_key, 'elite');
+  assert.equal(tampered.plan_name, '<b>Elite</b>');
+  assert.equal(tampered.milestones.length, 4);
+  assert.deepEqual(tampered.milestones.map((m) => m.percent), [30, 25, 25, 20]);
+  assert.deepEqual(tampered.milestones.map((m) => m.amount_cents), [3000, 2500, 2500, 2000]);
+
+  const parsed = parseScheduleSnapshot(JSON.stringify(snapshot));
+  assert.equal(parsed.plan_key, 'pro');
+  assert.deepEqual(parsed.milestones.map((m) => m.amount_cents), [4000, 3000, 2999]);
+  assert.equal(parseScheduleSnapshot('{bad json'), null);
+  assert.equal(parseScheduleSnapshot({ plan_key: 'pro', total_cents: 0 }), null);
+  assert.equal(parseScheduleSnapshot({ plan_key: 'mystery', total_cents: 100 }), null);
+
+  const depositOrder = { kind: 'plan', milestone_key: 'deposit', plan_key: 'pro', plan_schedule_json: JSON.stringify(snapshot) };
+  assert.equal(snapshotFromOrder(depositOrder).total_cents, 9999);
+  assert.equal(snapshotFromOrder({ ...depositOrder, kind: 'plan_milestone' }), null);
+  assert.equal(snapshotFromOrder({ ...depositOrder, milestone_key: 'launch' }), null);
+  assert.equal(snapshotFromOrder({ ...depositOrder, plan_schedule_json: '' }), null);
+});
+
+test('Schedule summaries expose due balances and handover blocking', () => {
+  const unpaid = scheduleSummary([], 90000, 27000);
+  assert.equal(unpaid.scheduled, false);
+  assert.equal(unpaid.balance_cents, 63000);
+  assert.equal(unpaid.payment_due, false);
+  assert.equal(unpaid.handover_blocked, false);
+
+  const base = { id: 1, milestone_key: 'deposit', label: 'Deposit', percent: 30, amount_cents: 3000, currency: 'USD', trigger: 'checkout', blocking: 0, status: 'paid', sort_order: 0 };
+  const products = { ...base, id: 2, milestone_key: 'products', label: 'Products approved', percent: 25, amount_cents: 2500, trigger: 'products_approved', status: 'due', sort_order: 1 };
+  const launch = { ...base, id: 3, milestone_key: 'handover', label: 'Before handover', percent: 20, amount_cents: 2000, trigger: 'before_launch', blocking: 1, status: 'upcoming', sort_order: 2 };
+  const summary = scheduleSummary([base, products, launch, { ...base, id: 4, status: 'void', amount_cents: 99999 }], 0, 0);
+  assert.equal(summary.scheduled, true);
+  assert.equal(summary.total_cents, 7500);
+  assert.equal(summary.paid_cents, 3000);
+  assert.equal(summary.balance_cents, 4500);
+  assert.equal(summary.due_cents, 2500);
+  assert.equal(summary.payment_due, true);
+  assert.equal(summary.handover_blocked, true);
+  assert.equal(summary.blocking_due.key, 'handover');
+  assert.equal(summary.next_due.key, 'products');
+  assert.equal(summary.next_due.payable, true);
+
+  const allPaid = scheduleSummary([base, { ...products, status: 'paid' }, { ...launch, status: 'paid' }], 0, 0);
+  assert.equal(allPaid.due_cents, 0);
+  assert.equal(allPaid.payment_due, false);
+  assert.equal(allPaid.handover_blocked, false);
+  assert.equal(allPaid.blocking_due, null);
+  assert.equal(allPaid.next_due, null);
+});
+
+test('Workspace buyer navigation, checkout and copy changes stay wired', () => {
+  const html = readProjectFile('public/workspace.html');
+  assert.ok(html.includes('id="ws-bottom-tabs"'));
+  for (const view of ['home', 'build', 'payments', 'messages', 'more']) {
+    assert.ok(html.includes(`data-ws-view="${view}"`), `missing bottom tab ${view}`);
+  }
+  for (const id of ['ws-tab-badge-approvals', 'ws-tab-badge-payments', 'ws-tab-badge-messages']) {
+    assert.ok(html.includes(`id="${id}"`), `missing tab badge ${id}`);
+  }
+
+  const app = readProjectFile('public/js/workspace-app.js');
+  assert.ok(app.includes('function applyPendingFocus'));
+  assert.ok(app.includes("function resolveView"));
+  assert.ok(app.includes("'more-contract'"));
+  assert.ok(app.includes('ws-tab-badge-payments'));
+  for (const file of ['public/js/workspace-view-buyer.js', 'public/js/workspace-view-actions.js', 'workspace-payments.js']) {
+    assert.equal(existsSync(path.join(PROJECT_ROOT, file)), true, `missing ${file}`);
+  }
+
+  const buyer = readProjectFile('public/js/workspace-view-buyer.js');
+  assert.ok(buyer.includes('ws-next-card'));
+  assert.ok(buyer.includes('/api/workspace/payments/milestones/'));
+  assert.ok(buyer.includes('checkout_url'));
+
+  const pricing = readProjectFile('public/pricing.html');
+  assert.ok(pricing.includes('id="pricing-milestones"'));
+  assert.ok(pricing.includes('How do milestone payments work?'));
+  assert.ok(readProjectFile('public/js/pricing.js').includes('price-plan'));
+
+  const index = readProjectFile('public/index.html');
+  assert.equal(index.includes('Client Login'), false);
+  assert.ok(index.includes('id="hero-pricing" href="/workspace/signup"'));
+  assert.ok(index.includes('id="cta-book" href="/workspace/signup"'));
+
+  const server = readProjectFile('server.js');
+  const projects = readProjectFile('workspace-projects.js');
+  assert.ok(projects.includes("app.post('/api/workspace/payments/milestones/:id/checkout'"));
+  assert.ok(projects.includes("app.post('/api/workspace/admin/clients/:userId/payments/schedule'"));
+  assert.ok(projects.includes("app.patch('/api/workspace/admin/clients/:userId/payments/:id'"));
+  assert.ok(server.includes('onPlanDepositPaid(updatedOrder)'));
+  assert.ok(server.includes('onPlanMilestonePaid(updatedOrder)'));
+  assert.ok(server.includes("kind='plan_milestone'"));
+  assert.ok(server.includes('buildScheduleSnapshot'));
 });

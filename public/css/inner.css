@@ -295,6 +295,9 @@ main, .footer{position:relative;z-index:1}
 .price-card.popular ul li{color:#dcecff}
 .popular-badge{position:absolute;top:-12px;left:50%;transform:translateX(-50%);background:linear-gradient(90deg,var(--accent),var(--accent-2));color:var(--white);font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:6px 12px;border-radius:999px;white-space:nowrap}
 .price{font-family:var(--display);font-size:34px;font-weight:700;letter-spacing:-.03em;margin:8px 0}
+.price-plan{display:grid;gap:2px;margin:-4px 0 14px;padding:10px 12px;border-radius:12px;background:rgba(15,24,61,.04);font-size:12px;line-height:1.45;color:var(--text-muted)}
+.price-plan b{color:var(--text);font-size:12.5px}
+.price-card.popular .price-plan{background:rgba(200,50,62,.08)}
 .price-card ul{list-style:none;padding:0;margin:12px 0 18px;display:grid;gap:10px}
 .price-card li{display:flex;gap:10px;align-items:flex-start;font-size:13px}
 .price-card li::before{content:"✓";width:22px;height:22px;border-radius:50%;background:rgba(16,185,129,.14);color:var(--success);display:grid;place-items:center;font-weight:900;flex:0 0 auto;margin-top:1px}
@@ -479,6 +482,14 @@ main, .footer{position:relative;z-index:1}
 .co-total{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border);padding-top:12px;font-size:15px}
 .co-total strong{font-family:var(--display);font-size:26px;letter-spacing:-.02em}
 .co-note{font-size:12px;color:var(--text-muted);margin-top:8px}
+.co-schedule{margin-top:14px;border-top:1px solid var(--border);padding-top:12px}
+.co-schedule h4{margin:0 0 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
+.co-schedule-row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--border);font-size:13px}
+.co-schedule-row:last-child{border-bottom:none}
+.co-schedule-row .co-sch-label{font-weight:600}
+.co-schedule-row .co-sch-meta{color:var(--text-muted);font-size:11px;display:block;margin-top:2px;line-height:1.4}
+.co-schedule-row .co-sch-amt{font-weight:800;white-space:nowrap}
+.co-schedule-row.is-today{background:rgba(200,50,62,.06);margin:0 -8px;padding:7px 8px;border-radius:8px;border-bottom:none}
 .co-spinner{width:44px;height:44px;border-radius:50%;border:4px solid var(--border);border-top-color:var(--accent);margin:6px auto;animation:coSpin .8s linear infinite}
 @keyframes coSpin{to{transform:rotate(360deg)}}
 .co-check{width:64px;height:64px;border-radius:50%;background:rgba(16,185,129,.14);color:var(--success);display:grid;place-items:center;font-size:30px;font-weight:900;margin:0 auto}

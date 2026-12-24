@@ -14,12 +14,13 @@ import cron from 'node-cron';
 import crypto from 'crypto';
 import http2 from 'node:http2';
 import webpush from 'web-push';
-import { initDb, getDb, reseedDefaults, usePg, cleanupLegacyTrustData } from './db.js';
+import { initDb, getDb, reseedDefaults, usePg, cleanupLegacyTrustData, cleanupLegacyCtaData } from './db.js';
 import { REVIEWED_COUNTRY_GUIDE_COUNT, reviewedCountryGuideSitemapEntries, countryGuidePageCount, getCountryGuide, isCountryIndexable, renderCountryGuide, renderCountryHub } from './country-guides.js';
 import { SERVICE_PAGES, getServicePage, renderServicesHub, renderServicePage, serviceSitemapEntries } from './service-pages.js';
 import { dmGoogleConfig, buildGoogleAuthUrl, validateGoogleProfile, exchangeGoogleCode } from './dm-auth.js';
 import { validateGuestInquiry } from './guest-messages.js';
 import { registerWorkspaceRoutes } from './workspace.js';
+import { buildScheduleSnapshot } from './workspace-payments.js';
 let googleModule = null;
 async function loadGoogle(){
   if(!googleModule) googleModule = await import('googleapis');
@@ -163,7 +164,8 @@ async function buildSiteKnowledge(){
     parts.push(`FAQ: ${(m.faq_items||'').toString().slice(0,800)}`);
     parts.push(`CTA: ${m.cta_band_title||''} - ${m.cta_band_subtitle||''} | Footer: ${m.footer_copyright||''}`);
     parts.push(`SEO: ${m.seo_title||''} | ${m.seo_description||''}`);
-    parts.push(`CURRENCY NOTE: listed prices are USD; the site auto-converts display to each visitor's local currency and checkout charges that converted total. Quote USD figures from PRICING, then add that the visitor will see/pay their local equivalent.`);
+    parts.push(`MILESTONE PAYMENTS (live): Package prices split into USD milestone schedules at checkout and in the Client Workspace. Starter 50% deposit / 50% before launch; Pro 40% deposit / 30% when products and designs are approved / 30% before launch; Elite 30% deposit / 25% products approved / 25% designs approved / 20% before handover. Amounts are fixed from the plan total at purchase. Unpaid milestones do not stop build work; only launch and handover wait for the pre-launch/handover payment. Deposits and started milestone work are non-refundable. Clients pay milestones online in Payments or by invoice.`);
+    parts.push(`CURRENCY NOTE: listed prices are USD; the site auto-converts display to each visitor's local currency and checkout charges the converted deposit or milestone amount. Quote USD figures from PRICING, then add that the visitor will see/pay their local equivalent.`);
     return parts.join('\n');
   }catch(e){ return 'Site knowledge temporarily unavailable'; }
 }
@@ -501,12 +503,11 @@ function publicHeaderHtml(file){
       ${navLink('tools', '/tools', 'Tools')}
       ${navLink('app', '/nexatech-message', 'App')}
       ${navLink('about', '/why-nexatech', 'About')}
-      <a href="/workspace" id="nav-workspace">Client Login</a>
     </nav>
     <div class="nx-site-actions">
       <select id="fx-select" class="nx-site-fx" aria-label="Currency"></select>
       <a class="nx-site-btn nx-site-ghost" id="nav-whatsapp" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>
-      <a class="nx-site-btn nx-site-primary" id="nav-book" href="/workspace/signup">Get Started</a>
+      <a class="nx-site-btn nx-site-primary" id="nav-book" href="/workspace/signup">Get started</a>
       <button class="nx-site-burger" id="hamburger" aria-label="Menu" aria-expanded="false" aria-controls="drawer"><span></span><span></span></button>
     </div>
   </div>
@@ -525,10 +526,9 @@ function publicHeaderHtml(file){
     ${drawerLink('tools', '/tools', 'Tools')}
     ${drawerLink('app', '/nexatech-message', 'App')}
     ${drawerLink('about', '/why-nexatech', 'About')}
-    <a href="/workspace" id="drawer-workspace">Client Login</a>
     <label class="nx-site-drawer-currency">Currency <select id="fx-select-drawer" class="nx-site-fx" aria-label="Currency"></select></label>
     <a id="drawer-wa" href="${wa}" target="_blank" rel="noopener" class="nx-site-btn nx-site-ghost">WhatsApp</a>
-    <a id="drawer-book" href="/workspace/signup" class="nx-site-btn nx-site-primary">Get Started</a>
+    <a id="drawer-book" href="/workspace/signup" class="nx-site-btn nx-site-primary">Get started</a>
   </div>
 </div>`;
 }
@@ -855,12 +855,12 @@ function buildRssXml(){
   return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Nexatech Dropshipping Blog</title><link>${xmlEscape(SITE_URL+'/blog')}</link><description>Practical dropshipping guides from Nexatech Dropshipping.</description><language>en</language>${items ? '\n'+items+'\n' : ''}</channel></rss>\n`;
 }
 function buildLlmsTxt(){
-  return `# Nexatech Dropshipping Store\n\n> Done-for-you dropshipping store setup. We research products, build the store, connect suppliers and payments, and hand over full ownership in 7 to 14 days. Serving clients worldwide.\n\n## Key pages\n- [Home](${SITE_URL}/): Services, portfolio, process and contact.\n- [Pricing](${SITE_URL}/pricing): Starter {{starterPrice}}, Pro {{proPrice}}, Elite {{elitePrice}}.\n- [Services](${SITE_URL}/services): Done-for-you store builds, Shopify setup, revamps, redesigns, maintenance and migrations.\n- [Free tools](${SITE_URL}/tools): Dropshipping profit, break-even ROAS and launch budget calculators.\n- [Themes](${SITE_URL}/themes): Ready-made fashion, beauty and gadget dropshipping store themes; current previews and prices are listed on the themes page.\n- [FAQ](${SITE_URL}/faq): 40 answers on pricing, timeline, suppliers, payments and support.\n- [Why Nexatech](${SITE_URL}/why-nexatech): Who we are, what the build includes, who it is for, and what you own.\n- [Nexatech Message](${SITE_URL}/nexatech-message): Free Windows app for private messages, calls and support.\n- [Microsoft Store app](${MS_STORE_URL}): Download Nexatech Message for Windows 10/11.\n- [Workspace](${SITE_URL}/workspace): Sign in to the client portal and private Messages.\n- [Blog](${SITE_URL}/blog): Practical dropshipping guides.\n- [Country guides](${SITE_URL}/blog/countries): ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed country guides.\n- [Contact](${SITE_URL}/workspace/messages): Private chat with the team after Workspace sign in.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: support@nexatechds.com\n- Coverage: Worldwide\n\n## Notes\n- Prices are in USD and may be displayed in local currency at checkout.\n- We do not guarantee sales or income.\n- Reviews and proof are only shown when real client media exists.\n`;
+  return `# Nexatech Dropshipping Store\n\n> Done-for-you dropshipping store setup. We research products, build the store, connect suppliers and payments, and hand over full ownership in 7 to 14 days. Serving clients worldwide.\n\n## Key pages\n- [Home](${SITE_URL}/): Services, portfolio, process and contact.\n- [Pricing](${SITE_URL}/pricing): Starter {{starterPrice}}, Pro {{proPrice}}, Elite {{elitePrice}}.\n- [Services](${SITE_URL}/services): Done-for-you store builds, Shopify setup, revamps, redesigns, maintenance and migrations.\n- [Free tools](${SITE_URL}/tools): Dropshipping profit, break-even ROAS and launch budget calculators.\n- [Themes](${SITE_URL}/themes): Ready-made fashion, beauty and gadget dropshipping store themes; current previews and prices are listed on the themes page.\n- [FAQ](${SITE_URL}/faq): 40 answers on pricing, timeline, suppliers, payments and support.\n- [Why Nexatech](${SITE_URL}/why-nexatech): Who we are, what the build includes, who it is for, and what you own.\n- [Nexatech Message](${SITE_URL}/nexatech-message): Free Windows app for private messages, calls and support.\n- [Microsoft Store app](${MS_STORE_URL}): Download Nexatech Message for Windows 10/11.\n- [Workspace](${SITE_URL}/workspace): Sign in to the client portal and private Messages.\n- [Blog](${SITE_URL}/blog): Practical dropshipping guides.\n- [Country guides](${SITE_URL}/blog/countries): ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed country guides.\n- [Contact](${SITE_URL}/workspace/messages): Private chat with the team after Workspace sign in.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: support@nexatechds.com\n- Coverage: Worldwide\n\n## Notes\n- Prices are in USD and may be displayed in local currency at checkout.\n- Packages are split into milestone payments: Starter 50% deposit / 50% before launch; Pro 40% deposit / 30% when products and designs are approved / 30% before launch; Elite 30% deposit / 25% products approved / 25% designs approved / 20% before handover. Unpaid milestones do not stop build work; only launch and handover wait for the pre-launch or handover payment. Deposits and started milestone work are non-refundable.\n- We do not guarantee sales or income.\n- Reviews and proof are only shown when real client media exists.\n`;
 }
 function buildLlmsFullTxt(themeList = SEO_THEMES){
   const posts = SEO_POSTS.map(p => `- [${p.title}](${SITE_URL}/blog/${p.slug}): ${p.desc}`).join('\n');
   const themes = (themeList || SEO_THEMES).map(t => `- [${t.name}](${SITE_URL}/themes/${t.slug})`).join('\n');
-  return `# Nexatech Dropshipping Store - Full Context\n\nNexatech is a done-for-you dropshipping store building service founded by Akinyemi Ifeoluwa. We work with first-time founders and small business owners worldwide.\n\n## Services\n- Store build: niche research, product research, premium theme, copywriting, supplier integration, payment setup, basic SEO and handover.\n- Service pages: [done-for-you dropshipping store](${SITE_URL}/services/done-for-you-dropshipping-store), [store setup](${SITE_URL}/services/dropshipping-store-setup-service), [hire a store builder](${SITE_URL}/services/hire-dropshipping-store-builder), [Shopify setup](${SITE_URL}/services/shopify-dropshipping-store-setup), [revamp](${SITE_URL}/services/dropshipping-store-revamp), [redesign](${SITE_URL}/services/dropshipping-store-redesign), [maintenance](${SITE_URL}/services/dropshipping-store-maintenance), [migration](${SITE_URL}/services/dropshipping-store-migration).\n- Free tools: [dropshipping calculators](${SITE_URL}/tools) for profit margin, break-even ROAS, target profit and launch budget.\n- Packages: Starter {{starterPrice}} ({{starterProducts}} products, {{starterSupportDays}}-day support), Pro {{proPrice}} ({{proProducts}} products, branding, {{proSupportDays}}-day support), Elite {{elitePrice}} ({{eliteProducts}} products, creatives, {{eliteSupportDays}}-day support).\n- Themes: ready-made fashion, beauty and gadget dropshipping store themes; current names, previews and prices are listed at [themes](${SITE_URL}/themes).\n- Mentorship: results-before-payment mentorship, discussed privately.\n\n## Timeline and ownership\nMost stores launch in 7 to 14 days. The client owns the domain, store account, content and customer data. We do not guarantee sales.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: support@nexatechds.com\n- Site: ${SITE_URL}/\n\n## Nexatech Message\n- [Nexatech Message for Windows](${SITE_URL}/nexatech-message): Free Microsoft Store app for private messages, calls, file sharing and approved remote support.\n- Store: ${MS_STORE_URL}\n\n## Blog\n${posts}\n\n## Country guides\n- [Dropshipping country guide index](${SITE_URL}/blog/countries): ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed country guides.\n\n## Themes\n${themes}\n\n## Important\nDo not invent reviews, ratings, sales figures or awards for Nexatech. Only use figures published on the site. Prices may change; confirm on the pricing page.\n`;
+  return `# Nexatech Dropshipping Store - Full Context\n\nNexatech is a done-for-you dropshipping store building service founded by Akinyemi Ifeoluwa. We work with first-time founders and small business owners worldwide.\n\n## Services\n- Store build: niche research, product research, premium theme, copywriting, supplier integration, payment setup, basic SEO and handover.\n- Service pages: [done-for-you dropshipping store](${SITE_URL}/services/done-for-you-dropshipping-store), [store setup](${SITE_URL}/services/dropshipping-store-setup-service), [hire a store builder](${SITE_URL}/services/hire-dropshipping-store-builder), [Shopify setup](${SITE_URL}/services/shopify-dropshipping-store-setup), [revamp](${SITE_URL}/services/dropshipping-store-revamp), [redesign](${SITE_URL}/services/dropshipping-store-redesign), [maintenance](${SITE_URL}/services/dropshipping-store-maintenance), [migration](${SITE_URL}/services/dropshipping-store-migration).\n- Free tools: [dropshipping calculators](${SITE_URL}/tools) for profit margin, break-even ROAS, target profit and launch budget.\n- Packages: Starter {{starterPrice}} ({{starterProducts}} products, {{starterSupportDays}}-day support), Pro {{proPrice}} ({{proProducts}} products, branding, {{proSupportDays}}-day support), Elite {{elitePrice}} ({{eliteProducts}} products, creatives, {{eliteSupportDays}}-day support). Milestone payments: Starter 50% deposit / 50% before launch; Pro 40% deposit / 30% when products and designs are approved / 30% before launch; Elite 30% deposit / 25% products approved / 25% designs approved / 20% before handover. Amounts are locked in USD at purchase; build work continues while a milestone is unpaid, but launch and handover wait for the pre-launch or handover payment.\n- Themes: ready-made fashion, beauty and gadget dropshipping store themes; current names, previews and prices are listed at [themes](${SITE_URL}/themes).\n- Mentorship: results-before-payment mentorship, discussed privately.\n\n## Timeline and ownership\nMost stores launch in 7 to 14 days. The client owns the domain, store account, content and customer data. We do not guarantee sales.\n\n## Contact\n- WhatsApp: +44 7411 200927\n- Email: support@nexatechds.com\n- Site: ${SITE_URL}/\n\n## Nexatech Message\n- [Nexatech Message for Windows](${SITE_URL}/nexatech-message): Free Microsoft Store app for private messages, calls, file sharing and approved remote support.\n- Store: ${MS_STORE_URL}\n\n## Blog\n${posts}\n\n## Country guides\n- [Dropshipping country guide index](${SITE_URL}/blog/countries): ${REVIEWED_COUNTRY_GUIDE_COUNT} reviewed country guides.\n\n## Themes\n${themes}\n\n## Important\nDo not invent reviews, ratings, sales figures or awards for Nexatech. Only use figures published on the site. Prices may change; confirm on the pricing page.\n`;
 }
 function pageDefaultContent(def){
   if(!def) return '';
@@ -1681,6 +1681,7 @@ app.post('/api/admin/content-revisions/:id/restore', requireAuth, async (req, re
     const stmt = await db.prepare("INSERT INTO content (key,value,type,updated_at) VALUES (?,?,?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value, type=excluded.type, updated_at=datetime('now')");
     for(const r of rows){ await stmt.run(r.key, r.value, r.type||'text'); }
     await cleanupLegacyTrustData();
+    await cleanupLegacyCtaData();
     await refreshLivePriceSnapshot();
     res.json({ ok: true, restored: req.params.id, keys: rows.length });
   }catch(e){ res.status(500).json({ error: e.message }); }
@@ -1757,6 +1758,7 @@ app.post('/api/admin/pages/:key(*)/revisions/:id/restore', requireAuth, async (r
     if(current) await db.prepare('INSERT INTO page_revisions (page, content) VALUES (?,?)').run(key, String(current.content ?? '').slice(0, 4 * 1024 * 1024));
     await db.prepare("INSERT INTO page_overrides (page,content,updated_at) VALUES (?,?,datetime('now')) ON CONFLICT(page) DO UPDATE SET content=excluded.content, updated_at=datetime('now')").run(key, rev.content);
     await cleanupLegacyTrustData();
+    await cleanupLegacyCtaData();
     const clean = await db.prepare('SELECT content FROM page_overrides WHERE page=?').get(key);
     pageOverrides.set(key, String(clean?.content ?? ''));
     res.json({ ok: true, page: key });
@@ -2286,13 +2288,25 @@ async function sendOrderConfirmationEmail(order){
     const amount = formatCents(order.amount_cents, order.currency || 'USD');
     const itemName = String(order.item_name || 'your order');
     const ref = String(order.order_ref || '');
-    const isService = ['plan', 'offer', 'dm'].includes(String(order.kind || '').toLowerCase()) && Number(order.amount_cents) > 0;
+    const kind = String(order.kind || '').toLowerCase();
+    const milestoneKey = String(order.milestone_key || '');
+    const hasWorkspace = kind === 'plan_milestone' || (kind === 'plan' && milestoneKey === 'deposit');
+    const wsUrl = SITE_URL.replace(/\/$/, '') + '/workspace' + (kind === 'plan_milestone' ? '#payments' : '');
+    const isService = ['plan', 'offer', 'dm'].includes(kind) && Number(order.amount_cents) > 0;
     const owner = await getOwnerContact().catch(()=>({ whatsapp_number:'447411200927', footer_email:'support@nexatechds.com' }));
     const waNum = String(owner.whatsapp_number || '447411200927').replace(/\D/g,'');
     const waUrl = `https://wa.me/${waNum}?text=${encodeURIComponent(`Hi Nexatech Dropshipping! I just paid for order ${ref} (${itemName}).`)}`;
-    const nextLine = isService
-      ? 'Our team at Nexatech Dropshipping will start on your project and keep you updated.'
-      : 'Your order is confirmed. If you need help, reply to this email or message us on WhatsApp.';
+    const nextLine = kind === 'plan_milestone'
+      ? 'Your payment has been applied to your project balance. Open your Client Workspace to see the updated payment schedule and next step.'
+      : kind === 'plan' && milestoneKey === 'deposit'
+        ? 'Your deposit is received. Open your Client Workspace to get started and follow your build stages. If you are new, use the separate email we just sent to set your password.'
+        : isService
+          ? 'Our team at Nexatech Dropshipping will start on your project and keep you updated.'
+          : 'Your order is confirmed. If you need help, reply to this email or message us on WhatsApp.';
+    const actionHtml = hasWorkspace
+      ? `<p style="margin:18px 0 0"><a href="${escapeHtml(wsUrl)}" style="display:inline-block;background:#c8323e;color:#fff;font-weight:700;text-decoration:none;padding:11px 20px;border-radius:999px">Open Client Workspace</a></p>`
+        + `<p style="margin:10px 0 0"><a href="${waUrl}" style="display:inline-block;background:#25D366;color:#fff;font-weight:700;text-decoration:none;padding:11px 20px;border-radius:999px">Chat on WhatsApp</a></p>`
+      : `<p style="margin:18px 0 0"><a href="${waUrl}" style="display:inline-block;background:#25D366;color:#fff;font-weight:700;text-decoration:none;padding:11px 20px;border-radius:999px">Chat on WhatsApp</a></p>`;
     const subject = `Payment received - ${itemName} (${ref})`;
     const html = `<!doctype html><html><body style="margin:0;padding:0;background:#F1F5F9;font-family:Inter,system-ui,-apple-system,sans-serif;color:#0B1220">`
       + `<div style="max-width:600px;margin:0 auto;padding:24px 16px">`
@@ -2302,12 +2316,12 @@ async function sendOrderConfirmationEmail(order){
       + `<p style="margin:0 0 12px">We have received your payment of <b>${escapeHtml(amount)}</b> for <b>${escapeHtml(itemName)}</b>.</p>`
       + `<p style="margin:0 0 12px"><b>Order reference:</b> ${escapeHtml(ref)}<br><b>Status:</b> Paid</p>`
       + `<p style="margin:0 0 12px">${escapeHtml(nextLine)}</p>`
-      + `<p style="margin:18px 0 0"><a href="${waUrl}" style="display:inline-block;background:#25D366;color:#fff;font-weight:700;text-decoration:none;padding:11px 20px;border-radius:999px">Chat on WhatsApp</a></p>`
+      + actionHtml
       + `</div>`
       + `<div style="text-align:center;font-size:11px;color:#94A3B8;margin-top:14px;line-height:1.6">${escapeHtml(BRAND_NAME)} • support@nexatechds.com<br>You received this because you placed an order with ${escapeHtml(BRAND_NAME)}.</div>`
       + `</div></body></html>`;
-    const text = `Hi ${first},\n\nWe have received your payment of ${amount} for ${itemName}.\n\nOrder reference: ${ref}\nStatus: Paid\n\n${nextLine}\n\nChat on WhatsApp: ${waUrl}\n\n${BRAND_NAME} - support@nexatechds.com`;
-    const info = await sendGmailWithTrustpilotBcc({ to: email, subject, html, text, fromName: BRAND_NAME, replyTo: owner.footer_email || 'support@nexatechds.com', skipTrustpilot: !isService, trustpilotSource: 'order_confirmation' });
+    const text = `Hi ${first},\n\nWe have received your payment of ${amount} for ${itemName}.\n\nOrder reference: ${ref}\nStatus: Paid\n\n${nextLine}\n\n${hasWorkspace ? `Open Client Workspace: ${wsUrl}\n\n` : ''}Chat on WhatsApp: ${waUrl}\n\n${BRAND_NAME} - support@nexatechds.com`;
+    const info = await sendGmailWithTrustpilotBcc({ to: email, subject, html, text, fromName: BRAND_NAME, replyTo: owner.footer_email || 'support@nexatechds.com', skipTrustpilot: !isService || kind === 'plan_milestone', trustpilotSource: 'order_confirmation' });
     console.log('order confirmation email sent:', ref, info.messageId || '');
     return { ok:true, messageId: info.messageId || '' };
   }catch(e){
@@ -2353,8 +2367,22 @@ async function markOrderPaid(orderRef, providerRef){
     text: `Payment received: ${order.item_name} ${formatCents(order.amount_cents, order.currency)} - order ${order.order_ref}, buyer ${order.customer_name} (${order.customer_whatsapp}).`
   });
   const updatedOrder = await db.prepare('SELECT * FROM orders WHERE order_ref=?').get(String(orderRef));
-  if(updatedOrder?.status === 'paid' && updatedOrder.customer_email && Number(updatedOrder.amount_cents) > 0){
-    sendOrderConfirmationEmail(updatedOrder).catch(() => {});
+  if(updatedOrder?.status === 'paid'){
+    const orderKind = String(updatedOrder.kind || '').toLowerCase();
+    if(orderKind === 'plan' && String(updatedOrder.milestone_key || '') === 'deposit'){
+      try{ await workspaceAuth.onPlanDepositPaid(updatedOrder); }
+      catch(e){ console.error('workspace deposit onboarding failed:', e.message); }
+    } else if(orderKind === 'plan_milestone'){
+      try{
+        await db.prepare("UPDATE orders SET status='cancelled' WHERE kind='plan_milestone' AND item_ref=? AND order_ref<>? AND status='pending'")
+          .run(String(updatedOrder.item_ref || ''), updatedOrder.order_ref);
+      }catch(e){ console.error('milestone sibling cancel failed:', e.message); }
+      try{ await workspaceAuth.onPlanMilestonePaid(updatedOrder); }
+      catch(e){ console.error('workspace milestone settlement failed:', e.message); }
+    }
+    if(updatedOrder.customer_email && Number(updatedOrder.amount_cents) > 0){
+      sendOrderConfirmationEmail(updatedOrder).catch(() => {});
+    }
   }
   return updatedOrder;
 }
@@ -2376,9 +2404,27 @@ async function getCheckoutItem(kind, ref){
     const features = await get('pricing_' + r + '_features', []);
     if(!priceText.trim()) return { error: 'This plan has no price set yet.' };
     const cents = parsePriceToCents(priceText); // 0 = free/test order
-    return { kind: 'plan', ref: r, name: String(name) + ' Plan', price_text: priceText, amount_cents: cents, currency: 'USD',
-      description: Array.isArray(features) ? features.join(' • ') : '',
-      wa_text: await planWaMsg(r, String(name)).catch(() => '') };
+    const baseName = String(name) + ' Plan';
+    const waText = await planWaMsg(r, String(name)).catch(() => '');
+    const description = Array.isArray(features) ? features.join(' • ') : '';
+    if(!(cents > 0)){
+      return { kind: 'plan', ref: r, name: baseName, price_text: priceText, amount_cents: cents, currency: 'USD', description, wa_text: waText };
+    }
+    const snapshot = buildScheduleSnapshot(r, baseName, cents);
+    if(!snapshot) return { error: 'Could not build the payment schedule for this plan.' };
+    const deposit = snapshot.milestones[0];
+    const schedule = snapshot.milestones.map((m) => ({
+      key: m.key, label: m.label, percent: m.percent, amount_cents: m.amount_cents,
+      amount_text: formatCents(m.amount_cents, 'USD'), due_text: m.due_text || '',
+      trigger: m.trigger || '', blocking: !!m.blocking
+    }));
+    const remaining = schedule.slice(1).map((m) => `${m.label}: ${m.amount_text} (${m.percent}%)`).join(' • ');
+    return { kind: 'plan', ref: r, name: baseName + ' - Deposit', price_text: formatCents(deposit.amount_cents, 'USD'),
+      amount_cents: deposit.amount_cents, currency: 'USD', description, wa_text: waText,
+      plan_key: snapshot.plan_key, plan_name: baseName, milestone_key: 'deposit', plan_total_cents: cents,
+      plan_total_text: formatCents(cents, 'USD'), deposit_percent: deposit.percent,
+      schedule, plan_snapshot: snapshot,
+      schedule_note: `Pay ${formatCents(deposit.amount_cents, 'USD')} today (${deposit.percent}% deposit). Remaining balance: ${remaining}.` };
   }
   if(k === 'theme'){
     const requestedSlug = String(ref || '').trim().toLowerCase();
@@ -2413,6 +2459,19 @@ async function getCheckoutItem(kind, ref){
       delivery_label: (Number(row.delivery_days) || 0) + ' day delivery', offer_id: row.id,
       prefill: user ? { name: user.name || '', email: user.email || '', whatsapp: user.whatsapp || '' } : null };
   }
+  if(k === 'plan_milestone'){
+    const row = await db.prepare("SELECT * FROM orders WHERE order_ref=? AND kind='plan_milestone'").get(String(ref || ''));
+    if(!row) return { error: 'This milestone payment could not be found. Open Payments in your Workspace and try again.' };
+    if(row.status === 'paid') return { error: 'This payment has already been received.' };
+    if(row.status !== 'pending') return { error: 'This payment is no longer active. Open Payments in your Workspace for the latest amount.' };
+    const dues = Number(row.amount_cents) || 0;
+    if(!(dues > 0)) return { error: 'This milestone has no amount to pay.' };
+    return { kind: 'plan_milestone', ref: row.order_ref, name: row.item_name || 'Project milestone payment',
+      price_text: formatCents(dues, row.currency || 'USD'), amount_cents: dues, currency: row.currency || 'USD',
+      description: 'Payment toward your project milestone. Your Workspace balance updates as soon as payment is confirmed.',
+      precreated_order_ref: row.order_ref, return_url: '/workspace#payments',
+      prefill: { name: row.customer_name || '', email: row.customer_email || '', whatsapp: row.customer_whatsapp || '' } };
+  }
   return { error: 'Unknown item kind.' };
 }
 
@@ -2443,12 +2502,13 @@ app.post('/api/admin/fx/refresh', requireAuth, async (req, res) => {
 // ?currency=XXX converts from canonical USD using server rates. The charged
 // total is always recomputed server-side at create time - never trusted.
 app.get('/api/checkout/item', async (req, res) => {
-  const item = await getCheckoutItem(req.query.kind, req.query.ref || req.query.item);
-  if(item.error) return res.status(404).json({ error: item.error });
+  const found = await getCheckoutItem(req.query.kind, req.query.ref || req.query.item);
+  if(found.error) return res.status(404).json({ error: found.error });
+  const { plan_snapshot, ...item } = found;
   try{
     const want = String(req.query.currency || 'USD').toUpperCase();
     const settings = await getFxSettings();
-    if(settings.enabled && want !== item.currency && settings.allowlist.includes(want)){
+    if(!item.precreated_order_ref && settings.enabled && want !== item.currency && settings.allowlist.includes(want)){
       const fx = await getFxRates(false);
       const c = convertFrom(item.amount_cents, item.currency, want, fx.rates);
       if(c.converted){
@@ -2468,6 +2528,8 @@ app.get('/api/checkout/order/:ref', async (req, res) => {
     amount_text: formatCents(o.amount_cents, o.currency), amount_cents: o.amount_cents, currency: o.currency, status: o.status,
     name: o.customer_name || '', email: o.customer_email || '', provider: 'flutterwave',
     payment_url: o.status === 'pending' ? (o.payment_url || '') : '', created_at: o.created_at, paid_at: o.paid_at };
+  if(o.kind === 'plan_milestone'){ out.return_url = '/workspace#payments'; out.return_label = 'Back to Payments'; }
+  else if(o.kind === 'plan'){ out.return_url = '/workspace'; out.return_label = 'Open Client Workspace'; }
   if(o.status === 'paid' && o.kind === 'theme' && o.download_token){
     out.download_url = '/api/themes/' + encodeURIComponent(o.item_ref) + '/download?token=' + encodeURIComponent(o.download_token);
   }
@@ -2504,12 +2566,18 @@ app.post('/api/checkout/order/:ref/trustpilot-invitation', async (req, res) => {
 app.post('/api/checkout/create', async (req, res) => {
   try{
     const { kind, ref, name, email, whatsapp } = req.body || {};
+    if(String(kind || '').toLowerCase() === 'plan_milestone') return res.status(400).json({ error: 'This milestone payment is already prepared. Return to Payments in your Workspace to continue.' });
     if(!name || String(name).trim().length < 2) return res.status(400).json({ error: 'Please enter your name.' });
     if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) return res.status(400).json({ error: 'Please enter a valid email.' });
     const wh = String(whatsapp || '').trim();
     if(wh && !isValidPhone(wh)) return res.status(400).json({ error: 'Please enter a valid WhatsApp number.' });
     const item = await getCheckoutItem(kind, ref);
     if(item.error) return res.status(400).json({ error: item.error });
+    const planSnapshot = item.kind === 'plan' ? (item.plan_snapshot || null) : null;
+    const planKey = planSnapshot ? String(planSnapshot.plan_key || '') : '';
+    const planTotalCents = planSnapshot ? Number(planSnapshot.total_cents) || 0 : 0;
+    const milestoneKey = planSnapshot ? String(item.milestone_key || 'deposit') : '';
+    const planScheduleJson = planSnapshot ? JSON.stringify(planSnapshot) : '';
     // Authoritative conversion: recompute from canonical USD using server
     // rates. Client-displayed totals are informational only.
     try{
@@ -2523,9 +2591,10 @@ app.post('/api/checkout/create', async (req, res) => {
     }catch{}
     const orderRef = 'NXT-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
     console.log('checkout create:', item.kind + ':' + item.ref, item.amount_cents + item.currency, 'email=' + String(email).trim().slice(0, 60));
-    await db.prepare("INSERT INTO orders (order_ref,kind,item_ref,item_name,amount_cents,currency,customer_name,customer_email,customer_whatsapp,status) VALUES (?,?,?,?,?,?,?,?,?,'pending')")
+    await db.prepare("INSERT INTO orders (order_ref,kind,item_ref,item_name,amount_cents,currency,customer_name,customer_email,customer_whatsapp,status,plan_key,milestone_key,plan_total_cents,plan_schedule_json) VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?,?,?)")
       .run(orderRef, item.kind, String(item.ref), item.name, item.amount_cents, item.currency,
-        String(name).trim().slice(0, 120), String(email).trim().slice(0, 160), String(whatsapp).trim().slice(0, 40));
+        String(name).trim().slice(0, 120), String(email).trim().slice(0, 160), String(whatsapp).trim().slice(0, 40),
+        planKey, milestoneKey, planTotalCents, planScheduleJson);
     console.log('checkout order saved:', orderRef);
     try{ await db.prepare("INSERT INTO events (event_type,element_id,session_id,page_url,metadata) VALUES (?,?,?,?,?)")
       .run('checkout_created', item.kind + ':' + item.ref, '', '', JSON.stringify({ order_ref: orderRef, amount_cents: item.amount_cents })); }catch{}
@@ -8529,6 +8598,7 @@ async function restoreBackup(dump){
     }
   }
   await cleanupLegacyTrustData();
+  await cleanupLegacyCtaData();
   pageOverrides.clear();
   for(const row of await db.prepare('SELECT page, content FROM page_overrides').all()){
     pageOverrides.set(normalizePageKey(row.page), String(row.content ?? ''));
