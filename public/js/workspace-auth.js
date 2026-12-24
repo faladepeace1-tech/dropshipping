@@ -389,11 +389,8 @@ function bindVerify() {
 function init() {
   loadBrand();
   applyCopy();
-  bindLogin();
-  bindSignup();
-  bindForgot();
-  bindReset();
-  bindVerify();
+  const binders = { login: bindLogin, signup: bindSignup, forgot: bindForgot, reset: bindReset, verify: bindVerify };
+  binders[view]?.();
 
   if (view === 'login') {
     const error = params.get('error');

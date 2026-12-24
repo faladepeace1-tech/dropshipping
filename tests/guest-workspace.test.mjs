@@ -238,6 +238,16 @@ test('Workspace and guest-message assets and route wiring are present', () => {
   assert.ok(workspace.includes('ADMIN_EMAILS'));
   assert.ok(workspace.includes('workspaceSessionSecret'));
 
+  const authJs = readProjectFile('public/js/workspace-auth.js');
+  assert.ok(authJs.includes('const binders = { login: bindLogin, signup: bindSignup, forgot: bindForgot, reset: bindReset, verify: bindVerify };'));
+  assert.ok(authJs.includes('binders[view]?.();'));
+  const authHtml = readProjectFile('public/workspace-auth.html');
+  assert.equal((authHtml.match(/class="ws-google-mark"/g) || []).length, 2);
+  assert.equal(authHtml.includes('<span class="ws-google-mark"'), false);
+  for (const color of ['#4285F4', '#34A853', '#FBBC05', '#EA4335']) {
+    assert.equal(authHtml.split(color).length - 1, 2, `expected two Google logo paths in ${color}`);
+  }
+
   const server = readProjectFile('server.js');
   assert.ok(server.includes("app.all('/api/dm/guest'"));
   assert.ok(server.includes("status(410).json({"));

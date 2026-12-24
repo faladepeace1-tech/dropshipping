@@ -136,9 +136,7 @@ body.workspace-page{
 }
 .ws-google-btn:hover{ background:#F8FAFC; border-color:#B7C2D6; text-decoration:none; box-shadow:0 6px 18px rgba(15,24,61,.07); }
 .ws-google-mark{
-  width:22px; height:22px; display:grid; place-items:center; flex:none; border-radius:50%;
-  border:1px solid var(--ws-line); font-family:var(--ws-font-head); font-weight:800; font-size:13px;
-  color:#4285F4; background:#fff;
+  width:18px; height:18px; display:block; flex:none;
 }
 .ws-divider{ display:flex; align-items:center; gap:10px; color:var(--ws-muted); font-size:11px; font-weight:600; }
 .ws-divider::before,.ws-divider::after{ content:''; flex:1; height:1px; background:var(--ws-line); }
