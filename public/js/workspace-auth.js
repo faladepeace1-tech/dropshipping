@@ -293,7 +293,7 @@ function bindForgot() {
       showDevLink(els.forgotDev, data.dev_reset_url, 'Open reset link (local development)');
     } catch (error) {
       setButtonLoading(els.forgotSubmit, false);
-      showAlert(error.message);
+      showAlert('We’re having trouble sending the code right now. Please try again later.');
     }
   });
 
