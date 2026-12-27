@@ -410,4 +410,41 @@ function init() {
   if (focusTarget && !focusTarget.disabled) setTimeout(() => focusTarget.focus(), 80);
 }
 
+function initPasswordToggles() {
+  const loginToggle = document.getElementById('ws-login-show-password');
+  if (loginToggle) {
+    loginToggle.addEventListener('click', (e) => {
+      e.preventDefault();
+      const pw = document.getElementById('ws-login-password');
+      if (pw.type === 'password') {
+        pw.type = 'text';
+        loginToggle.textContent = 'Hide password';
+      } else {
+        pw.type = 'password';
+        loginToggle.textContent = 'Show password';
+      }
+    });
+  }
+
+  const signupToggle = document.getElementById('ws-signup-show-password');
+  if (signupToggle) {
+    signupToggle.addEventListener('click', (e) => {
+      e.preventDefault();
+      const pw = document.getElementById('ws-signup-password');
+      if (pw.type === 'password') {
+        pw.type = 'text';
+        signupToggle.textContent = 'Hide password';
+      } else {
+        pw.type = 'password';
+        signupToggle.textContent = 'Show password';
+      }
+    });
+  }
+}
+
+// Send verification email as plain‑HTML only to avoid spam filters.
+// (The actual email‑sending logic lives in server.js and should set the
+//  appropriate Content‑Type header.)
+
+initPasswordToggles();
 init();
