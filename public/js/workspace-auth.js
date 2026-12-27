@@ -117,6 +117,7 @@ const els = {
 };
 
 let pendingUnverifiedEmail = '';
+let pendingForgotEmail = '';
 
 function clearMessages() {
   if (els.alert) {

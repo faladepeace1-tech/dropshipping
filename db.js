@@ -631,6 +631,18 @@ export async function initDb() {
       );
       CREATE INDEX IF NOT EXISTS idx_workspace_tokens_user_kind ON workspace_tokens(user_id, kind);
       CREATE INDEX IF NOT EXISTS idx_workspace_tokens_expires ON workspace_tokens(expires_at);
+      CREATE TABLE IF NOT EXISTS workspace_otps (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        purpose TEXT NOT NULL,
+        code_hash TEXT NOT NULL UNIQUE,
+        expires_at BIGINT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        consumed_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_workspace_otps_user_purpose ON workspace_otps(user_id, purpose);
+      CREATE INDEX IF NOT EXISTS idx_workspace_otps_expires ON workspace_otps(expires_at);
       CREATE TABLE IF NOT EXISTS workspace_projects (
         id SERIAL PRIMARY KEY,
         user_id INTEGER NOT NULL UNIQUE,
@@ -1315,6 +1327,18 @@ export async function initDb() {
     );
     CREATE INDEX IF NOT EXISTS idx_workspace_tokens_user_kind ON workspace_tokens(user_id, kind);
     CREATE INDEX IF NOT EXISTS idx_workspace_tokens_expires ON workspace_tokens(expires_at);
+    CREATE TABLE IF NOT EXISTS workspace_otps (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      purpose TEXT NOT NULL,
+      code_hash TEXT NOT NULL UNIQUE,
+      expires_at BIGINT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      consumed_at TEXT,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_workspace_otps_user_purpose ON workspace_otps(user_id, purpose);
+    CREATE INDEX IF NOT EXISTS idx_workspace_otps_expires ON workspace_otps(expires_at);
     CREATE TABLE IF NOT EXISTS workspace_projects (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL UNIQUE,

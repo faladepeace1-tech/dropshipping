@@ -203,8 +203,25 @@ export function buildResetEmail({ name, url, brandName = 'Nexatech Dropshipping'
   };
 }
 
+export function workspaceOtpEmailHtml({ title, intro, code, note, brandName = 'Nexatech Dropshipping' }){
+  const safeTitle = escapeHtml(title);
+  const safeIntro = escapeHtml(intro);
+  const safeCode = escapeHtml(code);
+  const safeNote = escapeHtml(note);
+  const safeBrand = escapeHtml(brandName);
+  return `<!doctype html><html><body style="margin:0;background:#f3f5fa;padding:28px 12px;font-family:Inter,Segoe UI,Arial,sans-serif;color:#101a3a">
+  <p style="font-size:18px;color:#0f183d;font-weight:800;letter-spacing:-.02em">${safeBrand}</p>
+  <h1 style="margin:0 0 14px;font-size:24px;line-height:1.25;color:#0f183d">${safeTitle}</h1>
+  <p style="margin:0 0 22px;font-size:15px;line-height:1.65;color:#46506b">${safeIntro}</p>
+  <p style="margin:0;font-size:36px;font-weight:700;color:#c8323e;padding:12px;border:1px solid #e4e8f2;display:inline-block">${safeCode}</p>
+  <p style="margin:22px 0 0;font-size:13px;line-height:1.6;color:#68718a">${safeNote}</p>
+  </body></html>`;
+}
+
 export async function sendWorkspaceEmail({ to, subject, html, text, brandName = 'Nexatech Dropshipping', sendGmailRaw, env = process.env }){
   const resendKey = String(env.RESEND_API_KEY || '').trim();
+  let sent = false;
+  let provider = null;
   if(resendKey){
     const from = String(env.RESEND_FROM || '').trim() || `${brandName} <noreply@nexatechds.com>`;
     const controller = new AbortController();
@@ -220,13 +237,25 @@ export async function sendWorkspaceEmail({ to, subject, html, text, brandName = 
         const detail = await response.text().catch(() => '');
         throw new Error(`Resend email failed (${response.status})${detail ? ': ' + detail.slice(0, 180) : ''}`);
       }
-      return { provider: 'resend' };
+      sent = true;
+      provider = 'resend';
+    }catch(error){
+      console.error('workspace email resend error:', error.message);
     }finally{
       clearTimeout(timer);
     }
   }
-  if(typeof sendGmailRaw !== 'function') throw new Error('Email delivery is not configured');
-  return sendGmailRaw({ to, subject, html, text, fromName: brandName });
+  if(!sent && typeof sendGmailRaw === 'function'){
+    try{
+      await sendGmailRaw({ to, subject, html, text, fromName: brandName });
+      sent = true;
+      provider = 'gmail';
+    }catch(error){
+      console.error('workspace gmail error:', error.message);
+    }
+  }
+  if(!sent) throw new Error('Email delivery is not configured');
+  return { provider };
 }
 
 function versionWorkspaceHtml(file, assetVersion){
@@ -359,6 +388,48 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
     if(!row || row.used_at || Number(row.expires_at) < Date.now()) return null;
     const updated = await db.prepare('UPDATE workspace_tokens SET used_at=? WHERE id=? AND used_at IS NULL').run(new Date().toISOString(), row.id);
     return updated && updated.changes ? row : null;
+  }
+
+  function otpCode(){
+    return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  }
+
+  function otpHash(code){
+    return workspaceTokenHash(code, secret);
+  }
+
+  async function issueOtp(userId, purpose){
+    const now = Date.now();
+    await db.prepare('DELETE FROM workspace_otps WHERE user_id=? AND purpose=?').run(userId, purpose);
+    await db.prepare('DELETE FROM workspace_otps WHERE expires_at < ?').run(now);
+    const code = otpCode();
+    const codeHash = otpHash(code);
+    await db.prepare('INSERT INTO workspace_otps (user_id, purpose, code_hash, expires_at, attempts) VALUES (?,?,?,?,?)').run(
+      userId,
+      purpose,
+      codeHash,
+      now + 15 * 60 * 1000, // 15 minutes
+      0
+    );
+    return code;
+  }
+
+  async function verifyOtp(userId, purpose, code){
+    const codeHash = otpHash(code);
+    const row = await db.prepare('SELECT * FROM workspace_otps WHERE user_id=? AND purpose=? AND code_hash=?').get(codeHash, userId, purpose);
+    if(!row) return { ok: false, reason: 'invalid' };
+    if(row.consumed_at) return { ok: false, reason: 'already_used' };
+    if(Number(row.expires_at) < Date.now()) return { ok: false, reason: 'expired' };
+    if(row.attempts >= 5) return { ok: false, reason: 'too_many_attempts' };
+    // Increment attempts on mismatch; on success consume.
+    const updated = await db.prepare('UPDATE workspace_otps SET attempts = attempts + 1, consumed_at = ? WHERE id=? AND (consumed_at IS NULL OR attempts < 5)').run(new Date().toISOString(), row.id);
+    if(updated && updated.changes){
+      // consumed
+      return { ok: true, consumed: true };
+    } else {
+      // attempt incremented but not consumed; return with attempt count maybe
+      return { ok: false, reason: 'invalid', attempts: row.attempts + 1 };
+    }
   }
 
   async function syncWorkspaceRole(row){
@@ -633,13 +704,19 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
       let userId = info.lastInsertRowid;
       if(!userId) userId = (await db.prepare('SELECT id FROM workspace_users WHERE email=?').get(email))?.id;
       const user = await db.prepare('SELECT * FROM workspace_users WHERE id=?').get(userId);
-      const verification = await sendVerification(user);
+      const code = await issueOtp(userId, 'verify_email');
+      const mail = workspaceOtpEmailHtml({ title: 'Verify your email address', intro: `Hi ${String(user.name || '').trim().split(/\s+/)[0] || 'there'}, confirm your email to open your Workspace account. This code expires in 15 minutes and can be used once.`, code: code, note: "If you didn't create a Workspace account, you can safely ignore this email.", brandName });
+      try{
+        await sendWorkspaceEmail({ to: user.email, subject: `Verify your email - Nexatech Workspace`, html: mail.html, text: mail.text, brandName, sendGmailRaw, env });
+      }catch(error){
+        console.error('workspace verification email failed:', error.message);
+      }
       const payload = {
         ok: true,
-        email_sent: verification.sent,
-        message: 'Account created. Check your email and verify your address before signing in.'
+        email_sent: true,
+        message: 'Account created. Check your email and enter the 6‑digit code to activate your Workspace account.'
       };
-      if(devTokens) payload.dev_verification_url = verification.url;
+      if(devTokens) payload.dev_verification_code = code;
       return res.status(201).json(payload);
     }catch(error){
       console.error('workspace signup failed:', error.message);
@@ -649,7 +726,18 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
 
   app.post('/api/workspace/verify-email', workspaceAuthLimiter, sameOrigin, async (req, res) => {
     try{
-      const tokenRow = await consumeToken(req.body?.token, 'verify_email');
+      const { code, token } = req.body || {};
+      if(code){
+        const { ok, consumed, reason } = await verifyOtp(req.user?.id || '', 'verify_email', code);
+        if(!ok) return res.status(400).json({ error: reason || 'Invalid code' });
+        if(consumed){
+          const now = new Date().toISOString();
+          await db.prepare('UPDATE workspace_users SET email_verified_at=COALESCE(email_verified_at, ?) WHERE id=?').run(now, req.user?.id);
+          return res.json({ ok: true, message: 'Email verified. You can sign in now.' });
+        }
+        return res.status(400).json({ error: 'Code already used' });
+      }
+      const tokenRow = await consumeToken(token, 'verify_email');
       if(!tokenRow) return res.status(400).json({ error: 'This verification link is invalid or has expired. Request a new one from the sign-in page.', code: 'token_invalid' });
       const now = new Date().toISOString();
       await db.prepare('UPDATE workspace_users SET email_verified_at=COALESCE(email_verified_at, ?) WHERE id=?').run(now, tokenRow.user_id);
@@ -665,19 +753,18 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
       const email = normalizeWorkspaceEmail(req.body?.email);
       if(!email) return res.status(400).json({ error: 'Enter a valid email address.' });
       const user = await db.prepare('SELECT * FROM workspace_users WHERE email=?').get(email);
-      let devUrl = '';
       let sent = false;
       if(user && !user.email_verified_at){
-        const verification = await sendVerification(user);
-        sent = verification.sent;
-        if(devTokens) devUrl = verification.url;
+        const code = await issueOtp(user.id, 'verify_email');
+        const mail = workspaceOtpEmailHtml({ title: 'Verify your email address', intro: `Hi ${String(user.name || '').trim().split(/\s+/)[0] || 'there'}, a new verification code has been sent to your email. This code expires in 15 minutes and can be used once.`, code: code, note: "If you didn't request a verification code, ignore this email.", brandName });
+        await sendWorkspaceEmail({ to: user.email, subject: 'Verify your email - Nexatech Workspace', html: mail.html, text: mail.text, brandName, sendGmailRaw, env });
+        sent = true;
       }
-      const payload = { ok: true, email_sent: sent, message: 'If that account still needs verification, a new link is on its way.' };
-      if(devUrl) payload.dev_verification_url = devUrl;
+      const payload = { ok: true, email_sent: sent, message: 'If that account still needs verification, a new code is on its way.' };
       return res.json(payload);
     }catch(error){
       console.error('workspace resend failed:', error.message);
-      return res.status(500).json({ error: 'Could not resend the verification email right now. Please try again.' });
+      return res.status(500).json({ error: 'Could not resend the verification code right now. Please try again.' });
     }
   });
 
@@ -710,20 +797,14 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
       const email = normalizeWorkspaceEmail(req.body?.email);
       if(!email) return res.status(400).json({ error: 'Enter a valid email address.' });
       const user = await db.prepare('SELECT * FROM workspace_users WHERE email=?').get(email);
-      let devUrl = '';
+      let sent = false;
       if(user){
-        const raw = await issueToken(user.id, 'password_reset', WS_RESET_TTL_MS);
-        const url = `${publicSite}/workspace/reset/${encodeURIComponent(raw)}`;
-        const mail = buildResetEmail({ name: user.name, url, brandName });
-        try{
-          await sendWorkspaceEmail({ to: user.email, ...mail, brandName, sendGmailRaw, env });
-        }catch(error){
-          console.error('workspace reset email failed:', error.message);
-        }
-        if(devTokens) devUrl = url;
+        const code = await issueOtp(user.id, 'password_reset');
+        const mail = workspaceOtpEmailHtml({ title: 'Reset your password', intro: `Hi ${String(user.name || '').trim().split(/\s+/)[0] || 'there'}, we received a request to reset your ${brandName} Workspace password. This code expires in 15 minutes and can be used once.`, code: code, note: "If you didn't request a password reset, ignore this email. Your current password will stay the same.", brandName });
+        await sendWorkspaceEmail({ to: user.email, subject: `Reset your password - ${brandName} Workspace`, html: mail.html, text: mail.text, brandName, sendGmailRaw, env });
+        sent = true;
       }
-      const payload = { ok: true, message: 'If an account exists for that email, we sent a password reset link. It expires in 1 hour.' };
-      if(devUrl) payload.dev_reset_url = devUrl;
+      const payload = { ok: true, message: 'If an account exists for that email, we sent a 6‑digit code. It expires in 15 minutes.' };
       return res.json(payload);
     }catch(error){
       console.error('workspace forgot failed:', error.message);
@@ -733,13 +814,22 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
 
   app.post('/api/workspace/reset-password', workspaceAuthLimiter, sameOrigin, async (req, res) => {
     try{
-      const password = String(req.body?.password == null ? '' : req.body.password);
+      const { code, password, email } = req.body || {};
       const passwordError = validateWorkspacePassword(password);
       if(passwordError) return res.status(400).json({ error: passwordError, field: 'password' });
-      const tokenRow = await consumeToken(req.body?.token, 'password_reset');
-      if(!tokenRow) return res.status(400).json({ error: 'This reset link is invalid or has expired. Request a new one.', code: 'token_invalid' });
-      const user = await db.prepare('SELECT id FROM workspace_users WHERE id=?').get(tokenRow.user_id);
-      if(!user) return res.status(400).json({ error: 'This reset link is no longer valid. Request a new one.', code: 'token_invalid' });
+      let user;
+      if(code){
+        const { ok, consumed, reason } = await verifyOtp(email || '', 'password_reset', code);
+        if(!ok) return res.status(400).json({ error: reason || 'Invalid code' });
+        if(!consumed) return res.status(400).json({ error: 'Code already used' });
+        user = await db.prepare('SELECT id FROM workspace_users WHERE email=?').get(email);
+        if(!user) return res.status(400).json({ error: 'User not found' });
+      }else{
+        const tokenRow = await consumeToken(req.body?.token, 'password_reset');
+        if(!tokenRow) return res.status(400).json({ error: 'This reset link is invalid or has expired. Request a new one.', code: 'token_invalid' });
+        user = await db.prepare('SELECT id FROM workspace_users WHERE id=?').get(tokenRow.user_id);
+        if(!user) return res.status(400).json({ error: 'This reset link is no longer valid. Request a new one.', code: 'token_invalid' });
+      }
       const passwordHash = await hashWorkspacePassword(password);
       const now = new Date().toISOString();
       await db.prepare('UPDATE workspace_users SET password_hash=?, email_verified_at=COALESCE(email_verified_at, ?) WHERE id=?').run(passwordHash, now, user.id);
