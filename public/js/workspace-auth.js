@@ -116,8 +116,14 @@ const els = {
   verifyDev: $('#ws-verify-dev')
 };
 
+els.forgotCodeBox = $('#ws-forgot-code-box');
+els.forgotCode    = $('#ws-forgot-code');
+els.forgotVerifyBtn = $('#ws-forgot-verify');
+els.forgotResend  = $('#ws-forgot-resend');
+
 let pendingUnverifiedEmail = '';
 let pendingForgotEmail = '';
+let pendingForgotCode = '';
 
 function clearMessages() {
   if (els.alert) {
@@ -284,21 +290,49 @@ function bindForgot() {
       els.forgotEmail?.focus();
       return;
     }
-    setButtonLoading(els.forgotSubmit, true, 'Sending link...');
+    setButtonLoading(els.forgotSubmit, true, 'Sending code...');
     try {
       const data = await api('/api/workspace/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+      // hide the form, show the code‑entry box
       if (els.forgotForm) els.forgotForm.hidden = true;
-      if (els.forgotDone) els.forgotDone.hidden = false;
-      if (els.forgotDoneText) els.forgotDoneText.textContent = data.message || 'If an account exists for that email, a 6‑digit code is on its way.';
-      showDevLink(els.forgotDev, data.dev_reset_url, 'Open reset link (local development)');
+      if (els.forgotCodeBox) els.forgotCodeBox.hidden = false;
+      pendingForgotEmail = email;
+      // optionally show the Resend button (initially hidden)
+      if (els.forgotResend) els.forgotResend.hidden = false;
     } catch (error) {
       setButtonLoading(els.forgotSubmit, false);
       showAlert('We’re having trouble sending the code right now. Please try again later.');
     }
   });
 
-  els.forgotResendBtn?.addEventListener('click', async () => {
-    const email = String(els.forgotEmail?.value || '').trim().toLowerCase();
+  // ----- Verify‑code button -----
+  els.forgotVerifyBtn?.addEventListener('click', async () => {
+    const code = String(els.forgotCode?.value || '').trim();
+    if (!/^\d{6}$/.test(code)) {
+      showAlert('Please enter a valid 6‑digit code.');
+      els.forgotCode?.focus();
+      return;
+    }
+    setButtonLoading(els.forgotVerifyBtn, true, 'Verifying...');
+    try {
+      const resp = await api('/api/workspace/verify-email', { method: 'POST', body: JSON.stringify({ code }) });
+      if (resp.ok) {
+        // code verified → mark email verified and go to reset page
+        pendingForgotCode = code;
+        location.href = `/workspace/reset?email=${encodeURIComponent(pendingForgotEmail)}`;
+      } else {
+        showAlert(resp.error || 'Verification failed. The code may be invalid or expired.');
+      }
+    } catch (error) {
+      showAlert('We’re having trouble verifying the code right now. Please try again later.');
+    } finally {
+      setButtonLoading(els.forgotVerifyBtn, false);
+    }
+  });
+
+  // ----- Resend‑code button (visible inside the code box) -----
+  els.forgotResend?.addEventListener('click', async () => {
+    const email = pendingForgotEmail || String(els.forgotEmail?.value || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       showAlert('Enter a valid email address.');
       els.forgotEmail?.focus();
@@ -308,7 +342,7 @@ function bindForgot() {
     try {
       const data = await api('/api/workspace/resend-verification', { method: 'POST', body: JSON.stringify({ email }) });
       showSuccess(data.message || 'If that account still needs verification, a new code is on its way.');
-      showDevLink(els.forgotDev, data.dev_verification_url, 'Open reset link (local development)');
+      if (els.forgotCode) els.forgotCode.value = '';
     } catch (error) {
       showAlert(error.message);
     } finally {
