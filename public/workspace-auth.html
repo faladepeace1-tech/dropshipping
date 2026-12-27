@@ -130,19 +130,19 @@
       </section>
 
       <section data-ws-view="forgot" hidden>
-        <p class="ws-view-lead">Enter the email linked to your Workspace account and we will send a secure link to reset your password.</p>
+        <p class="ws-view-lead">Enter the email linked to your Workspace account and we will email you a 6‑digit code to reset your password.</p>
         <form id="ws-forgot-form" novalidate>
           <label class="ws-field">
             <span>Email address</span>
             <input id="ws-forgot-email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required>
           </label>
-          <button class="ws-btn ws-btn-primary ws-btn-block" id="ws-forgot-submit" type="submit">Send reset link</button>
+          <button class="ws-btn ws-btn-primary ws-btn-block" id="ws-forgot-submit" type="submit">Send code</button>
         </form>
         <div class="ws-done-box" id="ws-forgot-done" hidden>
           <span class="ws-done-icon" aria-hidden="true">✓</span>
           <b>Check your email</b>
-  <p id="ws-forgot-done-text">If an account exists for that email, a password reset link is on its way. It expires in 1 hour.</p>
-  <button class="ws-btn ws-btn-ghost" id="forgotResendBtn" type="button" style="display:none">Resend reset link</button>
+  <p id="ws-forgot-done-text">If an account exists for that email, a 6‑digit code is on its way. It expires in 15 minutes.</p>
+  <button class="ws-btn ws-btn-ghost" id="forgotResendBtn" type="button" style="display:none">Resend code</button>
   <div class="ws-dev-link" id="ws-forgot-dev" hidden></div>
 </div>
         <p class="ws-switch">Remembered your password? <a href="/workspace/login">Back to sign in</a></p>

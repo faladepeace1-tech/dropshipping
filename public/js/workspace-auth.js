@@ -40,9 +40,9 @@ const COPY = {
   forgot: {
     kicker: 'Account recovery',
     title: 'Forgot your password?',
-    sub: 'We will email you a single-use link to choose a new password.',
+    sub: 'We will email you a 6‑digit code to reset your password.',
     asideTitle: 'Get back into your Workspace safely.',
-    asideCopy: 'Reset links expire after one hour and can only be used once.',
+    asideCopy: '6‑digit codes expire after 15 minutes and can only be used once.',
     doc: 'Forgot password - Nexatech Workspace'
   },
   reset: {
@@ -289,11 +289,30 @@ function bindForgot() {
       const data = await api('/api/workspace/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
       if (els.forgotForm) els.forgotForm.hidden = true;
       if (els.forgotDone) els.forgotDone.hidden = false;
-      if (els.forgotDoneText) els.forgotDoneText.textContent = data.message || 'If an account exists for that email, we sent a password reset link.';
+      if (els.forgotDoneText) els.forgotDoneText.textContent = data.message || 'If an account exists for that email, a 6‑digit code is on its way.';
       showDevLink(els.forgotDev, data.dev_reset_url, 'Open reset link (local development)');
     } catch (error) {
       setButtonLoading(els.forgotSubmit, false);
       showAlert(error.message);
+    }
+  });
+
+  els.forgotResendBtn?.addEventListener('click', async () => {
+    const email = String(els.forgotEmail?.value || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showAlert('Enter a valid email address.');
+      els.forgotEmail?.focus();
+      return;
+    }
+    setButtonLoading(els.forgotSubmit, true, 'Sending...');
+    try {
+      const data = await api('/api/workspace/resend-verification', { method: 'POST', body: JSON.stringify({ email }) });
+      showSuccess(data.message || 'If that account still needs verification, a new code is on its way.');
+      showDevLink(els.forgotDev, data.dev_verification_url, 'Open reset link (local development)');
+    } catch (error) {
+      showAlert(error.message);
+    } finally {
+      setButtonLoading(els.forgotSubmit, false);
     }
   });
 }
