@@ -418,20 +418,15 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
 
   async function verifyOtp(userId, purpose, code){
     const codeHash = otpHash(code);
-    const row = await db.prepare('SELECT * FROM workspace_otps WHERE user_id=? AND purpose=? AND code_hash=?').get(codeHash, userId, purpose);
+    // Look up by user_id + purpose + code_hash (order matters)
+    const row = await db.prepare('SELECT * FROM workspace_otps WHERE user_id=? AND purpose=? AND code_hash=?').get(userId, purpose, codeHash);
     if(!row) return { ok: false, reason: 'invalid' };
     if(row.consumed_at) return { ok: false, reason: 'already_used' };
     if(Number(row.expires_at) < Date.now()) return { ok: false, reason: 'expired' };
     if(row.attempts >= 5) return { ok: false, reason: 'too_many_attempts' };
-    // Increment attempts on mismatch; on success consume.
-    const updated = await db.prepare('UPDATE workspace_otps SET attempts = attempts + 1, consumed_at = ? WHERE id=? AND (consumed_at IS NULL OR attempts < 5)').run(new Date().toISOString(), row.id);
-    if(updated && updated.changes){
-      // consumed
-      return { ok: true, consumed: true };
-    } else {
-      // attempt incremented but not consumed; return with attempt count maybe
-      return { ok: false, reason: 'invalid', attempts: row.attempts + 1 };
-    }
+    // Code matches – consume it
+    await db.prepare('UPDATE workspace_otps SET consumed_at = ? WHERE id=? AND consumed_at IS NULL').run(new Date().toISOString(), row.id);
+    return { ok: true, consumed: true };
   }
 
   async function syncWorkspaceRole(row){
@@ -708,15 +703,19 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
       const user = await db.prepare('SELECT * FROM workspace_users WHERE id=?').get(userId);
       const code = await issueOtp(userId, 'verify_email');
       const { html, text } = workspaceOtpEmailHtml({ title: 'Verify your email address', intro: `Hi ${String(user.name || '').trim().split(/\s+/)[0] || 'there'}, confirm your email to open your Workspace account. This code expires in 15 minutes and can be used once.`, code: code, note: "If you didn't create a Workspace account, you can safely ignore this email.", brandName });
+      let sent = false;
       try{
         await sendWorkspaceEmail({ to: user.email, subject: `Verify your email - Nexatech Workspace`, html, text, brandName, sendGmailRaw, env });
+        sent = true;
       }catch(error){
         console.error('workspace verification email failed:', error.message);
       }
       const payload = {
         ok: true,
-        email_sent: true,
-        message: 'Account created. Check your email and enter the 6‑digit code to activate your Workspace account.'
+        email_sent: sent,
+        message: sent
+          ? 'Account created. Check your email and enter the 6‑digit code to activate your Workspace account.'
+          : 'Your account was created, but the verification email could not be sent. Go to sign in and choose Resend verification in a moment.'
       };
       if(devTokens) payload.dev_verification_code = code;
       return res.status(201).json(payload);
@@ -728,17 +727,22 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
 
   app.post('/api/workspace/verify-email', workspaceAuthLimiter, sameOrigin, async (req, res) => {
     try{
-      const { code, token } = req.body || {};
+      const { code, token, email } = req.body || {};
       if(code){
-        const { ok, consumed, reason } = await verifyOtp(req.user?.id || '', 'verify_email', code);
+        // Look up user by normalized email
+        const normalizedEmail = String(email || '').trim().toLowerCase();
+        const userRow = await db.prepare('SELECT * FROM workspace_users WHERE email=?').get(normalizedEmail);
+        if(!userRow) return res.status(400).json({ error: 'User not found' });
+        const { ok, consumed, reason } = await verifyOtp(userRow.id, 'verify_email', code);
         if(!ok) return res.status(400).json({ error: reason || 'Invalid code' });
         if(consumed){
           const now = new Date().toISOString();
-          await db.prepare('UPDATE workspace_users SET email_verified_at=COALESCE(email_verified_at, ?) WHERE id=?').run(now, req.user?.id);
+          await db.prepare('UPDATE workspace_users SET email_verified_at=COALESCE(email_verified_at, ?) WHERE id=?').run(now, userRow.id);
           return res.json({ ok: true, message: 'Email verified. You can sign in now.' });
         }
         return res.status(400).json({ error: 'Code already used' });
       }
+      // legacy token path unchanged
       const tokenRow = await consumeToken(token, 'verify_email');
       if(!tokenRow) return res.status(400).json({ error: 'This verification link is invalid or has expired. Request a new one from the sign-in page.', code: 'token_invalid' });
       const now = new Date().toISOString();
@@ -821,11 +825,14 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
       if(passwordError) return res.status(400).json({ error: passwordError, field: 'password' });
       let user;
       if(code){
-        const { ok, consumed, reason } = await verifyOtp(email || '', 'password_reset', code);
+        // Look up user by normalized email
+        const normalizedEmail = String(email || '').trim().toLowerCase();
+        const userRow = await db.prepare('SELECT * FROM workspace_users WHERE email=?').get(normalizedEmail);
+        if(!userRow) return res.status(400).json({ error: 'User not found' });
+        const { ok, consumed, reason } = await verifyOtp(userRow.id, 'password_reset', code);
         if(!ok) return res.status(400).json({ error: reason || 'Invalid code' });
         if(!consumed) return res.status(400).json({ error: 'Code already used' });
-        user = await db.prepare('SELECT id FROM workspace_users WHERE email=?').get(email);
-        if(!user) return res.status(400).json({ error: 'User not found' });
+        user = userRow;
       }else{
         const tokenRow = await consumeToken(req.body?.token, 'password_reset');
         if(!tokenRow) return res.status(400).json({ error: 'This reset link is invalid or has expired. Request a new one.', code: 'token_invalid' });

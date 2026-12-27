@@ -315,10 +315,9 @@ function bindForgot() {
     }
     setButtonLoading(els.forgotVerifyBtn, true, 'Verifying...');
     try {
-      const resp = await api('/api/workspace/verify-email', { method: 'POST', body: JSON.stringify({ code }) });
+      const resp = await api('/api/workspace/verify-email', { method: 'POST', body: JSON.stringify({ email: pendingForgotEmail, code }) });
       if (resp.ok) {
-        // code verified → mark email verified and go to reset page
-        pendingForgotCode = code;
+        // code verified → go to reset page with email prefilled
         location.href = `/workspace/reset?email=${encodeURIComponent(pendingForgotEmail)}`;
       } else {
         showAlert(resp.error || 'Verification failed. The code may be invalid or expired.');
@@ -340,8 +339,8 @@ function bindForgot() {
     }
     setButtonLoading(els.forgotSubmit, true, 'Sending...');
     try {
-      const data = await api('/api/workspace/resend-verification', { method: 'POST', body: JSON.stringify({ email }) });
-      showSuccess(data.message || 'If that account still needs verification, a new code is on its way.');
+      const data = await api('/api/workspace/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+      showSuccess(data.message || 'If that account still needs a reset code, a new code is on its way.');
       if (els.forgotCode) els.forgotCode.value = '';
     } catch (error) {
       showAlert(error.message);
