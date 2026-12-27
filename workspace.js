@@ -209,13 +209,15 @@ export function workspaceOtpEmailHtml({ title, intro, code, note, brandName = 'N
   const safeCode = escapeHtml(code);
   const safeNote = escapeHtml(note);
   const safeBrand = escapeHtml(brandName);
-  return `<!doctype html><html><body style="margin:0;background:#f3f5fa;padding:28px 12px;font-family:Inter,Segoe UI,Arial,sans-serif;color:#101a3a">
-  <p style="font-size:18px;color:#0f183d;font-weight:800;letter-spacing:-.02em">${safeBrand}</p>
-  <h1 style="margin:0 0 14px;font-size:24px;line-height:1.25;color:#0f183d">${safeTitle}</h1>
-  <p style="margin:0 0 22px;font-size:15px;line-height:1.65;color:#46506b">${safeIntro}</p>
-  <p style="margin:0;font-size:36px;font-weight:700;color:#c8323e;padding:12px;border:1px solid #e4e8f2;display:inline-block">${safeCode}</p>
-  <p style="margin:22px 0 0;font-size:13px;line-height:1.6;color:#68718a">${safeNote}</p>
-  </body></html>`;
+  const html = `<!doctype html><html><body>
+<p><strong>${safeBrand}</strong></p>
+<p>${safeTitle}</p>
+<p>${safeIntro}</p>
+<p><strong>${safeCode}</strong></p>
+<p>${safeNote}</p>
+</body></html>`;
+  const text = `${safeTitle}\n\n${safeIntro}\n\nVerification code: ${safeCode}\n\n${safeNote}`;
+  return { html, text };
 }
 
 export async function sendWorkspaceEmail({ to, subject, html, text, brandName = 'Nexatech Dropshipping', sendGmailRaw, env = process.env }){
@@ -705,9 +707,9 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
       if(!userId) userId = (await db.prepare('SELECT id FROM workspace_users WHERE email=?').get(email))?.id;
       const user = await db.prepare('SELECT * FROM workspace_users WHERE id=?').get(userId);
       const code = await issueOtp(userId, 'verify_email');
-      const mail = workspaceOtpEmailHtml({ title: 'Verify your email address', intro: `Hi ${String(user.name || '').trim().split(/\s+/)[0] || 'there'}, confirm your email to open your Workspace account. This code expires in 15 minutes and can be used once.`, code: code, note: "If you didn't create a Workspace account, you can safely ignore this email.", brandName });
+      const { html, text } = workspaceOtpEmailHtml({ title: 'Verify your email address', intro: `Hi ${String(user.name || '').trim().split(/\s+/)[0] || 'there'}, confirm your email to open your Workspace account. This code expires in 15 minutes and can be used once.`, code: code, note: "If you didn't create a Workspace account, you can safely ignore this email.", brandName });
       try{
-        await sendWorkspaceEmail({ to: user.email, subject: `Verify your email - Nexatech Workspace`, html: mail.html, text: mail.text, brandName, sendGmailRaw, env });
+        await sendWorkspaceEmail({ to: user.email, subject: `Verify your email - Nexatech Workspace`, html, text, brandName, sendGmailRaw, env });
       }catch(error){
         console.error('workspace verification email failed:', error.message);
       }
