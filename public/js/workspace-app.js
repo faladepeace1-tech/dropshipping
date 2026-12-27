@@ -26,8 +26,9 @@ const VIEWS = [
     id: 'messages',
     label: 'Messages',
     icon: 'messages',
-    description: 'Your private thread with the Nexatech team, including attachments and timestamps.',
-    badge: 'messages'
+    description: 'Your full-screen private chat with the Nexatech team, including attachments, calls and timestamps.',
+    badge: 'messages',
+    href: '/workspace/messages'
   },
   {
     id: 'more',
@@ -174,7 +175,9 @@ function renderNav() {
     const badge = view.badge
       ? `<span class="ws-side-badge ws-side-badge-${view.badge}" id="ws-badge-${view.badge}" hidden></span>`
       : '';
-    return `<a class="ws-side-link" href="#${view.id}" data-ws-view="${view.id}" title="${escapeHtml(view.label)}">
+    const href = view.href || `#${view.id}`;
+    const viewAttr = view.href ? '' : ` data-ws-view="${view.id}"`;
+    return `<a class="ws-side-link" href="${href}"${viewAttr} title="${escapeHtml(view.label)}">
       <span class="ws-side-icon" aria-hidden="true">${iconSvg(view.icon)}</span>
       <span class="ws-side-text">${escapeHtml(view.label)}</span>
       ${badge}
@@ -219,7 +222,7 @@ function renderBadges() {
   }
   if (messages > 0) {
     entries.push({
-      view: 'messages',
+      href: '/workspace/messages',
       label: `${messages} unread message${messages === 1 ? '' : 's'}`,
       detail: 'Open Messages to read the latest from Nexatech.'
     });
@@ -229,10 +232,14 @@ function renderBadges() {
   if (els.notifyBtn) els.notifyBtn.setAttribute('aria-label', total > 0 ? `Notifications, ${total} unread` : 'Notifications');
   if (els.notifyEmpty) els.notifyEmpty.hidden = entries.length > 0;
   if (els.notifyList) {
-    els.notifyList.innerHTML = entries.map((entry) => `<a class="ws-notify-item" href="#${entry.view}" data-ws-view="${entry.view}">
+    els.notifyList.innerHTML = entries.map((entry) => {
+      const href = entry.href || `#${entry.view}`;
+      const viewAttr = entry.href ? '' : ` data-ws-view="${entry.view}"`;
+      return `<a class="ws-notify-item" href="${href}"${viewAttr}>
       <b>${escapeHtml(entry.label)}</b>
       <small>${escapeHtml(entry.detail)}</small>
-    </a>`).join('');
+    </a>`;
+    }).join('');
   }
 }
 
@@ -384,7 +391,6 @@ function renderView(viewId) {
     els.host.innerHTML = renderWorkspaceView(viewId, ctx);
     state.cleanupView = mountWorkspaceView(viewId, ctx) || null;
     applyPendingFocus();
-    if (viewId === 'messages') setTimeout(() => refreshBadges(), 1500);
   }).catch((error) => {
     if (token !== state.viewToken) return;
     if (error.status === 401) {
@@ -467,6 +473,10 @@ function applyCollapsed(collapsed, persist = true) {
 function setView(value, { moveFocus = false, focus = '' } = {}) {
   const resolved = resolveView(value);
   const viewId = resolved.view;
+  if (viewId === 'messages') {
+    location.replace('/workspace/messages');
+    return;
+  }
   state.view = viewId;
   state.pendingFocus = focus || resolved.focus || '';
   hideAlert();
@@ -531,6 +541,12 @@ function bind() {
     const link = event.target.closest('a[data-ws-view]');
     if (link) {
       event.preventDefault();
+      if (link.dataset.wsView === 'messages') {
+        closeNotifications();
+        if (link.closest('.ws-sidebar')) closeDrawer({ restoreFocus: false });
+        location.href = '/workspace/messages';
+        return;
+      }
       const resolved = resolveView(link.dataset.wsView);
       const viewId = resolved.view;
       const focus = link.dataset.wsFocus || resolved.focus || '';
@@ -550,6 +566,10 @@ function bind() {
   window.addEventListener('hashchange', () => {
     closeNotifications();
     const resolved = resolveView(location.hash || 'home');
+    if (resolved.view === 'messages') {
+      location.replace('/workspace/messages');
+      return;
+    }
     setView(resolved.view, { moveFocus: focusAfterHashChange, focus: pendingHashFocus || resolved.focus });
     pendingHashFocus = '';
     focusAfterHashChange = false;
@@ -609,6 +629,10 @@ function bind() {
 }
 
 async function init() {
+  if (resolveView(location.hash || 'home').view === 'messages') {
+    location.replace('/workspace/messages');
+    return;
+  }
   bind();
   let storedCollapsed = false;
   try { storedCollapsed = localStorage.getItem(SIDEBAR_PREF) === '1'; } catch {}

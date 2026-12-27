@@ -102,3 +102,16 @@ export async function workspaceLogout() {
   } catch {}
   location.replace('/workspace/login?signed_out=1');
 }
+
+export async function workspaceAdminLogout() {
+  try {
+    await api('/api/workspace/logout', {
+      method: 'POST',
+      headers: { 'X-Workspace-CSRF': csrfToken() },
+      body: JSON.stringify({ scope: 'admin' })
+    });
+  } catch {}
+  try { await api('/api/admin/logout', { method: 'POST', body: '{}' }); } catch {}
+  try { localStorage.removeItem('nexatech_admin_token'); } catch {}
+  location.replace('/workspace/admin/login?signed_out=1');
+}

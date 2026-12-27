@@ -232,7 +232,7 @@ export async function sendWorkspaceEmail({ to, subject, html, text, brandName = 
 function versionWorkspaceHtml(file, assetVersion){
   let html = fs.readFileSync(path.join(PUBLIC_DIR, file), 'utf8');
   const version = encodeURIComponent(String(assetVersion || Date.now()));
-  for(const asset of ['/css/workspace.css', '/css/workspace-admin.css', '/css/dm.css', '/js/workspace-common.js', '/js/workspace-auth.js', '/js/workspace-app.js', '/js/workspace-views.js', '/js/workspace-view-shared.js', '/js/workspace-view-project.js', '/js/workspace-view-actions.js', '/js/workspace-messages.js', '/js/workspace-admin.js', '/js/messages.js', '/js/theme.js', '/js/push.js', '/js/native-push.js', '/js/call.js', '/js/quick-replies.js', '/js/dm-attachments.js']){
+  for(const asset of ['/css/workspace.css', '/css/workspace-admin.css', '/css/dm.css', '/js/workspace-common.js', '/js/workspace-auth.js', '/js/workspace-app.js', '/js/workspace-views.js', '/js/workspace-view-shared.js', '/js/workspace-view-project.js', '/js/workspace-view-actions.js', '/js/workspace-messages.js', '/js/workspace-admin.js', '/js/workspace-admin-login.js', '/js/messages.js', '/js/theme.js', '/js/push.js', '/js/native-push.js', '/js/call.js', '/js/quick-replies.js', '/js/dm-attachments.js']){
     html = html.split(asset).join(`${asset}?v=${version}`);
   }
   return html;
@@ -240,7 +240,7 @@ function versionWorkspaceHtml(file, assetVersion){
 
 function accessDeniedHtml(brandName){
   const safeBrand = escapeHtml(brandName);
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Admin access only - ${safeBrand}</title><link rel="stylesheet" href="/css/workspace.css"></head><body class="workspace-page"><main class="ws-denied"><div class="ws-denied-card"><span class="ws-eyebrow">Workspace</span><h1>Admin access only</h1><p>Your account does not have permission to open this page.</p><a class="ws-btn ws-btn-primary" href="/workspace">Back to Workspace</a></div></main></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Admin access only - ${safeBrand}</title><link rel="stylesheet" href="/css/workspace.css"></head><body class="workspace-page"><main class="ws-denied"><div class="ws-denied-card"><span class="ws-eyebrow">Workspace</span><h1>Admin access only</h1><p>Your account does not have permission to open this page. Sign in with your main admin account to continue.</p><div class="ws-card-actions"><a class="ws-btn ws-btn-primary" href="/workspace/admin/login?next=%2Fworkspace%2Fadmin">Sign in as admin</a><a class="ws-btn ws-btn-ghost" href="/workspace">Back to Workspace</a></div></div></main></body></html>`;
 }
 
 function cookieSecure(req){
@@ -251,16 +251,21 @@ function sessionCookieOptions(req){
   return { httpOnly: true, sameSite: 'lax', secure: cookieSecure(req), path: '/', maxAge: WS_SESSION_TTL_MS };
 }
 
-function csrfCookieOptions(req){
-  return { httpOnly: false, sameSite: 'lax', secure: cookieSecure(req), path: '/', maxAge: WS_SESSION_TTL_MS };
-}
+  function csrfCookieOptions(req){
+    return { httpOnly: false, sameSite: 'lax', secure: cookieSecure(req), path: '/', maxAge: WS_SESSION_TTL_MS };
+  }
+
+  function adminCsrfCookieOptions(req){
+    return { httpOnly: false, sameSite: 'lax', secure: cookieSecure(req), path: '/', maxAge: 8 * 60 * 60 * 1000 };
+  }
 
 function oauthCookieOptions(req){
   return { httpOnly: true, sameSite: 'lax', secure: cookieSecure(req), path: '/auth/google', maxAge: WS_OAUTH_STATE_TTL_MS };
 }
 
-export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGmailRaw, env = process.env, brandName = 'Nexatech Dropshipping', dmBridge = {} }){
+export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGmailRaw, env = process.env, brandName = 'Nexatech Dropshipping', dmBridge = {}, adminJwtSecret = '' }){
   const secret = workspaceSessionSecret(env);
+  const adminSecret = String(adminJwtSecret || env.JWT_SECRET || '').trim() || 'dev-only-nexatech-admin-secret';
   const publicSite = String(siteUrl || '').trim().replace(/\/+$/, '');
   const devTokens = isDevTokenExposure(env, publicSite);
   const workspaceAuthLimiter = rateLimit({
@@ -297,6 +302,19 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
     const base = { secure: cookieSecure(req), path: '/' };
     res.clearCookie(WS_SESSION_COOKIE, { ...base, httpOnly: true, sameSite: 'lax' });
     res.clearCookie(WS_CSRF_COOKIE, { ...base, httpOnly: false, sameSite: 'lax' });
+  }
+
+  function clearAdminCookies(req, res){
+    const base = { secure: cookieSecure(req), path: '/' };
+    res.clearCookie('token', { ...base, httpOnly: true, sameSite: 'lax' });
+    res.clearCookie(WS_CSRF_COOKIE, { ...base, httpOnly: false, sameSite: 'lax' });
+  }
+
+  function ensureAdminCsrf(req, res, session){
+    if(!session || session.auth_source !== 'main_admin' || req.cookies?.[WS_CSRF_COOKIE]) return;
+    const raw = crypto.randomBytes(24).toString('base64url');
+    res.cookie(WS_CSRF_COOKIE, raw, adminCsrfCookieOptions(req));
+    session.csrf_hash = workspaceTokenHash(raw, secret);
   }
 
   function setSessionCookies(req, res, rawSession, rawCsrf){
@@ -368,7 +386,48 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
     return { rawSession, rawCsrf };
   }
 
-  async function loadSession(req){
+  function mainAdminTokenFrom(req){
+    const header = String(req.get('authorization') || '').trim();
+    const match = /^Bearer\s+(.+)$/i.exec(header);
+    return String(req.cookies?.token || (match ? match[1] : '') || '').trim();
+  }
+
+  async function loadMainAdminSession(req){
+    const raw = mainAdminTokenFrom(req);
+    if(!raw || raw.length > 4096) return null;
+    let payload = null;
+    try{
+      payload = jwt.verify(raw, adminSecret, { algorithms: ['HS256'] });
+    }catch{
+      return null;
+    }
+    const username = String(payload?.username || '').trim().slice(0, 80);
+    if(!payload || payload.kind || !username) return null;
+    const rawCsrf = String(req.cookies?.[WS_CSRF_COOKIE] || '').trim();
+    return {
+      id: 0,
+      user_id: 0,
+      session_id: null,
+      name: username,
+      username,
+      email: '',
+      password_hash: '',
+      role: 'admin',
+      email_verified_at: new Date().toISOString(),
+      google_id: null,
+      avatar_url: '',
+      created_at: null,
+      last_login: null,
+      auth_source: 'main_admin',
+      csrf_hash: rawCsrf ? workspaceTokenHash(rawCsrf, secret) : ''
+    };
+  }
+
+  async function loadSession(req, { allowMainAdmin = false } = {}){
+    if(allowMainAdmin){
+      const admin = await loadMainAdminSession(req);
+      if(admin) return admin;
+    }
     const raw = String(req.cookies?.[WS_SESSION_COOKIE] || '').trim();
     if(!raw || raw.length > 300) return null;
     const row = await db.prepare(
@@ -393,9 +452,14 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
     return timingSafeEqualString(workspaceTokenHash(raw, secret), session.csrf_hash);
   }
 
+  function isWorkspaceAdminPath(req){
+    const pathname = String(req.originalUrl || req.url || '').split('?')[0].replace(/\/+$/, '') || '/';
+    return pathname === '/workspace/admin' || pathname.startsWith('/workspace/admin/') || pathname === '/api/workspace/admin' || pathname.startsWith('/api/workspace/admin/');
+  }
+
   async function requireUser(req, res, next){
     try{
-      const session = await loadSession(req);
+      const session = await loadSession(req, { allowMainAdmin: isWorkspaceAdminPath(req) });
       if(!session) return res.status(401).json({ error: 'Please sign in to your Workspace.', code: 'workspace_auth' });
       req.workspaceSession = session;
       req.workspaceUser = publicWorkspaceUser(session);
@@ -416,7 +480,7 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
 
   async function requireAdmin(req, res, next){
     try{
-      await syncWorkspaceRole(req.workspaceSession);
+      if(req.workspaceSession.auth_source !== 'main_admin') await syncWorkspaceRole(req.workspaceSession);
       if(req.workspaceSession.role !== 'admin') return res.status(403).json({ error: 'Admin access only.', code: 'admin_only' });
       req.workspaceUser = publicWorkspaceUser(req.workspaceSession);
       return next();
@@ -516,14 +580,33 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
     }
   });
 
+  function safeAdminNext(value){
+    const raw = String(value || '');
+    if(!raw || raw.length > 500 || !raw.startsWith('/workspace/admin') || raw.startsWith('//') || raw.includes('\\') || /[\r\n]/.test(raw)) return '';
+    if(raw === '/workspace/admin/login' || raw.startsWith('/workspace/admin/login?') || raw.startsWith('/workspace/admin/login/')) return '';
+    return raw;
+  }
+
+  app.get(['/workspace/admin/login', '/workspace/admin/login/'], async (req, res) => {
+    try{
+      const session = await loadSession(req, { allowMainAdmin: true });
+      if(session && session.role === 'admin') return res.redirect(302, safeAdminNext(req.query.next) || '/workspace/admin');
+      return sendPage(res, 'workspace-admin-login.html');
+    }catch(error){
+      console.error('workspace admin login page failed:', error.message);
+      return res.status(500).type('html').send('<h1>Workspace unavailable</h1><p><a href="/">Back to home</a></p>');
+    }
+  });
+
   app.get(['/workspace/admin', '/workspace/admin/'], async (req, res) => {
     try{
-      const session = await loadSession(req);
-      if(!session) return res.redirect(302, '/workspace/login');
+      const session = await loadSession(req, { allowMainAdmin: true });
+      if(!session) return res.redirect(302, '/workspace/admin/login?next=' + encodeURIComponent('/workspace/admin'));
       if(session.role !== 'admin'){
         res.set('Cache-Control', 'no-store');
         return res.status(403).type('html').send(accessDeniedHtml(brandName));
       }
+      ensureAdminCsrf(req, res, session);
       return sendPage(res, 'workspace-admin.html');
     }catch(error){
       console.error('workspace admin page failed:', error.message);
@@ -669,17 +752,22 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
   });
 
   app.post('/api/workspace/logout', sameOrigin, async (req, res) => {
+    const scopeAdmin = req.body?.scope === 'admin';
     try{
-      const session = await loadSession(req).catch(() => null);
+      const session = await loadSession(req, { allowMainAdmin: scopeAdmin }).catch(() => null);
       if(session){
         if(!csrfMatches(req, session)) return res.status(403).json({ error: 'Your security token is missing or expired. Refresh the page and try again.', code: 'csrf' });
-        await db.prepare('DELETE FROM workspace_sessions WHERE id=?').run(session.session_id);
+        if(scopeAdmin && session.auth_source === 'main_admin') clearAdminCookies(req, res);
+        else if(session.session_id) await db.prepare('DELETE FROM workspace_sessions WHERE id=?').run(session.session_id);
+      }else if(scopeAdmin){
+        clearAdminCookies(req, res);
       }
       clearSessionCookies(req, res);
       return res.json({ ok: true });
     }catch(error){
       console.error('workspace logout failed:', error.message);
       clearSessionCookies(req, res);
+      if(scopeAdmin) clearAdminCookies(req, res);
       return res.json({ ok: true });
     }
   });
@@ -848,5 +936,5 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
     }
   }
 
-  return { loadSession, csrfMatches, clearSessionCookies, sendPage, onPlanDepositPaid, onPlanMilestonePaid };
+  return { loadSession, loadMainAdminSession, csrfMatches, clearSessionCookies, sendPage, onPlanDepositPaid, onPlanMilestonePaid };
 }

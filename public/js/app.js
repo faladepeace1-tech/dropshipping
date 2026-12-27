@@ -558,7 +558,6 @@ function applyMicroCopy(){
   setText('faq-eyebrow', T('faq_eyebrow','FAQ'));
   const fmap={All:'filter_all',Fashion:'filter_fashion',Beauty:'filter_beauty','Tech Gadgets':'filter_gadgets',Fitness:'filter_fitness',Home:'filter_home','Eco Friendly':'filter_eco'};
   $$('#filter-bar .pill').forEach(p=>{ const k=fmap[p.dataset.filter]; if(k) p.textContent=T(k,p.dataset.filter); });
-  setText('view-full-team', T('team_view_all','View full team')+' →');
   setText('mentorship-wa', T('mentorship_cta','Chat about Mentorship')+' →');
   setText('cta-wa', T('cta_whatsapp_label','Chat on WhatsApp'));
   setText('cta-book', T('cta_book_label','Get started')+' →');
@@ -584,8 +583,6 @@ function applyMicroCopy(){
       footerEmail.href='/messages'; footerEmail.textContent=T('footer_message_link','Send us a message'); footerEmail.style.display='';
     }
   }
-  const teamLink=document.getElementById('view-full-team');
-  if(teamLink){ teamLink.href='/pricing'; teamLink.classList.remove('hidden'); teamLink.textContent=T('team_view_all','View full team')+' →'; }
   setText('f-label-name', T('form_label_name','Full Name *'));
   setText('f-label-store', T('form_label_store','Desired Brand / Niche Name *'));
   setText('f-label-niche', T('form_label_niche','Preferred Niche *'));

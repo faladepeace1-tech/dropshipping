@@ -19,7 +19,7 @@ import { REVIEWED_COUNTRY_GUIDE_COUNT, reviewedCountryGuideSitemapEntries, count
 import { SERVICE_PAGES, getServicePage, renderServicesHub, renderServicePage, serviceSitemapEntries } from './service-pages.js';
 import { dmGoogleConfig, buildGoogleAuthUrl, validateGoogleProfile, exchangeGoogleCode } from './dm-auth.js';
 import { validateGuestInquiry } from './guest-messages.js';
-import { registerWorkspaceRoutes } from './workspace.js';
+import { registerWorkspaceRoutes, WS_CSRF_COOKIE } from './workspace.js';
 import { buildScheduleSnapshot } from './workspace-payments.js';
 let googleModule = null;
 async function loadGoogle(){
@@ -764,7 +764,7 @@ app.get(['/privacy.html', '/privacy', '/terms.html', '/terms'], noCacheHtml((req
   catch(e){ return res.status(500).type('html').send('<h1>Page unavailable</h1><p><a href="/">Back to Home</a></p>'); }
 }));
 const workspaceAuth = registerWorkspaceRoutes({
-  app, db, siteUrl: SITE_URL, assetVersion: ASSET_VER, sendGmailRaw, brandName: BRAND_NAME,
+  app, db, siteUrl: SITE_URL, assetVersion: ASSET_VER, sendGmailRaw, brandName: BRAND_NAME, adminJwtSecret: JWT_SECRET,
   dmBridge: {
     touch: dmTouchConversation, broadcastUser: dmBroadcastUser, broadcastOwner: dmBroadcastOwner,
     pushUser: dmPushUser, messageOut: dmMessageOut, attachOffers: dmAttachOffers,
@@ -5038,12 +5038,16 @@ app.post('/api/admin/login', loginLimiter, async (req, res) => {
   if (!ok) return res.status(401).json({ error: 'Invalid credentials' });
   const token = jwt.sign({ username: target.username, id: target.id }, JWT_SECRET, { algorithm: 'HS256', expiresIn: '8h' });
   await db.prepare("UPDATE admin_users SET last_login=datetime('now') WHERE id=?").run(target.id);
-  res.cookie('token', token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 8*3600*1000 });
+  const cookieBase = { path: '/', sameSite: 'lax', secure: process.env.NODE_ENV === 'production' };
+  res.cookie('token', token, { ...cookieBase, httpOnly: true, maxAge: 8*3600*1000 });
+  res.cookie(WS_CSRF_COOKIE, crypto.randomBytes(24).toString('base64url'), { ...cookieBase, httpOnly: false, maxAge: 8*3600*1000 });
   res.json({ ok: true, token, username: target.username });
 });
 
 app.post('/api/admin/logout', async (req, res) => {
-  res.clearCookie('token');
+  const cookieBase = { path: '/', sameSite: 'lax', secure: process.env.NODE_ENV === 'production' };
+  res.clearCookie('token', { ...cookieBase, httpOnly: true });
+  res.clearCookie(WS_CSRF_COOKIE, { ...cookieBase, httpOnly: false });
   res.json({ ok: true });
 });
 app.get('/api/admin/me', requireAuth, async (req, res) => {

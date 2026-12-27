@@ -1795,7 +1795,6 @@ export async function initDb() {
       ['proof_eyebrow', 'Proof', 'text'],
       ['proof_caption_fallback', 'Client proof', 'text'],
       ['experts_eyebrow', 'Team', 'text'],
-      ['team_view_all', 'View full team', 'text'],
       ['how_eyebrow', 'Process', 'text'],
       ['pricing_eyebrow', 'Pricing', 'text'],
       ['pricing_popular_badge', 'Most Popular', 'text'],

@@ -379,9 +379,11 @@ test('Schedule summaries expose due balances and handover blocking', () => {
 test('Workspace buyer navigation, checkout and copy changes stay wired', () => {
   const html = readProjectFile('public/workspace.html');
   assert.ok(html.includes('id="ws-bottom-tabs"'));
-  for (const view of ['home', 'build', 'payments', 'messages', 'more']) {
+  for (const view of ['home', 'build', 'payments', 'more']) {
     assert.ok(html.includes(`data-ws-view="${view}"`), `missing bottom tab ${view}`);
   }
+  assert.ok(html.includes('href="/workspace/messages"'), 'missing full-page Messages bottom tab');
+  assert.equal(html.includes('data-ws-view="messages"'), false, 'Messages must not be embedded in the Workspace shell');
   for (const id of ['ws-tab-badge-approvals', 'ws-tab-badge-payments', 'ws-tab-badge-messages']) {
     assert.ok(html.includes(`id="${id}"`), `missing tab badge ${id}`);
   }
@@ -391,6 +393,8 @@ test('Workspace buyer navigation, checkout and copy changes stay wired', () => {
   assert.ok(app.includes("function resolveView"));
   assert.ok(app.includes("'more-contract'"));
   assert.ok(app.includes('ws-tab-badge-payments'));
+  assert.ok(app.includes("href: '/workspace/messages'"));
+  assert.ok(app.includes("location.replace('/workspace/messages')"));
   for (const file of ['public/js/workspace-view-buyer.js', 'public/js/workspace-view-actions.js', 'workspace-payments.js']) {
     assert.equal(existsSync(path.join(PROJECT_ROOT, file)), true, `missing ${file}`);
   }
@@ -419,4 +423,78 @@ test('Workspace buyer navigation, checkout and copy changes stay wired', () => {
   assert.ok(server.includes('onPlanMilestonePaid(updatedOrder)'));
   assert.ok(server.includes("kind='plan_milestone'"));
   assert.ok(server.includes('buildScheduleSnapshot'));
+});
+
+test('Workspace Messages opens as a direct full page without an iframe shell', () => {
+  const project = readProjectFile('public/js/workspace-view-project.js');
+  assert.equal(project.includes('ws-messages-frame'), false);
+  assert.equal(project.includes('ws-messages-shell'), false);
+  assert.equal(project.includes('messages: renderMessages'), false);
+  assert.ok(project.includes('href="/workspace/messages"'));
+
+  const buyer = readProjectFile('public/js/workspace-view-buyer.js');
+  assert.equal(buyer.includes('data-ws-view="messages"'), false);
+  assert.ok(buyer.includes('href="/workspace/messages"'));
+
+  const messagesHtml = readProjectFile('public/workspace-messages.html');
+  assert.ok(messagesHtml.includes('id="dm-topbar"'));
+  assert.equal(messagesHtml.includes('dm-embed'), false);
+  assert.ok(readProjectFile('public/js/workspace-messages.js').includes('setupDmPush'));
+  assert.equal(readProjectFile('public/js/workspace-messages.js').includes('dm-embed'), false);
+
+  const workspaceCss = readProjectFile('public/css/workspace.css');
+  assert.equal(workspaceCss.includes('ws-messages-shell'), false);
+  assert.equal(workspaceCss.includes('ws-messages-frame'), false);
+  assert.equal(readProjectFile('public/css/dm.css').includes('dm-embed'), false);
+});
+
+test('View full team CTA is removed from landing content and admin fields', () => {
+  const index = readProjectFile('public/index.html');
+  assert.equal(/id=["']view-full-team["']/.test(index), false);
+  assert.equal(/View full team/i.test(index), false);
+
+  const app = readProjectFile('public/js/app.js');
+  assert.equal(app.includes('view-full-team'), false);
+  assert.equal(app.includes('team_view_all'), false);
+
+  assert.equal(readProjectFile('public/js/admin.js').includes('team_view_all'), false);
+  assert.equal(readProjectFile('db.js').includes('team_view_all'), false);
+});
+
+test('Workspace admin shares main-admin auth and centralizes approvals, queues and payments', () => {
+  const workspace = readProjectFile('workspace.js');
+  for (const needle of ["auth_source: 'main_admin'", 'allowMainAdmin', "'/workspace/admin/login'", "'/api/workspace/admin/overview'"]) {
+    assert.ok(workspace.includes(needle), `missing shared admin auth wiring: ${needle}`);
+  }
+  const server = readProjectFile('server.js');
+  assert.ok(server.includes('adminJwtSecret: JWT_SECRET'));
+  assert.ok(server.includes("res.cookie(WS_CSRF_COOKIE"));
+
+  const projects = readProjectFile('workspace-projects.js');
+  for (const route of [
+    "'/api/workspace/admin/approvals'",
+    "'/api/workspace/admin/review-queues'",
+    "'/api/workspace/admin/payments'"
+  ]) {
+    assert.ok(projects.includes(route), `missing admin endpoint ${route}`);
+  }
+  for (const helper of ['function adminInvoiceOut', 'function buildAdminPaymentsData', 'function buildAdminReviewQueues']) {
+    assert.ok(projects.includes(helper), `missing admin helper ${helper}`);
+  }
+  assert.ok(projects.includes('Void milestones cannot be marked paid. Restore the milestone first.'));
+  assert.ok(projects.includes('payments_due_count: Number(dueMilestones?.n || 0) + Number(sentInvoices?.n || 0)'));
+  assert.ok(projects.includes('review_queue_count: reviewQueueCount'));
+
+  const sections = readProjectFile('public/js/workspace-admin-sections.js');
+  for (const fn of ['function openPaymentDialog', 'function mountApprovals', 'function mountPayments']) {
+    assert.ok(sections.includes(fn), `missing admin section ${fn}`);
+  }
+  assert.ok(sections.includes("section === 'approvals'"));
+  assert.ok(sections.includes("section === 'payments' || section === 'billing'"));
+
+  const admin = readProjectFile('public/js/workspace-admin.js');
+  assert.ok(admin.includes("const SECTION_ALIASES = { billing: 'payments' }"));
+  assert.ok(admin.includes('function canonicalSection'));
+  assert.ok(admin.includes('canonicalSection(parts[0])'));
+  assert.ok(admin.includes("route.section === 'payments' && String(location.hash || '').toLowerCase() === '#billing'"));
 });

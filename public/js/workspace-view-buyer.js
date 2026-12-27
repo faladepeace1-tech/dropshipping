@@ -170,7 +170,9 @@ function renderHome(ctx) {
         ${action.focus
           ? `<a class="ws-btn ws-btn-primary" href="#build" data-ws-view="build" data-ws-focus="${esc(action.focus)}">${esc(action.cta)}</a>`
           : `<a class="ws-btn ws-btn-primary" href="#${esc(action.view)}" data-ws-view="${esc(action.view)}">${esc(action.cta)}</a>`}
-        ${action.secondary ? `<a class="ws-btn ws-btn-ghost" href="#${esc(action.secondary.view)}" data-ws-view="${esc(action.secondary.view)}">${esc(action.secondary.label)}</a>` : ''}
+        ${action.secondary ? (action.secondary.view === 'messages'
+          ? `<a class="ws-btn ws-btn-ghost" href="/workspace/messages">${esc(action.secondary.label)}</a>`
+          : `<a class="ws-btn ws-btn-ghost" href="#${esc(action.secondary.view)}" data-ws-view="${esc(action.secondary.view)}">${esc(action.secondary.label)}</a>`) : ''}
       </div>
     </div>
     <dl class="ws-details ws-overview-facts">
@@ -216,7 +218,7 @@ function renderHome(ctx) {
       <h3>Talk to the team</h3>
       <p>Send a message, share a file or review your agreement in More. Build work keeps moving while scheduled payments wait, but launch and handover need the pre-launch milestone paid.</p>
       <div class="ws-card-actions">
-        <a class="ws-btn ws-btn-primary ws-btn-sm" href="#messages" data-ws-view="messages">Messages</a>
+        <a class="ws-btn ws-btn-primary ws-btn-sm" href="/workspace/messages">Messages</a>
         <a class="ws-btn ws-btn-ghost ws-btn-sm" href="#more" data-ws-view="more">More tools</a>
       </div>
     </section>
@@ -364,7 +366,7 @@ function milestoneActions(m) {
     ? `<a class="ws-btn ws-btn-ghost ws-btn-sm" href="${esc(m.invoice_pdf_url)}" target="_blank" rel="noopener">${m.invoice_status === 'paid' ? 'View receipt' : 'View invoice'}</a>`
     : '';
   const request = payable && !m.invoice_pdf_url
-    ? `<a class="ws-btn ws-btn-ghost ws-btn-sm" href="#messages" data-ws-view="messages">Request invoice</a>`
+    ? `<a class="ws-btn ws-btn-ghost ws-btn-sm" href="/workspace/messages">Request invoice</a>`
     : '';
   return `${payable ? `<button class="ws-btn ws-btn-primary ws-btn-sm" type="button" data-pay-milestone="${esc(m.id)}">Pay now ${esc(m.amount_text || '')}</button>` : ''}${invoice}${request}`;
 }
@@ -412,7 +414,7 @@ function renderPayments(ctx) {
       <div class="ws-invoice-side"><b>${esc(money(inv.amount_cents, inv.currency || currency))}</b>${inv.status === 'void' || inv.status === 'draft' ? '' : `<a class="ws-btn ws-btn-ghost ws-btn-sm" href="${esc(inv.pdf_url)}" target="_blank" rel="noopener">Download PDF</a>`}</div>
     </div>`).join('')}</div>` : emptyCard(ctx.iconSvg, 'billing', 'No invoices yet', 'Invoices and receipts will appear here once issued.')}
   </section>
-  <section class="ws-card ws-card-soft"><span class="ws-card-tag">Payment help</span><h3>Need a receipt or a different payment method?</h3><p>If you prefer a bank transfer or manual invoice, message the team and we will send one to your email. You can also email <a href="mailto:${esc(ctx.data.settings?.support_email || 'support@nexatechds.com')}">${esc(ctx.data.settings?.support_email || 'support@nexatechds.com')}</a>.</p><div class="ws-card-actions"><a class="ws-btn ws-btn-ghost ws-btn-sm" href="#messages" data-ws-view="messages">Message the team</a></div></section>`;
+  <section class="ws-card ws-card-soft"><span class="ws-card-tag">Payment help</span><h3>Need a receipt or a different payment method?</h3><p>If you prefer a bank transfer or manual invoice, message the team and we will send one to your email. You can also email <a href="mailto:${esc(ctx.data.settings?.support_email || 'support@nexatechds.com')}">${esc(ctx.data.settings?.support_email || 'support@nexatechds.com')}</a>.</p><div class="ws-card-actions"><a class="ws-btn ws-btn-ghost ws-btn-sm" href="/workspace/messages">Message the team</a></div></section>`;
 }
 
 function withBack(html) {

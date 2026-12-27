@@ -711,9 +711,6 @@ body.workspace-page .ws-card-accent a.ws-btn-ghost{ color:#fff; }
 .ws-file-meta p{ color:var(--ws-muted); font-size:11.5px; line-height:1.45; }
 .ws-upload-card{ border-style:dashed; border-color:var(--ws-line-strong); box-shadow:none; }
 
-.ws-messages-shell{ border:1px solid var(--ws-line); border-radius:18px; overflow:hidden; background:#fff; box-shadow:0 12px 34px rgba(15,24,61,.06); }
-.ws-messages-frame{ display:block; width:100%; height:max(620px,calc(100vh - 214px)); min-height:620px; border:0; background:#fff; }
-
 .ws-approval-summary{ grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:20px; }
 .ws-approval-summary > div:first-child{ display:grid; gap:8px; }
 .ws-revision-box{ display:grid; gap:6px; justify-items:end; text-align:right; }
@@ -806,8 +803,6 @@ body.workspace-page .ws-card-accent a.ws-btn-ghost{ color:#fff; }
   .ws-stage-card{ grid-template-columns:42px minmax(0,1fr); gap:12px; padding:16px; }
   .ws-stage-num{ width:42px; height:42px; font-size:14px; border-radius:11px; }
   .ws-tab{ padding:10px 10px; font-size:12px; }
-  .ws-messages-shell{ border-radius:14px; }
-  .ws-messages-frame{ height:74vh; min-height:540px; }
   .ws-file-row{ flex-wrap:wrap; }
   .ws-invoice-row{ flex-direction:column; align-items:flex-start; gap:10px; }
   .ws-invoice-side{ width:100%; display:flex; align-items:center; justify-content:space-between; text-align:left; }

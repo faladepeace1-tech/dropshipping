@@ -28,7 +28,7 @@ function renderOverview(ctx) {
       <p>${esc(statusLine)}${p.start_date ? ` &middot; Started ${esc(dateTime(p.start_date).split(',')[0])}` : ''}${p.launch_date ? ` &middot; Target ${esc(dateTime(p.launch_date).split(',')[0])}` : ''}</p>
       <div class="ws-card-actions">
         <a class="ws-btn ws-btn-primary" href="#progress" data-ws-view="progress">View progress</a>
-        <a class="ws-btn ws-btn-ghost" href="#messages" data-ws-view="messages">Message the team</a>
+        <a class="ws-btn ws-btn-ghost" href="/workspace/messages">Message the team</a>
       </div>
     </div>
     <dl class="ws-details ws-overview-facts">
@@ -193,12 +193,7 @@ function renderFiles(ctx) {
   <section class="ws-card"><span class="ws-card-tag">Your uploads</span><h3>Files you shared</h3>${fileList(mine, ctx)}</section>`;
 }
 
-function renderMessages(ctx) {
-  return `${head(ctx.meta)}
-  <div class="ws-messages-shell"><iframe class="ws-messages-frame" id="ws-messages-frame" src="/workspace/messages?embed=1" title="Private messages with Nexatech" loading="lazy"></iframe></div>`;
-}
-
-const RENDERERS = { overview: renderOverview, progress: renderProgress, onboarding: renderOnboarding, timeline: renderTimeline, handover: renderHandover, files: renderFiles, messages: renderMessages };
+const RENDERERS = { overview: renderOverview, progress: renderProgress, onboarding: renderOnboarding, timeline: renderTimeline, handover: renderHandover, files: renderFiles };
 
 export function hasProjectView(id) { return !!RENDERERS[id]; }
 

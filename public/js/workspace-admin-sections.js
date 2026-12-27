@@ -1,20 +1,38 @@
 import { setButtonLoading } from './workspace-common.js';
-import { esc, money, dateTime, badge, fileToBase64, formToObject, checked, confirmAction, options } from './workspace-admin-helpers.js';
+import { esc, money, dateTime, badge, fileToBase64, formToObject, checked, confirmAction, options, safeMeta } from './workspace-admin-helpers.js';
 
 export const SECTION_META = {
-  dashboard: { label: 'Dashboard', title: 'Dashboard', subtitle: 'A live snapshot of Workspace accounts, projects, approvals, tickets and payments.' },
+  dashboard: { label: 'Dashboard', title: 'Dashboard', subtitle: 'A live snapshot of Workspace accounts, projects, approvals, payments and support.' },
   clients: { label: 'Clients', title: 'Clients', subtitle: 'Search client accounts, open a project workspace, or create a new client from a lead or order.' },
   create: { label: 'Create client', title: 'Create client', subtitle: 'Create a Workspace account from an existing lead or order, or enter the client details manually.' },
   messages: { label: 'Messages', title: 'Messages', subtitle: 'Read and reply to private client conversations from the Workspace messaging system.' },
-  billing: { label: 'Billing', title: 'Billing', subtitle: 'Invoices, payments and balances across all Workspace clients.' },
+  approvals: { label: 'Approvals', title: 'Approvals', subtitle: 'Client approval decisions and the review queues that need an admin follow-up.' },
+  payments: { label: 'Payments', title: 'Payments', subtitle: 'Milestones, invoices and balances across every Workspace client.' },
   tickets: { label: 'Support tickets', title: 'Support tickets', subtitle: 'Review, reply to and resolve support tickets opened after handover.' },
   content: { label: 'Content', title: 'Learn content', subtitle: 'Publish guides, videos and checklists that unlock for clients after handover.' },
   settings: { label: 'Settings', title: 'Workspace settings', subtitle: 'Support contact details, defaults, referral reward and contract templates.' },
   client: { label: 'Client detail', title: 'Client workspace', subtitle: 'Manage this client\'s project, stages, approvals, files, billing, contract, access and handover.' }
 };
 
+const APPROVAL_STATUS_LABELS = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected', changes_requested: 'Changes requested' };
+const APPROVAL_STATUS_OPTIONS = [['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['changes_requested', 'Changes requested']];
+
 function statCard(label, value, hint = '') {
   return `<div class="ws-stat"><span>${esc(label)}</span><b>${esc(value)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</div>`;
+}
+
+function statusText(status) {
+  return String(status || '').replace(/_/g, ' ') || '-';
+}
+
+function paymentStatusLabel(status) {
+  const map = { due: 'Due', upcoming: 'Upcoming', paid: 'Paid', void: 'Void' };
+  return map[status] || statusText(status);
+}
+
+function clientAccountCell(name, email) {
+  const initial = esc((String(name || email || 'C').trim()[0] || 'C').toUpperCase());
+  return `<div class="ws-account-cell"><span class="ws-avatar">${initial}</span><div><b>${esc(name || 'Unnamed')}</b><small>${esc(email || '')}</small></div></div>`;
 }
 
 async function mountDashboard(ctx) {
@@ -22,20 +40,24 @@ async function mountDashboard(ctx) {
   if (!ctx.isCurrent()) return () => {};
   const s = data.stats || {};
   const users = data.users || [];
-  ctx.setDots({ tickets: Number(s.open_tickets) || 0 });
+  const pendingApprovals = Number(s.pending_approvals) || 0;
+  const reviewQueueCount = Number(s.review_queue_count) || 0;
+  const paymentsDue = Number(s.payments_due_count) || 0;
+  ctx.setDots({ tickets: Number(s.open_tickets) || 0, approvals: pendingApprovals + reviewQueueCount, payments: paymentsDue });
   ctx.root.innerHTML = `
   <div class="ws-stats ws-stats-4">
     ${statCard('Total accounts', Number(s.total_users) || 0, `${Number(s.verified_users) || 0} verified / ${Number(s.unverified_users) || 0} pending`)}
     ${statCard('Clients in build', Number(s.projects) || 0, `${Number(s.admin_users) || 0} admins`)}
-    ${statCard('New in 7 days', Number(s.new_users_7d) || 0, `${Number(s.pending_approvals) || 0} pending approvals`)}
-    ${statCard('Collected', money(s.collected_cents || 0), `${Number(s.open_tickets) || 0} open tickets`)}
+    ${statCard('Needs attention', pendingApprovals + reviewQueueCount, `${pendingApprovals} approvals / ${reviewQueueCount} review items`)}
+    ${statCard('Collected', money(s.collected_cents || 0), `${paymentsDue} payments due / ${Number(s.open_tickets) || 0} open tickets`)}
   </div>
   <div class="ws-admin-quick">
     <button class="ws-btn ws-btn-primary ws-btn-sm" type="button" data-admin-go="create">Create client</button>
     <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-admin-go="clients">View clients</button>
     <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-admin-go="messages">Messages</button>
+    <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-admin-go="approvals">Approvals</button>
+    <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-admin-go="payments">Payments</button>
     <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-admin-go="tickets">Support tickets</button>
-    <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-admin-go="billing">Billing</button>
   </div>
   <section class="ws-card ws-table-card">
     <div class="ws-card-head"><div><h2>Recent accounts</h2><p>Newest 100 Workspace accounts, including unverified sign-ups.</p></div></div>
@@ -277,46 +299,414 @@ async function mountMessages(ctx) {
   return () => {};
 }
 
-let billingFilter = 'all';
+function openPaymentDialog(ctx, { type = 'milestone', item, onDone = null } = {}) {
+  if (!item || !item.id || !item.user_id) return;
+  const isInvoice = type === 'invoice';
+  document.getElementById('ws-payment-dialog')?.remove();
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const dialog = document.createElement('dialog');
+  dialog.id = 'ws-payment-dialog';
+  dialog.className = 'ws-admin-dialog';
+  dialog.setAttribute('aria-labelledby', 'ws-payment-dialog-title');
+  dialog.innerHTML = `<form id="ws-payment-form" novalidate>
+    <div class="ws-admin-dialog-head">
+      <span class="ws-card-tag">${isInvoice ? 'Invoice payment' : 'Milestone payment'}</span>
+      <h2 id="ws-payment-dialog-title">Mark ${isInvoice ? 'invoice' : 'milestone'} paid</h2>
+      <p>${isInvoice ? 'This records the invoice as paid and updates the client balance.' : 'This updates the client balance and unlocks launch or handover when blocking payments are cleared.'}</p>
+    </div>
+    <div class="ws-admin-dialog-summary">
+      <span>Client</span><b>${esc(item.client_name || 'Client')}</b>
+      <span>${isInvoice ? 'Invoice' : 'Milestone'}</span><b>${esc(isInvoice ? `${item.number || ''}${item.description ? ' - ' + item.description : ''}` : (item.label || ''))}</b>
+      <span>Amount</span><b class="amount">${esc(money(item.amount_cents || 0, item.currency || item.client_currency || 'USD'))}</b>
+    </div>
+    <div class="ws-form-grid">
+      <label class="ws-field"><span>Payment method *</span><input type="text" name="method" list="ws-payment-methods" maxlength="120" required value="${esc(item.payment_method || '')}" placeholder="Bank transfer, card, cash..."></label>
+      <label class="ws-field"><span>Paid date</span><input type="date" name="paid_at" value="${esc(today)}"></label>
+      <label class="ws-field ws-field-wide"><span>Internal note</span><textarea name="notes" rows="3" maxlength="2000" placeholder="Reference or note for this payment">${esc(isInvoice ? (item.notes || '') : '')}</textarea></label>
+    </div>
+    <datalist id="ws-payment-methods"><option value="Bank transfer"></option><option value="Card"></option><option value="Cash"></option><option value="Flutterwave"></option><option value="PayPal"></option><option value="Stripe"></option><option value="Wise"></option></datalist>
+    <div class="ws-form-foot"><span class="ws-save-status" role="status"></span><div class="ws-card-actions"><button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-payment-cancel>Cancel</button><button class="ws-btn ws-btn-primary ws-btn-sm" type="submit">Mark paid</button></div></div>
+  </form>`;
+  document.body.appendChild(dialog);
+  const form = dialog.querySelector('#ws-payment-form');
+  const close = () => { try { dialog.close(); } catch {} dialog.remove(); };
+  dialog.querySelector('[data-payment-cancel]')?.addEventListener('click', close);
+  dialog.addEventListener('cancel', (event) => { event.preventDefault(); close(); });
+  dialog.addEventListener('click', (event) => { if (event.target === dialog) close(); });
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const raw = formToObject(form);
+    const method = String(raw.method || '').trim();
+    if (!method) { ctx.notify('Enter the payment method.', true); return; }
+    const paidAt = raw.paid_at || today;
+    const btn = form.querySelector('button[type="submit"]');
+    const status = form.querySelector('.ws-save-status');
+    setButtonLoading(btn, true, 'Recording...');
+    if (status) status.textContent = 'Recording payment...';
+    try {
+      if (isInvoice) {
+        await ctx.mutate(`/api/workspace/admin/clients/${item.user_id}/invoices/${item.id}`, { method: 'PATCH', body: { status: 'paid', payment_method: method, paid_at: paidAt, notes: String(raw.notes || '') } });
+      } else {
+        await ctx.mutate(`/api/workspace/admin/clients/${item.user_id}/payments/${item.id}`, { method: 'PATCH', body: { action: 'mark_paid', method, paid_at: paidAt, notes: String(raw.notes || '').trim() } });
+      }
+      close();
+      ctx.notify(isInvoice ? `Invoice ${item.number || ''} marked paid.` : 'Milestone marked paid.');
+      if (typeof onDone === 'function') await onDone(); else ctx.reload();
+    } catch (error) {
+      if (status) status.textContent = '';
+      setButtonLoading(btn, false);
+      ctx.notify(error.message || 'Could not record this payment.', true);
+    }
+  });
+  if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+  form.querySelector('[name="method"]')?.focus();
+}
 
-async function mountBilling(ctx) {
-  const data = await ctx.api('/api/workspace/admin/clients');
+let approvalsView = 'approvals';
+let approvalStatusFilter = 'pending';
+let approvalKindFilter = 'all';
+let approvalQuery = '';
+let reviewQueueGroup = 'all';
+
+async function mountApprovals(ctx) {
+  const qs = new URLSearchParams();
+  if (approvalStatusFilter !== 'all') qs.set('status', approvalStatusFilter);
+  if (approvalKindFilter !== 'all') qs.set('kind', approvalKindFilter);
+  if (approvalQuery) qs.set('q', approvalQuery);
+  const [approvals, review] = await Promise.all([
+    ctx.api(`/api/workspace/admin/approvals${qs.toString() ? '?' + qs.toString() : ''}`),
+    ctx.api('/api/workspace/admin/review-queues')
+  ]);
   if (!ctx.isCurrent()) return () => {};
-  const all = data.clients || [];
-  const currency = all[0]?.currency || 'USD';
-  const totalValue = all.reduce((sum, c) => sum + (Number(c.total_cents) || 0), 0);
-  const totalPaid = all.reduce((sum, c) => sum + (Number(c.paid_cents) || 0), 0);
-  const totalBalance = all.reduce((sum, c) => sum + (Number(c.balance_cents) || 0), 0);
-  const withBalance = all.filter((c) => Number(c.balance_cents) > 0);
-  const rows = billingFilter === 'due' ? withBalance : all;
+  const counts = approvals.counts || {};
+  const queueCounts = review.counts || {};
+  const queues = review.queues || {};
+  ctx.setDots({ approvals: (Number(counts.pending) || 0) + (Number(queueCounts.total) || 0) });
+  const items = approvals.items || [];
+  const qContracts = queues.contracts || [];
+  const qAccess = queues.store_access || [];
+  const qHandover = queues.handover || [];
+  const qMilestones = queues.payment_milestones || [];
+  const qInvoices = queues.invoices || [];
+  const qTickets = queues.tickets || [];
+  const approvalTabs = [
+    ['pending', 'Pending', counts.pending], ['changes_requested', 'Changes requested', counts.changes_requested],
+    ['approved', 'Approved', counts.approved], ['rejected', 'Rejected', counts.rejected], ['all', 'All', counts.total]
+  ];
+  const kindOptions = [['all', 'All kinds'], ['product', 'Product'], ['design', 'Design'], ['niche', 'Niche'], ['document', 'Document']];
+  const approvalContent = `
+    <div class="ws-admin-toolbar">
+      <form class="ws-admin-search" id="ws-approvals-search" role="search">
+        <label class="sr-only" for="ws-approvals-q">Search approvals</label>
+        <input id="ws-approvals-q" type="search" name="q" value="${esc(approvalQuery)}" placeholder="Search title, client, email or package...">
+        <select id="ws-approval-kind" aria-label="Filter by approval kind">${options(kindOptions, approvalKindFilter)}</select>
+        <button class="ws-btn ws-btn-ghost ws-btn-sm" type="submit">Search</button>
+        ${approvalQuery ? '<button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-clear-approval-search>Clear</button>' : ''}
+      </form>
+    </div>
+    <div class="ws-admin-filter">
+      ${approvalTabs.map(([value, label, count]) => `<button type="button" class="ws-btn ${approvalStatusFilter === value ? 'ws-btn-primary' : 'ws-btn-ghost'} ws-btn-sm" data-approval-status-filter="${value}">${esc(label)} (${Number(count) || 0})</button>`).join('')}
+    </div>
+    ${items.length ? items.map((a) => `<form class="ws-card ws-form ws-admin-approval-form" data-approval-review="${a.id}" data-approval-user="${a.user_id}" novalidate>
+      <div class="ws-card-head ws-card-head-flush">
+        <div><span class="ws-card-tag">${esc(a.kind || 'item')} approval</span><h3>${esc(a.title)}</h3><p>${esc(a.client_name || 'Client')} &#183; ${esc(a.client_email || '')} &#183; ${esc(a.package_name || 'No package')}</p></div>
+        <div class="ws-badge-row">${badge(a.status, APPROVAL_STATUS_LABELS[a.status] || statusText(a.status))}</div>
+      </div>
+      ${a.description ? `<p class="ws-preline">${esc(a.description)}</p>` : ''}
+      <div class="ws-card-actions">
+        <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-open-approval-client="${a.user_id}">Open client</button>
+        ${a.preview_url ? `<a class="ws-btn ws-btn-ghost ws-btn-sm" href="${esc(a.preview_url)}" target="_blank" rel="noopener">Preview</a>` : ''}
+      </div>
+      ${a.decided_at || a.client_comment ? `<div class="ws-inline-note"><b>Client decision:</b> ${a.decided_at ? esc(dateTime(a.decided_at)) : 'Recorded'}${a.client_comment ? ' - ' + esc(a.client_comment) : ''}</div>` : ''}
+      ${safeMeta(a.meta)}
+      <div class="ws-form-grid">
+        <label class="ws-field"><span>Status</span><select name="status">${options(APPROVAL_STATUS_OPTIONS, a.status)}</select></label>
+        <label class="ws-field ws-field-wide"><span>Note to client (admin response)</span><textarea name="admin_response" rows="2" maxlength="2000" placeholder="Optional note shown on the item">${esc(a.admin_response || '')}</textarea></label>
+      </div>
+      <div class="ws-form-foot"><span class="ws-save-status" data-approval-review-status role="status"></span><div class="ws-card-actions"><button class="ws-btn ws-btn-primary ws-btn-sm" type="submit">Save decision</button>${a.status !== 'pending' || a.decided_at ? `<button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-approval-review-reset="${a.id}">Reopen for approval</button>` : ''}</div></div>
+    </form>`).join('') : `<div class="ws-empty-card"><div class="ws-empty-copy"><b>No approval items match these filters</b><p>Try another status or clear the search.</p></div></div>`}
+  `;
+
+  const contractRows = qContracts.map((r) => `<tr>
+    <td>${clientAccountCell(r.client_name, r.client_email)}</td>
+    <td>${esc(r.package_name || 'Not set')}</td>
+    <td><b>${esc(r.contract_title || 'Agreement not created')}</b></td>
+    <td>${badge(r.contract_status, statusText(r.contract_status))}</td>
+    <td>${esc(dateTime(r.updated_at))}</td>
+    <td><button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-queue-client="${r.user_id}" data-queue-tab="contract">Open contract</button></td>
+  </tr>`);
+  const accessRows = qAccess.map((r) => `<tr>
+    <td>${clientAccountCell(r.client_name, r.client_email)}</td>
+    <td><b>${esc(r.platform || 'Store access')}</b><br><small>${esc(r.store_url || 'No store URL')}${r.collaborator_email ? ' &#183; ' + esc(r.collaborator_email) : ''}</small></td>
+    <td>${badge(r.status, statusText(r.status))}${r.admin_note ? `<br><small>${esc(r.admin_note)}</small>` : ''}</td>
+    <td>${esc(dateTime(r.updated_at || r.requested_at))}</td>
+    <td><button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-queue-client="${r.user_id}" data-queue-tab="access">Open access</button></td>
+  </tr>`);
+  const handoverRows = qHandover.map((r) => {
+    const total = Number(r.total_items) || 0;
+    const pending = Number(r.pending_items) || 0;
+    const done = Number(r.completed_items) || 0;
+    const progress = total ? Math.round((done / total) * 100) : 0;
+    return `<tr>
+      <td>${clientAccountCell(r.client_name, r.client_email)}</td>
+      <td>${esc(r.package_name || 'Not set')}</td>
+      <td>${badge('pending', `${pending} open`)}<br><small>${done} completed</small></td>
+      <td>${done}/${total} complete (${progress}%)</td>
+      <td>${esc(dateTime(r.updated_at || r.project_updated_at))}</td>
+      <td><button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-queue-client="${r.user_id}" data-queue-tab="handover">Open handover</button></td>
+    </tr>`;
+  });
+  const queueMilestoneRows = qMilestones.map((m) => `<tr>
+    <td>${clientAccountCell(m.client_name, m.client_email)}<small>${esc(m.package_name || '')}</small></td>
+    <td><b>${esc(m.label)}</b>${m.blocking ? '<br><span class="ws-badge ws-badge-warn">Blocks handover</span>' : ''}<br><small>${esc(m.description || '')}</small></td>
+    <td><b>${esc(money(m.amount_cents || 0, m.currency || 'USD'))}</b></td>
+    <td>${esc(m.due_date || '-')}</td>
+    <td>${badge(m.status, paymentStatusLabel(m.status))}</td>
+    <td><div class="ws-card-actions"><button class="ws-btn ws-btn-primary ws-btn-sm" type="button" data-mark-paid-milestone="${m.id}">Mark paid</button><button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-queue-client="${m.user_id}" data-queue-tab="billing">Open billing</button></div></td>
+  </tr>`);
+  const queueInvoiceRows = qInvoices.map((inv) => `<tr>
+    <td>${clientAccountCell(inv.client_name, inv.client_email)}<small>${esc(inv.package_name || '')}</small></td>
+    <td><b>${esc(inv.number)}</b><br><small>${esc(inv.description || '')}</small></td>
+    <td><b>${esc(money(inv.amount_cents || 0, inv.currency || 'USD'))}</b></td>
+    <td>${badge(inv.status, statusText(inv.status))}</td>
+    <td>${esc(inv.due_date || '-')}</td>
+    <td><div class="ws-card-actions"><button class="ws-btn ws-btn-primary ws-btn-sm" type="button" data-mark-paid-invoice="${inv.id}">Mark paid</button><button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-queue-client="${inv.user_id}" data-queue-tab="billing">Open billing</button></div></td>
+  </tr>`);
+  const queueTicketRows = qTickets.map((t) => `<tr>
+    <td>${clientAccountCell(t.client_name, t.client_email)}</td>
+    <td><b>#${t.id} ${esc(t.subject)}</b><br><small>${esc(t.category || 'general')}</small></td>
+    <td>${badge(t.priority || 'normal', t.priority || 'normal')}</td>
+    <td>${badge(t.status, statusText(t.status))}</td>
+    <td>${esc(dateTime(t.updated_at || t.created_at))}</td>
+    <td><button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-queue-client="${t.user_id}" data-queue-tab="support">Open support</button></td>
+  </tr>`);
+  const queueGroups = [
+    { key: 'contracts', label: 'Contracts', count: Number(queueCounts.contracts) || 0, title: 'Contracts awaiting signature', hint: 'Projects that require a signed agreement before work can start.', headers: ['Client', 'Package', 'Contract', 'Status', 'Updated', ''], rows: contractRows, empty: 'No contracts need attention.' },
+    { key: 'store_access', label: 'Store access', count: Number(queueCounts.store_access) || 0, title: 'Store access requests', hint: 'Store access requests that are not verified yet.', headers: ['Client', 'Store', 'Status', 'Updated', ''], rows: accessRows, empty: 'No store access requests are open.' },
+    { key: 'handover', label: 'Handover', count: Number(queueCounts.handover_projects) || 0, title: 'Handover items pending', hint: 'Projects with pending handover checklist items.', headers: ['Client', 'Package', 'Pending items', 'Progress', 'Updated', ''], rows: handoverRows, empty: 'No handover items are pending.' },
+    { key: 'payment_milestones', label: 'Payment milestones', count: Number(queueCounts.payment_milestones) || 0, title: 'Payment milestones to confirm', hint: 'Unpaid milestones that are due or upcoming.', headers: ['Client', 'Milestone', 'Amount', 'Due', 'Status', ''], rows: queueMilestoneRows, empty: 'No payment milestones need attention.' },
+    { key: 'invoices', label: 'Unpaid invoices', count: Number(queueCounts.unpaid_invoices) || 0, title: 'Unpaid invoices', hint: 'Draft and sent invoices that have not been paid.', headers: ['Client', 'Invoice', 'Amount', 'Status', 'Due', ''], rows: queueInvoiceRows, empty: 'No unpaid invoices.' },
+    { key: 'tickets', label: 'Open tickets', count: Number(queueCounts.open_tickets) || 0, title: 'Open support tickets', hint: 'Support tickets that are not resolved or closed.', headers: ['Client', 'Ticket', 'Priority', 'Status', 'Updated', ''], rows: queueTicketRows, empty: 'No open support tickets.' }
+  ];
+  const renderQueueGroup = (group) => `<section class="ws-card ws-table-card">
+    <div class="ws-card-head"><div><h2>${esc(group.title)}</h2><p>${esc(group.hint)}</p></div><span class="ws-badge">${group.count} item${group.count === 1 ? '' : 's'}</span></div>
+    <div class="ws-table-wrap"><table class="ws-table"><thead><tr>${group.headers.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
+    <tbody>${group.rows.length ? group.rows.join('') : `<tr><td colspan="${group.headers.length}" class="ws-table-empty">${esc(group.empty)}</td></tr>`}</tbody></table></div>
+  </section>`;
+  const selectedGroups = reviewQueueGroup === 'all' ? queueGroups : queueGroups.filter((g) => g.key === reviewQueueGroup);
+  const queueContent = `
+    <div class="ws-admin-filter">
+      <button type="button" class="ws-btn ${reviewQueueGroup === 'all' ? 'ws-btn-primary' : 'ws-btn-ghost'} ws-btn-sm" data-review-group="all">All queues (${Number(queueCounts.total) || 0})</button>
+      ${queueGroups.map((group) => `<button type="button" class="ws-btn ${reviewQueueGroup === group.key ? 'ws-btn-primary' : 'ws-btn-ghost'} ws-btn-sm" data-review-group="${group.key}">${esc(group.label)} (${group.count})</button>`).join('')}
+    </div>
+    ${selectedGroups.map(renderQueueGroup).join('')}
+  `;
+
   ctx.root.innerHTML = `
   <div class="ws-stats ws-stats-4">
-    ${statCard('Contract value', money(totalValue, currency), all.length + ' client accounts')}
-    ${statCard('Collected', money(totalPaid, currency), 'Paid invoices')}
-    ${statCard('Outstanding', money(totalBalance, currency), 'Balance across clients')}
-    ${statCard('Clients with balance', withBalance.length, 'May need a payment follow-up')}
+    ${statCard('Pending approvals', Number(counts.pending) || 0, `${Number(counts.total) || 0} approval items total`)}
+    ${statCard('Changes requested', Number(counts.changes_requested) || 0, 'Needs a client or admin follow-up')}
+    ${statCard('Approved', Number(counts.approved) || 0, `${Number(counts.rejected) || 0} rejected`)}
+    ${statCard('Review queues', Number(queueCounts.total) || 0, `${Number(queueCounts.payment_milestones) || 0} payment items / ${Number(queueCounts.unpaid_invoices) || 0} invoices`)}
   </div>
   <div class="ws-admin-toolbar">
-    <div class="ws-admin-filter"><button type="button" class="ws-btn ${billingFilter === 'all' ? 'ws-btn-primary' : 'ws-btn-ghost'} ws-btn-sm" data-billing-filter="all">All clients (${all.length})</button><button type="button" class="ws-btn ${billingFilter === 'due' ? 'ws-btn-primary' : 'ws-btn-ghost'} ws-btn-sm" data-billing-filter="due">Balance due (${withBalance.length})</button></div>
-    <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-refresh-billing>Refresh</button>
+    <div class="ws-admin-filter">
+      <button type="button" class="ws-btn ${approvalsView === 'approvals' ? 'ws-btn-primary' : 'ws-btn-ghost'} ws-btn-sm" data-approvals-view="approvals">Client approvals (${Number(counts.pending) || 0} pending)</button>
+      <button type="button" class="ws-btn ${approvalsView === 'queues' ? 'ws-btn-primary' : 'ws-btn-ghost'} ws-btn-sm" data-approvals-view="queues">Review queues (${Number(queueCounts.total) || 0})</button>
+    </div>
+    <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-refresh-approvals>Refresh</button>
   </div>
-  <section class="ws-card ws-table-card">
-    <div class="ws-card-head"><div><h2>Client billing</h2><p>Open a client to create invoices, mark payments received and download PDFs.</p></div></div>
-    <div class="ws-table-wrap"><table class="ws-table">
-      <thead><tr><th scope="col">Client</th><th scope="col">Package</th><th scope="col">Total</th><th scope="col">Paid</th><th scope="col">Balance</th><th scope="col"></th></tr></thead>
-      <tbody>${rows.length ? rows.map((c) => `<tr>
-        <td><div class="ws-account-cell"><span class="ws-avatar">${esc((String(c.name || c.email || 'C').trim()[0] || 'C').toUpperCase())}</span><div><b>${esc(c.name || 'Unnamed')}</b><small>${esc(c.email || '')}</small></div></div></td>
-        <td>${esc(c.package_name || 'Not set')}</td>
-        <td><b>${esc(money(c.total_cents || 0, c.currency))}</b></td>
-        <td>${esc(money(c.paid_cents || 0, c.currency))}</td>
-        <td>${Number(c.balance_cents) > 0 ? `<span class="ws-badge ws-badge-warn">${esc(money(c.balance_cents || 0, c.currency))}</span>` : badge('paid', 'Paid')}</td>
-        <td><button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-open-client-billing="${c.user_id}">Manage billing</button></td>
-      </tr>`).join('') : `<tr><td colspan="6" class="ws-table-empty">${billingFilter === 'due' ? 'No clients have an outstanding balance.' : 'No clients yet.'}</td></tr>`}</tbody>
-    </table></div>
-  </section>`;
-  ctx.root.querySelectorAll('[data-billing-filter]').forEach((btn) => btn.addEventListener('click', () => { billingFilter = btn.dataset.billingFilter; ctx.reload(); }));
-  ctx.root.querySelector('[data-refresh-billing]')?.addEventListener('click', () => ctx.reload());
-  ctx.root.querySelectorAll('[data-open-client-billing]').forEach((btn) => btn.addEventListener('click', () => ctx.openClient(btn.dataset.openClientBilling, 'billing')));
+  ${approvalsView === 'approvals' ? approvalContent : queueContent}`;
+
+  ctx.root.querySelectorAll('[data-approvals-view]').forEach((btn) => btn.addEventListener('click', () => { approvalsView = btn.dataset.approvalsView; ctx.reload(); }));
+  ctx.root.querySelector('[data-refresh-approvals]')?.addEventListener('click', () => ctx.reload());
+
+  if (approvalsView === 'approvals') {
+    const searchForm = ctx.root.querySelector('#ws-approvals-search');
+    searchForm?.addEventListener('submit', (event) => { event.preventDefault(); approvalQuery = String(searchForm.querySelector('input[name="q"]')?.value || '').trim(); ctx.reload(); });
+    ctx.root.querySelector('[data-clear-approval-search]')?.addEventListener('click', () => { approvalQuery = ''; ctx.reload(); });
+    const kindSelect = ctx.root.querySelector('#ws-approval-kind');
+    kindSelect?.addEventListener('change', () => { approvalKindFilter = kindSelect.value; ctx.reload(); });
+    ctx.root.querySelectorAll('[data-approval-status-filter]').forEach((btn) => btn.addEventListener('click', () => { approvalStatusFilter = btn.dataset.approvalStatusFilter; ctx.reload(); }));
+    ctx.root.querySelectorAll('[data-open-approval-client]').forEach((btn) => btn.addEventListener('click', () => ctx.openClient(btn.dataset.openApprovalClient, 'approvals')));
+    ctx.root.querySelectorAll('[data-approval-review]').forEach((form) => {
+      const id = form.dataset.approvalReview;
+      const item = items.find((x) => String(x.id) === String(id));
+      if (!item) return;
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const raw = formToObject(form);
+        const btn = form.querySelector('button[type="submit"]');
+        const status = form.querySelector('[data-approval-review-status]');
+        setButtonLoading(btn, true, 'Saving...');
+        if (status) status.textContent = 'Saving decision...';
+        try {
+          await ctx.mutate(`/api/workspace/admin/clients/${item.user_id}/approvals/${item.id}`, { method: 'PATCH', body: { status: raw.status, admin_response: raw.admin_response || '' } });
+          ctx.notify('Approval item saved.');
+          ctx.reload();
+        } catch (error) {
+          if (status) status.textContent = '';
+          setButtonLoading(btn, false);
+          ctx.notify(error.message || 'Could not save the approval item.', true);
+        }
+      });
+      form.querySelector(`[data-approval-review-reset="${id}"]`)?.addEventListener('click', async (event) => {
+        if (!confirmAction('Reopen this item for client approval? The previous client decision and comment will be cleared.')) return;
+        const btn = event.currentTarget;
+        setButtonLoading(btn, true, 'Reopening...');
+        try {
+          await ctx.mutate(`/api/workspace/admin/clients/${item.user_id}/approvals/${item.id}`, { method: 'PATCH', body: { reset: true } });
+          ctx.notify('Approval item reopened for the client.');
+          ctx.reload();
+        } catch (error) {
+          setButtonLoading(btn, false);
+          ctx.notify(error.message || 'Could not reopen the approval item.', true);
+        }
+      });
+    });
+  } else {
+    ctx.root.querySelectorAll('[data-review-group]').forEach((btn) => btn.addEventListener('click', () => { reviewQueueGroup = btn.dataset.reviewGroup; ctx.reload(); }));
+    ctx.root.querySelectorAll('[data-queue-client]').forEach((btn) => btn.addEventListener('click', () => ctx.openClient(btn.dataset.queueClient, btn.dataset.queueTab)));
+    ctx.root.querySelectorAll('[data-mark-paid-milestone]').forEach((btn) => btn.addEventListener('click', () => {
+      const item = qMilestones.find((m) => String(m.id) === String(btn.dataset.markPaidMilestone));
+      if (item) openPaymentDialog(ctx, { type: 'milestone', item, onDone: () => ctx.reload() });
+    }));
+    ctx.root.querySelectorAll('[data-mark-paid-invoice]').forEach((btn) => btn.addEventListener('click', () => {
+      const item = qInvoices.find((inv) => String(inv.id) === String(btn.dataset.markPaidInvoice));
+      if (item) openPaymentDialog(ctx, { type: 'invoice', item, onDone: () => ctx.reload() });
+    }));
+  }
+  return () => {};
+}
+
+let paymentsTab = 'milestones';
+let paymentsFilter = 'all';
+let paymentsQuery = '';
+
+async function mountPayments(ctx) {
+  const data = await ctx.api('/api/workspace/admin/payments');
+  if (!ctx.isCurrent()) return () => {};
+  const summary = data.summary || {};
+  const clients = data.clients || [];
+  const milestones = data.milestones || [];
+  const invoices = data.invoices || [];
+  ctx.setDots({ payments: Number(summary.payments_due_count) || 0 });
+  const needle = paymentsQuery.trim().toLowerCase();
+  const matches = (...parts) => !needle || parts.some((part) => String(part || '').toLowerCase().includes(needle));
+  const shownClients = clients.filter((c) => matches(c.name, c.email, c.package_name));
+  const shownMilestones = milestones.filter((m) => matches(m.client_name, m.client_email, m.package_name, m.label, m.description, m.status));
+  const shownInvoices = invoices.filter((inv) => matches(inv.client_name, inv.client_email, inv.package_name, inv.number, inv.description, inv.status));
+  const milestoneCounts = { all: shownMilestones.length, due: shownMilestones.filter((m) => m.status === 'due').length, upcoming: shownMilestones.filter((m) => m.status === 'upcoming').length, paid: shownMilestones.filter((m) => m.status === 'paid').length, void: shownMilestones.filter((m) => m.status === 'void').length };
+  const invoiceCounts = { all: shownInvoices.length, draft: shownInvoices.filter((i) => i.status === 'draft').length, sent: shownInvoices.filter((i) => i.status === 'sent').length, paid: shownInvoices.filter((i) => i.status === 'paid').length, void: shownInvoices.filter((i) => i.status === 'void').length };
+  const clientCounts = { all: shownClients.length, balance: shownClients.filter((c) => Number(c.balance_cents) > 0).length, scheduled: shownClients.filter((c) => c.payment_scheduled).length, unscheduled: shownClients.filter((c) => !c.payment_scheduled).length };
+  let filterDefs = [];
+  let bodyHtml = '';
+  if (paymentsTab === 'milestones') {
+    filterDefs = [['all', 'All', milestoneCounts.all], ['due', 'Due', milestoneCounts.due], ['upcoming', 'Upcoming', milestoneCounts.upcoming], ['paid', 'Paid', milestoneCounts.paid], ['void', 'Void', milestoneCounts.void]];
+    const rows = paymentsFilter === 'all' ? shownMilestones : shownMilestones.filter((m) => m.status === paymentsFilter);
+    bodyHtml = `<section class="ws-card ws-table-card">
+      <div class="ws-card-head"><div><h2>Payment milestones</h2><p>${rows.length} of ${milestones.length} milestone${milestones.length === 1 ? '' : 's'} shown. Marking a milestone paid updates the client balance and unlocks launch or handover when blocking payments are cleared.</p></div></div>
+      <div class="ws-table-wrap"><table class="ws-table">
+        <thead><tr><th scope="col">Client</th><th scope="col">Milestone</th><th scope="col">Amount</th><th scope="col">Due</th><th scope="col">Status</th><th scope="col"></th></tr></thead>
+        <tbody>${rows.length ? rows.map((m) => `<tr>
+          <td>${clientAccountCell(m.client_name, m.client_email)}<small>${esc(m.package_name || '')}</small></td>
+          <td><b>${esc(m.label)}</b>${m.blocking ? ' <span class="ws-badge ws-badge-warn">Blocks handover</span>' : ''}<br><small>${esc(m.description || '')}</small></td>
+          <td><b>${esc(money(m.amount_cents || 0, m.currency || 'USD'))}</b><br><small>${Number(m.percent) || 0}%</small></td>
+          <td>${esc(m.due_date || '-')}</td>
+          <td>${badge(m.status, paymentStatusLabel(m.status))}${m.paid_at ? `<br><small>${esc(dateTime(m.paid_at))}${m.payment_method ? ' via ' + esc(m.payment_method) : ''}</small>` : ''}</td>
+          <td><div class="ws-card-actions">
+            ${!['paid', 'void'].includes(m.status) ? `<button class="ws-btn ws-btn-primary ws-btn-sm" type="button" data-mark-paid-milestone="${m.id}">Mark paid</button>` : ''}
+            ${m.invoice_pdf_url ? `<a class="ws-btn ws-btn-ghost ws-btn-sm" href="${esc(m.invoice_pdf_url)}" target="_blank" rel="noopener">Invoice</a>` : ''}
+            <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-open-payment-client="${m.user_id}">Open billing</button>
+          </div></td>
+        </tr>`).join('') : `<tr><td colspan="6" class="ws-table-empty">No milestones match these filters.</td></tr>`}</tbody>
+      </table></div>
+    </section>`;
+  } else if (paymentsTab === 'invoices') {
+    filterDefs = [['all', 'All', invoiceCounts.all], ['draft', 'Draft', invoiceCounts.draft], ['sent', 'Sent', invoiceCounts.sent], ['paid', 'Paid', invoiceCounts.paid], ['void', 'Void', invoiceCounts.void]];
+    const rows = paymentsFilter === 'all' ? shownInvoices : shownInvoices.filter((inv) => inv.status === paymentsFilter);
+    bodyHtml = `<section class="ws-card ws-table-card">
+      <div class="ws-card-head"><div><h2>Invoices</h2><p>${rows.length} of ${invoices.length} invoice${invoices.length === 1 ? '' : 's'} shown. Download PDFs, record payments and open the client billing tab to edit an invoice.</p></div></div>
+      <div class="ws-table-wrap"><table class="ws-table">
+        <thead><tr><th scope="col">Client</th><th scope="col">Invoice</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col">Due / paid</th><th scope="col"></th></tr></thead>
+        <tbody>${rows.length ? rows.map((inv) => `<tr>
+          <td>${clientAccountCell(inv.client_name, inv.client_email)}<small>${esc(inv.package_name || '')}</small></td>
+          <td><b>${esc(inv.number)}</b><br><small>${esc(inv.description || '')}</small></td>
+          <td><b>${esc(money(inv.amount_cents || 0, inv.currency || 'USD'))}</b></td>
+          <td>${badge(inv.status, statusText(inv.status))}</td>
+          <td>${esc(inv.due_date || '-')}${inv.paid_at ? `<br><small>Paid ${esc(dateTime(inv.paid_at))}${inv.payment_method ? ' via ' + esc(inv.payment_method) : ''}</small>` : ''}</td>
+          <td><div class="ws-card-actions">
+            ${!['paid', 'void'].includes(inv.status) ? `<button class="ws-btn ws-btn-primary ws-btn-sm" type="button" data-mark-paid-invoice="${inv.id}">Mark paid</button>` : ''}
+            <a class="ws-btn ws-btn-ghost ws-btn-sm" href="${esc(inv.pdf_url)}" target="_blank" rel="noopener">PDF</a>
+            <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-open-payment-client="${inv.user_id}">Open billing</button>
+          </div></td>
+        </tr>`).join('') : `<tr><td colspan="6" class="ws-table-empty">No invoices match these filters.</td></tr>`}</tbody>
+      </table></div>
+    </section>`;
+  } else {
+    filterDefs = [['all', 'All', clientCounts.all], ['balance', 'Balance due', clientCounts.balance], ['scheduled', 'Scheduled', clientCounts.scheduled], ['unscheduled', 'One-time', clientCounts.unscheduled]];
+    let rows = shownClients;
+    if (paymentsFilter === 'balance') rows = rows.filter((c) => Number(c.balance_cents) > 0);
+    else if (paymentsFilter === 'scheduled') rows = rows.filter((c) => c.payment_scheduled);
+    else if (paymentsFilter === 'unscheduled') rows = rows.filter((c) => !c.payment_scheduled);
+    bodyHtml = `<section class="ws-card ws-table-card">
+      <div class="ws-card-head"><div><h2>Client balances</h2><p>${rows.length} of ${clients.length} client${clients.length === 1 ? '' : 's'} shown. Open a client to create invoices, adjust schedules and update billing details.</p></div></div>
+      <div class="ws-table-wrap"><table class="ws-table">
+        <thead><tr><th scope="col">Client</th><th scope="col">Package</th><th scope="col">Total</th><th scope="col">Paid</th><th scope="col">Balance</th><th scope="col">Due now</th><th scope="col">Schedule</th><th scope="col"></th></tr></thead>
+        <tbody>${rows.length ? rows.map((c) => `<tr>
+          <td>${clientAccountCell(c.name, c.email)}</td>
+          <td>${esc(c.package_name || 'Not set')}<br><small>${esc(c.currency || 'USD')}</small></td>
+          <td><b>${esc(money(c.total_cents || 0, c.currency))}</b></td>
+          <td>${esc(money(c.paid_cents || 0, c.currency))}</td>
+          <td>${Number(c.balance_cents) > 0 ? `<span class="ws-badge ws-badge-warn">${esc(money(c.balance_cents || 0, c.currency))}</span>` : badge('paid', 'Paid')}</td>
+          <td>${Number(c.payment_due_cents) > 0 ? `<b>${esc(money(c.payment_due_cents || 0, c.currency))}</b>${c.handover_blocked ? '<br><small>Handover blocked</small>' : ''}` : '-'}</td>
+          <td>${c.payment_scheduled ? badge('active', 'Scheduled') : badge('draft', 'One-time')}${c.next_due ? `<br><small>Next: ${esc(c.next_due.label || '')}${c.next_due.due_date ? ' - ' + esc(c.next_due.due_date) : ''}</small>` : ''}</td>
+          <td>${c.project_id ? `<button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-open-payment-client="${c.user_id}">Open billing</button>` : '<small>No project yet</small>'}</td>
+        </tr>`).join('') : `<tr><td colspan="8" class="ws-table-empty">No clients match these filters.</td></tr>`}</tbody>
+      </table></div>
+    </section>`;
+  }
+  ctx.root.innerHTML = `
+  <div class="ws-stats ws-stats-4">
+    ${statCard('Contract value', money(summary.total_value_cents || 0, 'USD'), `${Number(summary.clients_with_balance) || 0} clients with a balance`)}
+    ${statCard('Collected', money(summary.collected_cents || 0, 'USD'), `${Number(summary.paid_milestones) || 0} paid milestones / ${Number(summary.paid_invoices) || 0} paid invoices`)}
+    ${statCard('Outstanding', money(summary.outstanding_cents || 0, 'USD'), `${Number(summary.scheduled_clients) || 0} clients on a payment schedule`)}
+    ${statCard('Due now', money(summary.due_cents || 0, 'USD'), `${Number(summary.due_milestones) || 0} milestones due / ${Number(summary.sent_invoices) || 0} invoices sent`)}
+  </div>
+  <div class="ws-admin-toolbar">
+    <form class="ws-admin-search" id="ws-payments-search" role="search">
+      <label class="sr-only" for="ws-payments-q">Search payments</label>
+      <input id="ws-payments-q" type="search" name="q" value="${esc(paymentsQuery)}" placeholder="Search client, package, milestone or invoice...">
+      <button class="ws-btn ws-btn-ghost ws-btn-sm" type="submit">Search</button>
+      ${paymentsQuery ? '<button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-clear-payments-search>Clear</button>' : ''}
+    </form>
+    <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-refresh-payments>Refresh</button>
+  </div>
+  <div class="ws-admin-filter ws-admin-ticket-tabs">
+    <button type="button" class="ws-btn ${paymentsTab === 'milestones' ? 'ws-btn-primary' : 'ws-btn-ghost'} ws-btn-sm" data-payments-tab="milestones">Milestones (${milestones.length})</button>
+    <button type="button" class="ws-btn ${paymentsTab === 'invoices' ? 'ws-btn-primary' : 'ws-btn-ghost'} ws-btn-sm" data-payments-tab="invoices">Invoices (${invoices.length})</button>
+    <button type="button" class="ws-btn ${paymentsTab === 'clients' ? 'ws-btn-primary' : 'ws-btn-ghost'} ws-btn-sm" data-payments-tab="clients">Clients (${clients.length})</button>
+  </div>
+  <div class="ws-admin-filter">
+    ${filterDefs.map(([value, label, count]) => `<button type="button" class="ws-btn ${paymentsFilter === value ? 'ws-btn-primary' : 'ws-btn-ghost'} ws-btn-sm" data-payments-filter="${value}">${esc(label)} (${Number(count) || 0})</button>`).join('')}
+  </div>
+  ${bodyHtml}`;
+  ctx.root.querySelectorAll('[data-payments-tab]').forEach((btn) => btn.addEventListener('click', () => { paymentsTab = btn.dataset.paymentsTab; paymentsFilter = 'all'; ctx.reload(); }));
+  ctx.root.querySelectorAll('[data-payments-filter]').forEach((btn) => btn.addEventListener('click', () => { paymentsFilter = btn.dataset.paymentsFilter; ctx.reload(); }));
+  const searchForm = ctx.root.querySelector('#ws-payments-search');
+  searchForm?.addEventListener('submit', (event) => { event.preventDefault(); paymentsQuery = String(searchForm.querySelector('input[name="q"]')?.value || '').trim(); ctx.reload(); });
+  ctx.root.querySelector('[data-clear-payments-search]')?.addEventListener('click', () => { paymentsQuery = ''; ctx.reload(); });
+  ctx.root.querySelector('[data-refresh-payments]')?.addEventListener('click', () => ctx.reload());
+  ctx.root.querySelectorAll('[data-open-payment-client]').forEach((btn) => btn.addEventListener('click', () => ctx.openClient(btn.dataset.openPaymentClient, 'billing')));
+  ctx.root.querySelectorAll('[data-mark-paid-milestone]').forEach((btn) => btn.addEventListener('click', () => {
+    const item = milestones.find((m) => String(m.id) === String(btn.dataset.markPaidMilestone));
+    if (item) openPaymentDialog(ctx, { type: 'milestone', item, onDone: () => ctx.reload() });
+  }));
+  ctx.root.querySelectorAll('[data-mark-paid-invoice]').forEach((btn) => btn.addEventListener('click', () => {
+    const item = invoices.find((inv) => String(inv.id) === String(btn.dataset.markPaidInvoice));
+    if (item) openPaymentDialog(ctx, { type: 'invoice', item, onDone: () => ctx.reload() });
+  }));
   return () => {};
 }
 
@@ -517,7 +907,8 @@ export async function mountAdminSection(section, ctx) {
   if (section === 'clients') return mountClients(ctx);
   if (section === 'create') return mountCreate(ctx);
   if (section === 'messages') return mountMessages(ctx);
-  if (section === 'billing') return mountBilling(ctx);
+  if (section === 'approvals') return mountApprovals(ctx);
+  if (section === 'payments' || section === 'billing') return mountPayments(ctx);
   if (section === 'tickets') return mountTickets(ctx);
   if (section === 'content') return mountContent(ctx);
   if (section === 'settings') return mountSettings(ctx);

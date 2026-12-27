@@ -20,7 +20,9 @@ export function badge(status, label) {
   const map = {
     completed: 'ok', paid: 'ok', approved: 'ok', verified: 'ok', signed: 'ok', resolved: 'ok', closed: 'ok',
     pending: 'warn', in_progress: 'info', sent: 'info', submitted: 'info', open: 'info', changes_requested: 'warn',
-    action_required: 'warn', waiting_client: 'warn', blocked: 'danger', rejected: 'danger', draft: 'muted', void: 'muted', requested: 'muted'
+    action_required: 'warn', waiting_client: 'warn', blocked: 'danger', rejected: 'danger', draft: 'muted', void: 'muted',
+    requested: 'muted', due: 'warn', upcoming: 'muted', not_created: 'muted', active: 'info', paused: 'muted', launched: 'ok',
+    high: 'danger', urgent: 'danger', normal: 'info', low: 'muted'
   };
   const tone = map[String(status || '').toLowerCase()] || 'muted';
   const text = label || String(status || '').replace(/_/g, ' ');

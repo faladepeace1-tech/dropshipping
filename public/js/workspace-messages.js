@@ -9,9 +9,6 @@ if (window.Capacitor?.isNativePlatform?.()) document.documentElement.classList.a
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
-const EMBED = new URLSearchParams(location.search).get('embed') === '1';
-if (EMBED) document.documentElement.classList.add('dm-embed');
-
 const state = {
   me: null,
   conversation: null,

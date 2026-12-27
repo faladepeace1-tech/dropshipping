@@ -1,4 +1,4 @@
-import { $, api, csrfToken, loadBrand, workspaceLogout } from './workspace-common.js';
+import { $, api, csrfToken, loadBrand, workspaceAdminLogout } from './workspace-common.js';
 import { SECTION_META, mountAdminSection } from './workspace-admin-sections.js';
 import { mountClientDetail } from './workspace-admin-client.js';
 
@@ -12,16 +12,30 @@ const els = {
   nav: $('#ws-admin-nav'),
   main: $('#ws-admin-main'),
   msgDot: $('#ws-admin-msg-dot'),
-  ticketDot: $('#ws-admin-ticket-dot')
+  ticketDot: $('#ws-admin-ticket-dot'),
+  approvalDot: $('#ws-admin-approval-dot'),
+  paymentDot: $('#ws-admin-payment-dot')
 };
 
 const state = {
   token: 0,
   cleanup: null,
   route: { section: 'dashboard', userId: null, tab: null },
-  dots: { messages: 0, tickets: 0 },
+  dots: { messages: 0, tickets: 0, approvals: 0, payments: 0 },
   alertTimer: null
 };
+
+const SECTION_ALIASES = { billing: 'payments' };
+
+function canonicalSection(section) {
+  const key = String(section || '').trim();
+  return SECTION_ALIASES[key] || key;
+}
+
+function adminLoginUrl() {
+  const next = encodeURIComponent(location.pathname + location.search + location.hash);
+  return `/workspace/admin/login?next=${next}`;
+}
 
 function showAlert(message, type = 'error') {
   if (!els.alert) return;
@@ -52,12 +66,14 @@ function parseRoute() {
   if (parts[0] === 'client' && parts[1]) {
     return { section: 'client', userId: decodeURIComponent(parts[1]), tab: parts[2] ? decodeURIComponent(parts[2]) : 'overview' };
   }
-  const section = parts[0] && SECTION_META[parts[0]] && parts[0] !== 'client' ? parts[0] : 'dashboard';
+  const requested = canonicalSection(parts[0]);
+  const section = requested && SECTION_META[requested] && requested !== 'client' ? requested : 'dashboard';
   return { section, userId: null, tab: null };
 }
 
 function navigate(section) {
-  const target = SECTION_META[section] ? section : 'dashboard';
+  const canonical = canonicalSection(section);
+  const target = SECTION_META[canonical] ? canonical : 'dashboard';
   hideAlert();
   closeDrawer();
   const hash = routeHash(target === 'client' ? 'clients' : target);
@@ -87,13 +103,8 @@ function setDots(next = {}) {
   };
   apply(els.msgDot, state.dots.messages, 'Messages');
   apply(els.ticketDot, state.dots.tickets, 'Support tickets');
-  if (window.parent && window.parent !== window) {
-    window.parent.postMessage({
-      type: 'ws-admin-dots',
-      messages: Number(state.dots.messages) || 0,
-      tickets: Number(state.dots.tickets) || 0
-    }, location.origin);
-  }
+  apply(els.approvalDot, state.dots.approvals, 'Approvals and reviews');
+  apply(els.paymentDot, state.dots.payments, 'Payments needing attention');
 }
 
 function updateChrome(route) {
@@ -108,37 +119,33 @@ function updateChrome(route) {
     btn.classList.toggle('is-active', active);
     if (active) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
   });
-  if (window.parent && window.parent !== window) {
-    window.parent.postMessage({ type: 'ws-admin-section', section: route.section, userId: route.userId || null, tab: route.tab || null }, location.origin);
-  }
 }
 
 async function wsMutate(path, { method = 'POST', body = {} } = {}) {
   try {
     return await api(path, { method, headers: { 'X-Workspace-CSRF': csrfToken() }, body: JSON.stringify(body) });
   } catch (error) {
-    if (error.status === 401) {
-      const next = encodeURIComponent(location.pathname + location.search + location.hash);
-      location.replace(`/workspace/login?next=${next}`);
-    }
+    if (error.status === 401) location.replace(adminLoginUrl());
     throw error;
   }
 }
 
 function renderFatal(error, section) {
   if (error.status === 401) {
-    const next = encodeURIComponent(location.pathname + location.search + location.hash);
-    location.replace(`/workspace/login?next=${next}`);
+    location.replace(adminLoginUrl());
     return;
   }
   if (error.status === 403) {
-    showAlert('Admin access only. Your account does not have permission to use the Workspace admin console.');
-  } else {
-    showAlert(error.message || 'Could not load this Workspace admin section.');
+    showAlert('Admin access only. Sign in with your main admin account or an approved Workspace admin account.');
+    if (els.content) {
+      els.content.innerHTML = `<div class="ws-empty-card"><span class="ws-empty-icon" aria-hidden="true">!</span><div class="ws-empty-copy"><b>Admin access required</b><p>Sign in with your main admin username and password, or use a Client Workspace account listed in ADMIN_EMAILS.</p><div class="ws-card-actions"><a class="ws-btn ws-btn-primary ws-btn-sm" href="${adminLoginUrl()}">Admin sign in</a><button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-admin-go-clients>Back to clients</button></div></div></div>`;
+    }
+    return;
   }
+  showAlert(error.message || 'Could not load this Workspace admin section.');
   const retry = section === 'client' ? '<button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-admin-go-clients>Back to clients</button>' : '';
   if (els.content) {
-    els.content.innerHTML = `<div class="ws-empty-card"><span class="ws-empty-icon" aria-hidden="true">!</span><div class="ws-empty-copy"><b>We could not load this section</b><p>${error.status === 403 ? 'Admin access is controlled by the ADMIN_EMAILS allowlist.' : 'Refresh or try again shortly.'}</p><div class="ws-card-actions"><button class="ws-btn ws-btn-primary ws-btn-sm" type="button" id="ws-admin-retry">Try again</button>${retry}</div></div></div>`;
+    els.content.innerHTML = `<div class="ws-empty-card"><span class="ws-empty-icon" aria-hidden="true">!</span><div class="ws-empty-copy"><b>We could not load this section</b><p>Refresh or try again shortly.</p><div class="ws-card-actions"><button class="ws-btn ws-btn-primary ws-btn-sm" type="button" id="ws-admin-retry">Try again</button>${retry}</div></div></div>`;
   }
 }
 
@@ -146,6 +153,9 @@ async function loadRoute({ silent = false } = {}) {
   const token = ++state.token;
   const route = parseRoute();
   state.route = route;
+  if (route.section === 'payments' && String(location.hash || '').toLowerCase() === '#billing') {
+    history.replaceState(null, '', `${location.pathname}${location.search}#payments`);
+  }
   if (typeof state.cleanup === 'function') {
     try { state.cleanup(); } catch {}
     state.cleanup = null;
@@ -175,12 +185,6 @@ async function loadRoute({ silent = false } = {}) {
   }
 }
 
-function announceReady() {
-  if (window.parent && window.parent !== window) {
-    window.parent.postMessage({ type: 'ws-admin-ready' }, location.origin);
-  }
-}
-
 function bind() {
   els.nav?.addEventListener('click', (event) => {
     const btn = event.target.closest('[data-admin-section]');
@@ -196,37 +200,17 @@ function bind() {
 
   els.logout?.addEventListener('click', async () => {
     if (els.logout) els.logout.disabled = true;
-    await workspaceLogout();
+    await workspaceAdminLogout();
   });
 
   window.addEventListener('hashchange', () => loadRoute());
-
-  window.addEventListener('message', (event) => {
-    if (event.origin !== location.origin) return;
-    const data = event.data;
-    if (!data || typeof data !== 'object') return;
-    if (data.type === 'ws-admin-ping') { announceReady(); return; }
-    if (data.type === 'ws-admin-goto') {
-      if (data.userId) openClient(data.userId, data.tab || 'overview');
-      else if (data.section && SECTION_META[data.section]) navigate(data.section === 'client' ? 'clients' : data.section);
-      return;
-    }
-    if (data.type === 'ws-admin-nav') {
-      const section = String(data.section || '');
-      if (!SECTION_META[section]) return;
-      if (section === 'client') {
-        if (data.userId) openClient(data.userId, data.tab || 'overview');
-        else navigate('clients');
-      } else navigate(section);
-    }
-  });
 }
 
 function init() {
   loadBrand().catch(() => {});
   const params = new URLSearchParams(location.search);
   if (!location.hash) {
-    const qSection = params.get('section');
+    const qSection = canonicalSection(params.get('section'));
     const qUser = params.get('userId');
     let hash = '#dashboard';
     if (qSection === 'client' && qUser) hash = routeHash('client', qUser, params.get('tab') || 'overview');
@@ -235,7 +219,7 @@ function init() {
   }
   bind();
   setDots({});
-  loadRoute().finally(announceReady);
+  loadRoute();
 }
 
 init();

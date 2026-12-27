@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>Workspace admin sign in - Nexatech</title>
+<meta name="description" content="Sign in to the Nexatech Workspace admin console.">
+<meta name="theme-color" content="#0F183D">
+<link rel="icon" id="ws-favicon" href="/icons/icon-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/workspace.css">
+</head>
+<body class="workspace-page ws-auth-page">
+<div class="ws-auth-shell">
+  <aside class="ws-auth-aside">
+    <a class="ws-brand ws-brand-light" href="/">
+      <img data-ws-logo src="/icons/icon-512.png" alt="" hidden>
+      <span data-ws-logo-fallback class="ws-logo-fallback">N</span>
+      <span data-ws-brand-name>Nexatech</span>
+    </a>
+    <div class="ws-auth-pitch">
+      <span class="ws-eyebrow ws-eyebrow-light">Workspace Admin</span>
+      <h1>Run client projects from one console.</h1>
+      <p>Use your main admin username and password to review approvals, follow up payments and manage Client Workspace accounts.</p>
+      <ul class="ws-auth-points">
+        <li><b>One sign-in.</b> Use the same credentials as the main admin dashboard.</li>
+        <li><b>Client operations.</b> Approvals, review queues, payments, messages and support in one place.</li>
+        <li><b>Protected access.</b> Admin sessions are verified on every request.</li>
+      </ul>
+    </div>
+    <a class="ws-back-link" href="/admin">Back to main admin</a>
+  </aside>
+
+  <main class="ws-auth-panel">
+    <a class="ws-brand ws-auth-mobile-brand" href="/">
+      <img data-ws-logo src="/icons/icon-512.png" alt="" hidden>
+      <span data-ws-logo-fallback class="ws-logo-fallback">N</span>
+      <span data-ws-brand-name>Nexatech</span>
+    </a>
+
+    <div class="ws-auth-card">
+      <div class="ws-auth-head">
+        <span class="ws-eyebrow">Workspace Admin</span>
+        <h2>Sign in to Workspace admin</h2>
+        <p>Enter your main admin username and password to continue.</p>
+      </div>
+
+      <div class="ws-alert ws-alert-error" id="ws-admin-login-alert" role="alert" hidden></div>
+      <div class="ws-alert ws-alert-success" id="ws-admin-login-success" role="status" hidden></div>
+
+      <form id="ws-admin-login-form" novalidate>
+        <label class="ws-field">
+          <span>Admin username</span>
+          <input id="ws-admin-login-username" name="username" type="text" autocomplete="username" maxlength="80" placeholder="Your admin username" required autofocus>
+        </label>
+        <label class="ws-field">
+          <span>Password</span>
+          <input id="ws-admin-login-password" name="password" type="password" autocomplete="current-password" maxlength="200" placeholder="Your password" required>
+        </label>
+        <button class="ws-btn ws-btn-primary ws-btn-block" id="ws-admin-login-submit" type="submit">Sign in</button>
+      </form>
+
+      <p class="ws-switch">Looking for your client Workspace? <a href="/workspace/login">Client sign in</a></p>
+      <p class="ws-security-note">Protected with a secure admin session cookie.</p>
+    </div>
+  </main>
+</div>
+<script type="module" src="/js/workspace-admin-login.js"></script>
+</body>
+</html>

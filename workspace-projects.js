@@ -724,6 +724,223 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
     };
   }
 
+  function adminInvoiceOut(inv) {
+    return {
+      id: inv.id, number: inv.number, description: inv.description || '', amount_cents: Number(inv.amount_cents) || 0, currency: inv.currency || 'USD',
+      status: inv.status, due_date: dateOnly(inv.due_date), issued_at: toIso(inv.issued_at), paid_at: toIso(inv.paid_at),
+      payment_method: inv.payment_method || '', notes: inv.notes || '', milestone_id: inv.milestone_id || null,
+      created_at: toIso(inv.created_at), pdf_url: `/api/workspace/admin/invoices/${inv.id}/pdf`
+    };
+  }
+
+  async function buildAdminPaymentsData() {
+    const users = await db.prepare("SELECT id,name,email,role,email_verified_at,avatar_url,created_at,last_login FROM workspace_users WHERE role='client' ORDER BY id DESC LIMIT 500").all();
+    const projects = await db.prepare('SELECT * FROM workspace_projects').all();
+    const projectByUser = new Map();
+    for (const project of projects) {
+      const key = Number(project.user_id);
+      if (!projectByUser.has(key)) projectByUser.set(key, project);
+    }
+    const clients = [];
+    const milestones = [];
+    const invoices = [];
+    const totals = {
+      total_value_cents: 0, collected_cents: 0, outstanding_cents: 0, due_cents: 0,
+      clients_with_balance: 0, scheduled_clients: 0,
+      paid_milestones: 0, open_milestones: 0, due_milestones: 0, upcoming_milestones: 0,
+      draft_invoices: 0, sent_invoices: 0, paid_invoices: 0, void_invoices: 0,
+      unpaid_invoice_count: 0, unpaid_invoice_cents: 0
+    };
+    for (const user of users) {
+      const project = projectByUser.get(Number(user.id)) || null;
+      let totalCents = 0;
+      let paidCents = 0;
+      let balanceCents = 0;
+      let dueCents = 0;
+      let paymentDue = false;
+      let scheduled = false;
+      let handoverBlocked = false;
+      let nextDue = null;
+      let unpaidInvoiceCount = 0;
+      let unpaidInvoiceCents = 0;
+      if (project) {
+        const invoiceRows = await db.prepare('SELECT * FROM workspace_invoices WHERE project_id=? ORDER BY id DESC').all(project.id);
+        const invoicePaidCents = invoiceRows.filter((inv) => inv.status === 'paid').reduce((sum, inv) => sum + (Number(inv.amount_cents) || 0), 0);
+        const invoiceInvoicedCents = invoiceRows.filter((inv) => inv.status !== 'void' && inv.status !== 'draft').reduce((sum, inv) => sum + (Number(inv.amount_cents) || 0), 0);
+        const milestoneRows = await refreshMilestoneDue(db, project);
+        const invoiceMap = invoicesByMilestone(invoiceRows);
+        const milestoneList = milestoneRows.map((row) => milestoneOut(project, row, invoiceMap, { adminPdf: true }));
+        scheduled = milestoneRows.length > 0;
+        const paySummary = scheduleSummary(milestoneRows, Number(project.package_price_cents) || invoiceInvoicedCents, invoicePaidCents);
+        totalCents = Number(paySummary.total_cents) || 0;
+        paidCents = Number(paySummary.paid_cents) || 0;
+        balanceCents = Number(paySummary.balance_cents) || 0;
+        dueCents = Number(paySummary.due_cents) || 0;
+        paymentDue = !!paySummary.payment_due;
+        handoverBlocked = !!paySummary.handover_blocked;
+        nextDue = paySummary.next_due || null;
+        if (scheduled) totals.scheduled_clients += 1;
+        for (const inv of invoiceRows) {
+          const status = String(inv.status || 'draft');
+          if (status === 'draft') totals.draft_invoices += 1;
+          else if (status === 'sent') totals.sent_invoices += 1;
+          else if (status === 'paid') totals.paid_invoices += 1;
+          else if (status === 'void') totals.void_invoices += 1;
+          const amount = Number(inv.amount_cents) || 0;
+          if (status === 'draft' || status === 'sent') {
+            unpaidInvoiceCount += 1;
+            unpaidInvoiceCents += amount;
+            totals.unpaid_invoice_cents += amount;
+          }
+          invoices.push({
+            ...adminInvoiceOut(inv),
+            user_id: user.id, project_id: project.id, client_name: user.name || '', client_email: user.email || '',
+            package_name: project.package_name || '', client_currency: project.currency || 'USD', plan_key: project.plan_key || ''
+          });
+        }
+        for (const milestone of milestoneList) {
+          const status = String(milestone.status || '');
+          if (status === 'paid') totals.paid_milestones += 1;
+          else if (status === 'due') { totals.open_milestones += 1; totals.due_milestones += 1; }
+          else if (status === 'upcoming') { totals.open_milestones += 1; totals.upcoming_milestones += 1; }
+          milestones.push({
+            ...milestone,
+            user_id: user.id, project_id: project.id, client_name: user.name || '', client_email: user.email || '',
+            package_name: project.package_name || '', client_currency: project.currency || 'USD'
+          });
+        }
+      }
+      totals.total_value_cents += totalCents;
+      totals.collected_cents += paidCents;
+      totals.outstanding_cents += balanceCents;
+      totals.due_cents += dueCents;
+      if (balanceCents > 0) totals.clients_with_balance += 1;
+      clients.push({
+        user_id: user.id, name: user.name || '', email: user.email || '', avatar_url: user.avatar_url || '',
+        email_verified: !!user.email_verified_at, project_id: project ? project.id : null,
+        package_name: project ? (project.package_name || '') : '', package_price_cents: project ? (Number(project.package_price_cents) || 0) : 0,
+        currency: project ? (project.currency || 'USD') : 'USD', plan_key: project ? (project.plan_key || '') : '',
+        status: project ? (project.status || 'active') : '', handover_completed_at: project ? toIso(project.handover_completed_at) : null,
+        total_cents: totalCents, paid_cents: paidCents, balance_cents: balanceCents,
+        payment_due_cents: dueCents, payment_due: paymentDue, handover_blocked: handoverBlocked,
+        payment_scheduled: scheduled, next_due: nextDue,
+        unpaid_invoice_count: unpaidInvoiceCount, unpaid_invoice_cents: unpaidInvoiceCents
+      });
+    }
+    const milestoneRank = { due: 0, upcoming: 1, paid: 2, void: 3 };
+    milestones.sort((a, b) => (milestoneRank[a.status] ?? 9) - (milestoneRank[b.status] ?? 9)
+      || String(a.due_date || '9999-12-31').localeCompare(String(b.due_date || '9999-12-31'))
+      || Number(b.id) - Number(a.id));
+    invoices.sort((a, b) => Number(b.id) - Number(a.id));
+    totals.unpaid_invoice_count = totals.draft_invoices + totals.sent_invoices;
+    totals.payments_due_count = totals.due_milestones + totals.sent_invoices;
+    return { generated_at: nowIso(), summary: totals, clients, milestones, invoices };
+  }
+
+  async function buildAdminReviewQueues(paymentsData = null) {
+    const payments = paymentsData || await buildAdminPaymentsData();
+    const contracts = await db.prepare(
+      `SELECT p.id AS project_id, p.user_id, p.package_name, p.plan_key, p.status AS project_status, p.updated_at AS project_updated_at,
+              u.name AS client_name, u.email AS client_email,
+              c.id AS contract_id, c.title AS contract_title, c.status AS contract_status,
+              c.prepared_at AS contract_prepared_at, c.signed_at AS contract_signed_at
+       FROM workspace_projects p
+       JOIN workspace_users u ON u.id = p.user_id
+       LEFT JOIN workspace_contracts c ON c.project_id = p.id
+       WHERE p.contract_required = 1 AND (c.id IS NULL OR c.status <> 'signed')
+       ORDER BY p.updated_at DESC, p.id DESC LIMIT 200`
+    ).all();
+    const storeAccess = await db.prepare(
+      `SELECT sa.id, sa.project_id, p.user_id, p.package_name, sa.store_url, sa.platform, sa.collaborator_email,
+              sa.status, sa.admin_note, sa.client_note, sa.requested_at, sa.submitted_at, sa.updated_at,
+              u.name AS client_name, u.email AS client_email
+       FROM workspace_store_access sa
+       JOIN workspace_projects p ON p.id = sa.project_id
+       JOIN workspace_users u ON u.id = p.user_id
+       WHERE sa.status <> 'verified'
+       ORDER BY sa.updated_at DESC, sa.id DESC LIMIT 200`
+    ).all();
+    const handover = await db.prepare(
+      `SELECT p.id AS project_id, p.user_id, p.package_name, p.status AS project_status, p.updated_at AS project_updated_at,
+              u.name AS client_name, u.email AS client_email,
+              COUNT(h.id) AS total_items,
+              SUM(CASE WHEN h.status = 'pending' THEN 1 ELSE 0 END) AS pending_items,
+              SUM(CASE WHEN h.status = 'completed' THEN 1 ELSE 0 END) AS completed_items
+       FROM workspace_projects p
+       JOIN workspace_users u ON u.id = p.user_id
+       JOIN workspace_handover_items h ON h.project_id = p.id
+       WHERE p.handover_completed_at IS NULL
+       GROUP BY p.id, p.user_id, p.package_name, p.status, p.updated_at, u.name, u.email
+       HAVING SUM(CASE WHEN h.status = 'pending' THEN 1 ELSE 0 END) > 0
+       ORDER BY pending_items DESC, p.updated_at DESC LIMIT 200`
+    ).all();
+    const tickets = await db.prepare(
+      `SELECT t.id, t.project_id, p.user_id, t.subject, t.category, t.priority, t.status, t.created_at, t.updated_at,
+              u.name AS client_name, u.email AS client_email
+       FROM workspace_tickets t
+       JOIN workspace_projects p ON p.id = t.project_id
+       JOIN workspace_users u ON u.id = p.user_id
+       WHERE t.status NOT IN ('resolved','closed')
+       ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
+                COALESCE(t.updated_at, t.created_at) DESC, t.id DESC
+       LIMIT 200`
+    ).all();
+    const paymentMilestones = payments.milestones
+      .filter((m) => ['due', 'upcoming'].includes(String(m.status || '')))
+      .map((m) => ({
+        type: 'payment_milestone', id: m.id, user_id: m.user_id, project_id: m.project_id,
+        client_name: m.client_name || '', client_email: m.client_email || '', package_name: m.package_name || '',
+        label: m.label || m.key || 'Payment milestone', description: m.description || '',
+        amount_cents: Number(m.amount_cents) || 0, currency: m.currency || 'USD',
+        status: m.status, due_date: m.due_date || null, blocking: !!m.blocking, percent: Number(m.percent) || 0,
+        paid_at: m.paid_at || null, payment_method: m.payment_method || '', order_ref: m.order_ref || ''
+      }));
+    const unpaidInvoices = payments.invoices
+      .filter((inv) => ['draft', 'sent'].includes(String(inv.status || '')))
+      .map((inv) => ({ ...inv, type: 'invoice' }));
+    const contractRows = contracts.map((row) => ({
+      type: 'contract', ...row, contract_status: row.contract_status || 'not_created',
+      prepared_at: toIso(row.contract_prepared_at), signed_at: toIso(row.contract_signed_at),
+      updated_at: toIso(row.project_updated_at)
+    }));
+    const accessRows = storeAccess.map((row) => ({
+      type: 'store_access', ...row,
+      requested_at: toIso(row.requested_at), submitted_at: toIso(row.submitted_at), updated_at: toIso(row.updated_at)
+    }));
+    const handoverRows = handover.map((row) => ({
+      type: 'handover', ...row,
+      total_items: Number(row.total_items) || 0, pending_items: Number(row.pending_items) || 0,
+      completed_items: Number(row.completed_items) || 0, updated_at: toIso(row.project_updated_at)
+    }));
+    const ticketRows = tickets.map((row) => ({
+      type: 'ticket', ...row, created_at: toIso(row.created_at), updated_at: toIso(row.updated_at)
+    }));
+    const counts = {
+      contracts: contractRows.length,
+      store_access: accessRows.length,
+      handover_projects: handoverRows.length,
+      handover_items: handoverRows.reduce((sum, row) => sum + row.pending_items, 0),
+      payment_milestones: paymentMilestones.length,
+      payment_milestone_due: paymentMilestones.filter((m) => m.status === 'due').length,
+      payment_milestone_upcoming: paymentMilestones.filter((m) => m.status === 'upcoming').length,
+      unpaid_invoices: unpaidInvoices.length,
+      open_tickets: ticketRows.length
+    };
+    counts.total = counts.contracts + counts.store_access + counts.handover_projects + counts.payment_milestones + counts.unpaid_invoices + counts.open_tickets;
+    return {
+      generated_at: nowIso(),
+      counts,
+      queues: {
+        contracts: contractRows,
+        store_access: accessRows,
+        handover: handoverRows,
+        payment_milestones: paymentMilestones,
+        invoices: unpaidInvoices,
+        tickets: ticketRows
+      }
+    };
+  }
+
   function invoiceLines(project, invoice, user, settings) {
     const cur = invoice.currency || project.currency || 'USD';
     const lines = [
@@ -1091,6 +1308,14 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
       try { milestonePaid = await db.prepare("SELECT COALESCE(SUM(amount_cents),0) AS n FROM workspace_payment_milestones WHERE status='paid'").get() || { n: 0 }; }
       catch { milestonePaid = { n: 0 }; }
       const collectedCents = Number(paid?.n || 0) + Number(milestonePaid?.n || 0);
+      const dueMilestones = await db.prepare("SELECT COUNT(*) AS n FROM workspace_payment_milestones WHERE status='due'").get();
+      const sentInvoices = await db.prepare("SELECT COUNT(*) AS n FROM workspace_invoices WHERE status='sent'").get();
+      const unsignedContracts = await db.prepare("SELECT COUNT(*) AS n FROM workspace_projects p LEFT JOIN workspace_contracts c ON c.project_id=p.id WHERE p.contract_required=1 AND (c.id IS NULL OR c.status<>'signed')").get();
+      const openStoreAccess = await db.prepare("SELECT COUNT(*) AS n FROM workspace_store_access WHERE status<>'verified'").get();
+      const handoverPending = await db.prepare("SELECT COUNT(DISTINCT h.project_id) AS n FROM workspace_handover_items h JOIN workspace_projects p ON p.id=h.project_id WHERE p.handover_completed_at IS NULL AND h.status='pending'").get();
+      const unpaidInvoices = await db.prepare("SELECT COUNT(*) AS n FROM workspace_invoices WHERE status IN ('draft','sent')").get();
+      const unpaidMilestones = await db.prepare("SELECT COUNT(*) AS n FROM workspace_payment_milestones WHERE status IN ('due','upcoming')").get();
+      const reviewQueueCount = Number(unsignedContracts?.n || 0) + Number(openStoreAccess?.n || 0) + Number(handoverPending?.n || 0) + Number(unpaidInvoices?.n || 0) + Number(unpaidMilestones?.n || 0) + Number(openTickets?.n || 0);
       const users = await db.prepare('SELECT id,name,email,role,email_verified_at,google_id,avatar_url,created_at,last_login FROM workspace_users ORDER BY id DESC LIMIT 100').all();
       return res.json({
         ok: true,
@@ -1099,13 +1324,83 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
           unverified_users: Math.max(0, Number(total?.n || 0) - Number(verified?.n || 0)),
           admin_users: Number(admins?.n || 0), new_users_7d: Number(recent?.n || 0),
           projects: Number(projects?.n || 0), pending_approvals: Number(pendingApprovals?.n || 0),
-          open_tickets: Number(openTickets?.n || 0), collected_cents: collectedCents
+          open_tickets: Number(openTickets?.n || 0), collected_cents: collectedCents,
+          due_milestones: Number(dueMilestones?.n || 0), sent_invoices: Number(sentInvoices?.n || 0),
+          payments_due_count: Number(dueMilestones?.n || 0) + Number(sentInvoices?.n || 0),
+          review_queue_count: reviewQueueCount
         },
         users: users.map(publicWorkspaceUser)
       });
     } catch (error) {
       console.error('workspace admin dashboard failed:', error.message);
       return res.status(500).json({ error: 'Could not load the Workspace dashboard.' });
+    }
+  });
+
+  app.get('/api/workspace/admin/approvals', requireUser, requireAdmin, async (req, res) => {
+    try {
+      const rawStatus = text(req.query.status, 30).toLowerCase();
+      const statusFilter = APPROVAL_STATUSES.has(rawStatus) ? rawStatus : 'all';
+      const rawKind = text(req.query.kind, 30).toLowerCase();
+      const kindFilter = ['niche', 'product', 'design', 'document'].includes(rawKind) ? rawKind : 'all';
+      const q = text(req.query.q, 120).toLowerCase();
+      const rows = await db.prepare(
+        `SELECT a.*, p.user_id, p.package_name, p.plan_key, u.name AS client_name, u.email AS client_email
+         FROM workspace_approvals a
+         JOIN workspace_projects p ON p.id = a.project_id
+         JOIN workspace_users u ON u.id = p.user_id
+         ORDER BY CASE a.status WHEN 'pending' THEN 0 WHEN 'changes_requested' THEN 1 ELSE 2 END,
+                  COALESCE(a.updated_at, a.created_at) DESC, a.id DESC
+         LIMIT 500`
+      ).all();
+      const items = rows.map((a) => ({
+        id: a.id, project_id: a.project_id, user_id: a.user_id,
+        client_name: a.client_name || '', client_email: a.client_email || '',
+        package_name: a.package_name || '', plan_key: a.plan_key || '',
+        kind: a.kind || 'product', title: a.title || '', description: a.description || '',
+        preview_url: a.preview_url || '', meta: parseJson(a.meta_json, {}),
+        status: a.status || 'pending', client_comment: a.client_comment || '', admin_response: a.admin_response || '',
+        created_at: toIso(a.created_at), updated_at: toIso(a.updated_at), decided_at: toIso(a.decided_at)
+      }));
+      const counts = {
+        total: items.length,
+        pending: items.filter((a) => a.status === 'pending').length,
+        approved: items.filter((a) => a.status === 'approved').length,
+        rejected: items.filter((a) => a.status === 'rejected').length,
+        changes_requested: items.filter((a) => a.status === 'changes_requested').length
+      };
+      let filtered = items;
+      if (statusFilter !== 'all') filtered = filtered.filter((a) => a.status === statusFilter);
+      if (kindFilter !== 'all') filtered = filtered.filter((a) => a.kind === kindFilter);
+      if (q) filtered = filtered.filter((a) => `${a.title} ${a.description} ${a.client_name} ${a.client_email} ${a.package_name}`.toLowerCase().includes(q));
+      return res.json({
+        ok: true,
+        counts,
+        filtered_total: filtered.length,
+        filters: { status: statusFilter, kind: kindFilter, q },
+        items: filtered.slice(0, 300)
+      });
+    } catch (error) {
+      console.error('workspace admin approvals failed:', error.message);
+      return res.status(500).json({ error: 'Could not load approvals.' });
+    }
+  });
+
+  app.get('/api/workspace/admin/review-queues', requireUser, requireAdmin, async (req, res) => {
+    try {
+      return res.json({ ok: true, ...await buildAdminReviewQueues() });
+    } catch (error) {
+      console.error('workspace admin review queues failed:', error.message);
+      return res.status(500).json({ error: 'Could not load review queues.' });
+    }
+  });
+
+  app.get('/api/workspace/admin/payments', requireUser, requireAdmin, async (req, res) => {
+    try {
+      return res.json({ ok: true, ...await buildAdminPaymentsData() });
+    } catch (error) {
+      console.error('workspace admin payments failed:', error.message);
+      return res.status(500).json({ error: 'Could not load payments.' });
     }
   });
 
@@ -1308,9 +1603,10 @@ export function registerWorkspaceProjectRoutes({ app, db, siteUrl, env = process
       const action = String(b.action || '').trim();
       const now = nowIso();
       if (action === 'mark_paid') {
+        if (milestone.status === 'void') return res.status(409).json({ error: 'Void milestones cannot be marked paid. Restore the milestone first.' });
         const method = text(b.method, 120) || 'manual';
-        const res = await markMilestonePaid(db, milestone, { method, paidAt: b.paid_at || now, notes: multiline(b.notes, 1000) });
-        if (res.changed) {
+        const paidResult = await markMilestonePaid(db, milestone, { method, paidAt: b.paid_at || now, notes: multiline(b.notes, 1000) });
+        if (paidResult.changed) {
           await refreshMilestoneStatusAfterPayment(db, project.id, milestone.label, milestone.amount_cents, method);
           await addActivity(project.id, req.workspaceSession.id, 'milestone_paid', `${milestone.label}: ${formatUsd(milestone.amount_cents)} (${method})`);
         }
