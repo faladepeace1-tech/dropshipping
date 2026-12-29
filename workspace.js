@@ -805,7 +805,7 @@ export function registerWorkspaceRoutes({ app, db, siteUrl, assetVersion, sendGm
       const user = await db.prepare('SELECT * FROM workspace_users WHERE email=?').get(email);
       let sent = false;
       if(user){
-        const code = await issueOtp(user.id, 'password_reset');
+        const code = await issueOtp(user.id, 'verify_email');
         const mail = workspaceOtpEmailHtml({ title: 'Reset your password', intro: `Hi ${String(user.name || '').trim().split(/\s+/)[0] || 'there'}, we received a request to reset your ${brandName} Workspace password. This code expires in 15 minutes and can be used once.`, code: code, note: "If you didn't request a password reset, ignore this email. Your current password will stay the same.", brandName });
         await sendWorkspaceEmail({ to: user.email, subject: `Reset your password - ${brandName} Workspace`, html: mail.html, text: mail.text, brandName, sendGmailRaw, env });
         sent = true;
