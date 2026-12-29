@@ -713,7 +713,16 @@ function applySocialSchema(html, tiktokUrl){
     .replace('"sameAs": ["https://wa.me/447411200927"]', `"sameAs": ${json(orgSameAs)}`)
     .replace('"sameAs": []', `"sameAs": ${json(personSameAs)}`);
 }
-app.use((req, res, next)=>{ if(req.query && req.query.v) res.set('Cache-Control','public, max-age=31536000, immutable'); next(); });
+app.use((req, res, next) => {
+  if(req.query && req.query.v){
+    const isAsset = /^\/css\/|\.css(?:\?.*)?$/i.test(req.path)
+                 || /^\/js\/|\.js(?:\?.*)?$/i.test(req.path)
+                 || /\/vendor\//.test(req.path)
+                 || /^\/icons\//.test(req.path);
+    if(isAsset) res.set('Cache-Control','public, max-age=31536000, immutable');
+  }
+  next();
+});
 // Versioned HTML shell: always revalidate (fast 304 via ETag), never stale after deploys.
 const noCacheHtml = (fn) => (req, res, next) => { res.set('Cache-Control','no-cache'); return fn(req, res, next); };
 function visitHomeRedirect(req){
@@ -1598,13 +1607,19 @@ app.get('/api/brand', async (req, res) => {
     const get = async (k) => (await db.prepare('SELECT value FROM content WHERE key=?').get(k))?.value || '';
     res.set('Cache-Control','public, max-age=300');
     res.json({
-      site_name: (await get('site_name')) || 'Nexatech',
-      logo_text: (await get('logo_text')) || 'NEXATECH',
+      site_name: (await get('site_name')) || 'Nexatech Dropshipping',
+      logo_text: (await get('logo_text')) || 'Nexatech Dropshipping',
       logo_url: await get('logo_url'),
       favicon_url: await get('favicon_url'),
       whatsapp_number: (await get('whatsapp_number')) || '447411200927'
     });
-  }catch(e){ res.json({ site_name: 'Nexatech', logo_text: 'NEXATECH', logo_url: '', favicon_url: '', whatsapp_number: '447411200927' }); }
+  }catch(e){ res.json({ 
+ site_name: 'Nexatech Dropshipping', 
+ logo_text: 'Nexatech Dropshipping', 
+ logo_url: '', 
+ favicon_url: '',
+ whatsapp_number: '447411200927'
+}); }
 });
 
 app.put('/api/content/:key', requireAuth, async (req, res) => {
