@@ -21,6 +21,8 @@ import { dmGoogleConfig, buildGoogleAuthUrl, validateGoogleProfile, exchangeGoog
 import { validateGuestInquiry } from './guest-messages.js';
 import { registerWorkspaceRoutes, WS_CSRF_COOKIE } from './workspace.js';
 import { buildScheduleSnapshot } from './workspace-payments.js';
+import { buildOrderReceiptEmail } from './order-receipt.js';
+import { DEFAULT_MAILBOX, getSmtpSettings, isSmtpConfigured, sendResendMail, sendSmtpMail } from './mailer.js';
 let googleModule = null;
 async function loadGoogle(){
   if(!googleModule) googleModule = await import('googleapis');
@@ -713,16 +715,7 @@ function applySocialSchema(html, tiktokUrl){
     .replace('"sameAs": ["https://wa.me/447411200927"]', `"sameAs": ${json(orgSameAs)}`)
     .replace('"sameAs": []', `"sameAs": ${json(personSameAs)}`);
 }
-app.use((req, res, next) => {
-  if(req.query && req.query.v){
-    const isAsset = /^\/css\/|\.css(?:\?.*)?$/i.test(req.path)
-                 || /^\/js\/|\.js(?:\?.*)?$/i.test(req.path)
-                 || /\/vendor\//.test(req.path)
-                 || /^\/icons\//.test(req.path);
-    if(isAsset) res.set('Cache-Control','public, max-age=31536000, immutable');
-  }
-  next();
-});
+app.use((req, res, next)=>{ if(req.query && req.query.v) res.set('Cache-Control','public, max-age=31536000, immutable'); next(); });
 // Versioned HTML shell: always revalidate (fast 304 via ETag), never stale after deploys.
 const noCacheHtml = (fn) => (req, res, next) => { res.set('Cache-Control','no-cache'); return fn(req, res, next); };
 function visitHomeRedirect(req){
@@ -773,7 +766,7 @@ app.get(['/privacy.html', '/privacy', '/terms.html', '/terms'], noCacheHtml((req
   catch(e){ return res.status(500).type('html').send('<h1>Page unavailable</h1><p><a href="/">Back to Home</a></p>'); }
 }));
 const workspaceAuth = registerWorkspaceRoutes({
-  app, db, siteUrl: SITE_URL, assetVersion: ASSET_VER, sendGmailRaw, brandName: BRAND_NAME, adminJwtSecret: JWT_SECRET,
+  app, db, siteUrl: SITE_URL, assetVersion: ASSET_VER, sendGmailRaw, brandName: BRAND_NAME,
   dmBridge: {
     touch: dmTouchConversation, broadcastUser: dmBroadcastUser, broadcastOwner: dmBroadcastOwner,
     pushUser: dmPushUser, messageOut: dmMessageOut, attachOffers: dmAttachOffers,
@@ -1607,19 +1600,13 @@ app.get('/api/brand', async (req, res) => {
     const get = async (k) => (await db.prepare('SELECT value FROM content WHERE key=?').get(k))?.value || '';
     res.set('Cache-Control','public, max-age=300');
     res.json({
-      site_name: (await get('site_name')) || 'Nexatech Dropshipping',
-      logo_text: (await get('logo_text')) || 'Nexatech Dropshipping',
+      site_name: (await get('site_name')) || 'Nexatech',
+      logo_text: (await get('logo_text')) || 'NEXATECH',
       logo_url: await get('logo_url'),
       favicon_url: await get('favicon_url'),
       whatsapp_number: (await get('whatsapp_number')) || '447411200927'
     });
-  }catch(e){ res.json({ 
- site_name: 'Nexatech Dropshipping', 
- logo_text: 'Nexatech Dropshipping', 
- logo_url: '', 
- favicon_url: '',
- whatsapp_number: '447411200927'
-}); }
+  }catch(e){ res.json({ site_name: 'Nexatech', logo_text: 'NEXATECH', logo_url: '', favicon_url: '', whatsapp_number: '447411200927' }); }
 });
 
 app.put('/api/content/:key', requireAuth, async (req, res) => {
@@ -1986,6 +1973,32 @@ async function readThemeZip(filename){
     return { buffer: fs.readFileSync(fp), size: fs.statSync(fp).size };
   }catch{ return null; }
 }
+const THEME_EMAIL_ATTACHMENT_LIMIT = 15 * 1024 * 1024;
+// Load a theme zip for a receipt attachment without pulling oversized files
+// into memory. Oversized themes still get a secure download link instead.
+async function readThemeZipForEmail(filename){
+  const fname = path.basename(String(filename || ''));
+  if(!fname) return { exists:false, size:0, buffer:null };
+  if(usePg){
+    try{
+      const meta = await db.prepare('SELECT OCTET_LENGTH(data) AS size FROM media_blobs WHERE filename=?').get(fname);
+      if(!meta) return { exists:false, size:0, buffer:null };
+      const size = Number(meta.size) || 0;
+      if(size > THEME_EMAIL_ATTACHMENT_LIMIT) return { exists:true, size, buffer:null };
+      const row = await db.prepare('SELECT data FROM media_blobs WHERE filename=?').get(fname);
+      if(!row || !row.data) return { exists:false, size:0, buffer:null };
+      const buffer = Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data);
+      return { exists:true, size:buffer.length, buffer:buffer.length <= THEME_EMAIL_ATTACHMENT_LIMIT ? buffer : null };
+    }catch{ return { exists:false, size:0, buffer:null }; }
+  }
+  try{
+    const fp = path.join(THEME_ZIP_DIR, fname);
+    if(!fs.existsSync(fp)) return { exists:false, size:0, buffer:null };
+    const size = fs.statSync(fp).size;
+    if(size > THEME_EMAIL_ATTACHMENT_LIMIT) return { exists:true, size, buffer:null };
+    return { exists:true, size, buffer: fs.readFileSync(fp) };
+  }catch{ return { exists:false, size:0, buffer:null }; }
+}
 async function deleteThemeZip(filename){
   const fname = path.basename(String(filename || ''));
   if(!fname) return;
@@ -2293,65 +2306,130 @@ function unpackFlwRef(s){
   const parts = String(s || '').split('|');
   return { txId: parts[0] || '', flwRef: parts[1] || '' };
 }
+async function prepareThemeReceiptDelivery(order){
+  if(String(order?.kind || '').toLowerCase() !== 'theme') return {};
+  const requestedSlug = String(order.item_ref || '').trim().toLowerCase();
+  if(!requestedSlug) return {};
+  const slug = canonicalThemeSlug(requestedSlug);
+  let theme = null;
+  try{
+    theme = await db.prepare('SELECT * FROM themes WHERE slug=?').get(slug);
+    if(!theme && requestedSlug !== slug) theme = await db.prepare('SELECT * FROM themes WHERE slug=?').get(requestedSlug);
+  }catch{ theme = null; }
+  if(!theme || !theme.zip_filename) return {};
+  const token = String(order.download_token || '');
+  const file = await readThemeZipForEmail(theme.zip_filename);
+  if(!file.exists) return {};
+  const themeDownloadUrl = token
+    ? SITE_URL.replace(/\/$/, '') + '/api/themes/' + encodeURIComponent(order.item_ref) + '/download?token=' + encodeURIComponent(token)
+    : '';
+  const themeFileName = slugifyTheme(theme.slug || theme.name || order.item_name || 'theme') + '.zip';
+  const themeAttachment = file.buffer
+    ? { filename: themeFileName, content: file.buffer, contentType: 'application/zip' }
+    : null;
+  return { themeDownloadUrl, themeFileName, themeAttachment, themeSize: file.size };
+}
+async function sendTransactionalMail(message){
+  const failures = [];
+  const env = process.env;
+  const smtp = getSmtpSettings(env);
+  if(smtp.configured){
+    try{
+      const info = await sendSmtpMail(message, { env, settings: smtp });
+      return info;
+    }catch(e){
+      failures.push('smtp: ' + e.message);
+      console.error('transactional email smtp failed:', e.message);
+    }
+  }
+  if(String(env.RESEND_API_KEY || '').trim()){
+    try{
+      const from = message.from || smtp.from || '';
+      const info = await sendResendMail({
+        ...message,
+        ...(from ? { from } : {}),
+        replyTo: message.replyTo || smtp.replyTo || DEFAULT_MAILBOX
+      }, { env });
+      return info;
+    }catch(e){
+      failures.push('resend: ' + e.message);
+      console.error('transactional email resend failed:', e.message);
+    }
+  }
+  try{
+    const info = await sendGmailRaw({
+      to: message.to,
+      bcc: message.bcc,
+      subject: message.subject,
+      html: message.html,
+      text: message.text,
+      fromName: message.fromName,
+      fromEmail: message.fromEmail,
+      replyTo: message.replyTo,
+      attachments: message.attachments
+    });
+    return { provider: 'gmail', ...info };
+  }catch(e){
+    failures.push('gmail: ' + e.message);
+    console.error('transactional email gmail failed:', e.message);
+  }
+  throw new Error('Email delivery failed' + (failures.length ? ' (' + failures.join('; ') + ')' : ''));
+}
 async function sendOrderConfirmationEmail(order){
   try{
     const email = String(order?.customer_email || '').trim();
     if(!email || !email.includes('@')) return { ok:false, skipped:'no email' };
-    if(!(Number(order?.amount_cents) > 0)) return { ok:false, skipped:'free order' };
-    const name = String(order.customer_name || '').trim();
-    const first = name.split(/\s+/)[0] || 'there';
-    const amount = formatCents(order.amount_cents, order.currency || 'USD');
-    const itemName = String(order.item_name || 'your order');
-    const ref = String(order.order_ref || '');
+    const [owner, delivery] = await Promise.all([
+      getOwnerContact().catch(()=>({ whatsapp_number:'447411200927', footer_email:'support@nexatechds.com' })),
+      prepareThemeReceiptDelivery(order)
+    ]);
+    const receipt = buildOrderReceiptEmail(order, {
+      brandName: BRAND_NAME,
+      siteUrl: SITE_URL,
+      supportEmail: owner.footer_email || 'support@nexatechds.com',
+      logoUrl: EMAIL_LOGO_URL,
+      whatsappNumber: owner.whatsapp_number || '447411200927',
+      themeDownloadUrl: delivery.themeDownloadUrl || '',
+      themeAttached: !!delivery.themeAttachment,
+      themeFileName: delivery.themeFileName || ''
+    });
     const kind = String(order.kind || '').toLowerCase();
-    const milestoneKey = String(order.milestone_key || '');
-    const hasWorkspace = kind === 'plan_milestone' || (kind === 'plan' && milestoneKey === 'deposit');
-    const wsUrl = SITE_URL.replace(/\/$/, '') + '/workspace' + (kind === 'plan_milestone' ? '#payments' : '');
     const isService = ['plan', 'offer', 'dm'].includes(kind) && Number(order.amount_cents) > 0;
-    const owner = await getOwnerContact().catch(()=>({ whatsapp_number:'447411200927', footer_email:'support@nexatechds.com' }));
-    const waNum = String(owner.whatsapp_number || '447411200927').replace(/\D/g,'');
-    const waUrl = `https://wa.me/${waNum}?text=${encodeURIComponent(`Hi Nexatech Dropshipping! I just paid for order ${ref} (${itemName}).`)}`;
-    const nextLine = kind === 'plan_milestone'
-      ? 'Your payment has been applied to your project balance. Open your Client Workspace to see the updated payment schedule and next step.'
-      : kind === 'plan' && milestoneKey === 'deposit'
-        ? 'Your deposit is received. Open your Client Workspace to get started and follow your build stages. If you are new, use the separate email we just sent to set your password.'
-        : isService
-          ? 'Our team at Nexatech Dropshipping will start on your project and keep you updated.'
-          : 'Your order is confirmed. If you need help, reply to this email or message us on WhatsApp.';
-    const actionHtml = hasWorkspace
-      ? `<p style="margin:18px 0 0"><a href="${escapeHtml(wsUrl)}" style="display:inline-block;background:#c8323e;color:#fff;font-weight:700;text-decoration:none;padding:11px 20px;border-radius:999px">Open Client Workspace</a></p>`
-        + `<p style="margin:10px 0 0"><a href="${waUrl}" style="display:inline-block;background:#25D366;color:#fff;font-weight:700;text-decoration:none;padding:11px 20px;border-radius:999px">Chat on WhatsApp</a></p>`
-      : `<p style="margin:18px 0 0"><a href="${waUrl}" style="display:inline-block;background:#25D366;color:#fff;font-weight:700;text-decoration:none;padding:11px 20px;border-radius:999px">Chat on WhatsApp</a></p>`;
-    const subject = `Payment received - ${itemName} (${ref})`;
-    const html = `<!doctype html><html><body style="margin:0;padding:0;background:#F1F5F9;font-family:Inter,system-ui,-apple-system,sans-serif;color:#0B1220">`
-      + `<div style="max-width:600px;margin:0 auto;padding:24px 16px">`
-      + `<div style="background:linear-gradient(135deg,#0B1220,#132238);border-radius:16px 16px 0 0;padding:22px 24px;text-align:center"><img src="${EMAIL_LOGO_URL}" width="56" height="56" alt="${escapeHtml(BRAND_NAME)}" style="display:block;margin:0 auto;border-radius:12px;background:#fff;object-fit:contain"><div style="color:#fff;font-weight:900;font-size:16px;margin-top:10px">${escapeHtml(BRAND_NAME)}</div></div>`
-      + `<div style="background:#fff;border:1px solid #E2E8F0;border-top:none;border-radius:0 0 16px 16px;padding:26px 24px;line-height:1.65;font-size:14px">`
-      + `<p style="margin:0 0 12px">Hi ${escapeHtml(first)},</p>`
-      + `<p style="margin:0 0 12px">We have received your payment of <b>${escapeHtml(amount)}</b> for <b>${escapeHtml(itemName)}</b>.</p>`
-      + `<p style="margin:0 0 12px"><b>Order reference:</b> ${escapeHtml(ref)}<br><b>Status:</b> Paid</p>`
-      + `<p style="margin:0 0 12px">${escapeHtml(nextLine)}</p>`
-      + actionHtml
-      + `</div>`
-      + `<div style="text-align:center;font-size:11px;color:#94A3B8;margin-top:14px;line-height:1.6">${escapeHtml(BRAND_NAME)} • support@nexatechds.com<br>You received this because you placed an order with ${escapeHtml(BRAND_NAME)}.</div>`
-      + `</div></body></html>`;
-    const text = `Hi ${first},\n\nWe have received your payment of ${amount} for ${itemName}.\n\nOrder reference: ${ref}\nStatus: Paid\n\n${nextLine}\n\n${hasWorkspace ? `Open Client Workspace: ${wsUrl}\n\n` : ''}Chat on WhatsApp: ${waUrl}\n\n${BRAND_NAME} - support@nexatechds.com`;
-    const info = await sendGmailWithTrustpilotBcc({ to: email, subject, html, text, fromName: BRAND_NAME, replyTo: owner.footer_email || 'support@nexatechds.com', skipTrustpilot: !isService || kind === 'plan_milestone', trustpilotSource: 'order_confirmation' });
-    console.log('order confirmation email sent:', ref, info.messageId || '');
-    return { ok:true, messageId: info.messageId || '' };
+    const mail = {
+      to: email,
+      subject: receipt.subject,
+      html: receipt.html,
+      text: receipt.text,
+      fromName: BRAND_NAME,
+      replyTo: DEFAULT_MAILBOX,
+      skipTrustpilot: !isService,
+      trustpilotSource: 'order_confirmation',
+      via: 'transactional'
+    };
+    if(delivery.themeAttachment) mail.attachments = [delivery.themeAttachment];
+    const info = await sendGmailWithTrustpilotBcc(mail);
+    console.log('order confirmation email sent:', order.order_ref || '', info.provider || '', info.messageId || '', delivery.themeAttachment ? '(theme attached)' : '');
+    return { ok:true, provider: info.provider || '', messageId: info.messageId || '', theme_attached: !!delivery.themeAttachment };
   }catch(e){
     console.error('order confirmation email failed:', e.message);
     return { ok:false, error:e.message };
   }
 }
-async function markOrderPaid(orderRef, providerRef){
-  const order = await db.prepare('SELECT * FROM orders WHERE order_ref=?').get(String(orderRef));
+async function markOrderPaid(orderRef, providerRef, options = {}){
+  const ref = String(orderRef);
+  let order = await db.prepare('SELECT * FROM orders WHERE order_ref=?').get(ref);
   if(!order || order.status === 'paid') return order;
-  const token = order.kind === 'theme' ? crypto.randomBytes(24).toString('hex') : (order.download_token || '');
-  await db.prepare("UPDATE orders SET status='paid', paid_at=datetime('now'), cryptomus_order_id=?, download_token=? WHERE order_ref=?")
-    .run(String(providerRef || order.cryptomus_order_id || ''), token, String(orderRef));
+  const token = order.kind === 'theme' ? (order.download_token || crypto.randomBytes(24).toString('hex')) : (order.download_token || '');
+  // Atomic claim: only one webhook/poll/admin request can win the pending -> paid
+  // transition, so the buyer gets exactly one receipt for this payment.
+  const claimed = await db.prepare("UPDATE orders SET status='paid', paid_at=COALESCE(paid_at,datetime('now')), cryptomus_order_id=?, download_token=? WHERE order_ref=? AND status<>'paid'")
+    .run(String(providerRef || order.cryptomus_order_id || ''), token, ref);
+  if(!claimed || !claimed.changes){
+    return await db.prepare('SELECT * FROM orders WHERE order_ref=?').get(ref);
+  }
+  order = await db.prepare('SELECT * FROM orders WHERE order_ref=?').get(ref);
   try{ await db.prepare("INSERT INTO events (event_type,element_id,session_id,page_url,metadata) VALUES (?,?,?,?,?)")
-    .run('checkout_paid', order.kind + ':' + order.item_ref, '', '', JSON.stringify({ order_ref: String(orderRef) })); }catch{}
+    .run('checkout_paid', order.kind + ':' + order.item_ref, '', '', JSON.stringify({ order_ref: ref })); }catch{}
   // Custom chat offers: mark paid and post a receipt into the conversation.
   if(order.kind === 'dm'){
     try{
@@ -2381,7 +2459,7 @@ async function markOrderPaid(orderRef, providerRef){
     html: `<div style="font-family:Inter,sans-serif;line-height:1.6"><h3>💰 Payment received</h3><p><b>Item:</b> ${escapeHtml(order.item_name)} (${escapeHtml(order.kind)})<br><b>Amount:</b> ${escapeHtml(formatCents(order.amount_cents, order.currency))} ${escapeHtml(order.currency || '')}<br><b>Order:</b> ${escapeHtml(order.order_ref)}<br><b>Buyer:</b> ${escapeHtml(order.customer_name)}<br><b>Email:</b> ${escapeHtml(order.customer_email)}<br><b>WhatsApp:</b> ${escapeHtml(order.customer_whatsapp)}</p><p>View in Admin → Themes / Shop → Recent Orders.</p></div>`,
     text: `Payment received: ${order.item_name} ${formatCents(order.amount_cents, order.currency)} - order ${order.order_ref}, buyer ${order.customer_name} (${order.customer_whatsapp}).`
   });
-  const updatedOrder = await db.prepare('SELECT * FROM orders WHERE order_ref=?').get(String(orderRef));
+  const updatedOrder = { ...order, manual_payment: !!options.manual };
   if(updatedOrder?.status === 'paid'){
     const orderKind = String(updatedOrder.kind || '').toLowerCase();
     if(orderKind === 'plan' && String(updatedOrder.milestone_key || '') === 'deposit'){
@@ -2395,7 +2473,7 @@ async function markOrderPaid(orderRef, providerRef){
       try{ await workspaceAuth.onPlanMilestonePaid(updatedOrder); }
       catch(e){ console.error('workspace milestone settlement failed:', e.message); }
     }
-    if(updatedOrder.customer_email && Number(updatedOrder.amount_cents) > 0){
+    if(updatedOrder.customer_email){
       sendOrderConfirmationEmail(updatedOrder).catch(() => {});
     }
   }
@@ -2866,11 +2944,13 @@ app.get('/api/themes/:slug/download', async (req, res) => {
   const slug = canonicalThemeSlug(requestedSlug);
   const token = String(req.query.token || '');
   if(!token) return res.status(401).json({ error: 'download token required' });
-  let theme = await db.prepare('SELECT * FROM themes WHERE slug=? AND published=1').get(slug);
-  if(!theme && requestedSlug !== slug) theme = await db.prepare('SELECT * FROM themes WHERE slug=? AND published=1').get(requestedSlug);
-  if(!theme || !theme.zip_filename) return res.status(404).json({ error: 'file not available' });
+  // Verify the paid order first: a buyer keeps download access even if the
+  // theme is later unpublished from the storefront.
   const order = await db.prepare("SELECT id FROM orders WHERE kind='theme' AND item_ref IN (?,?) AND download_token=? AND status='paid'").get(slug, requestedSlug, token);
   if(!order) return res.status(403).json({ error: 'payment not verified for this download' });
+  let theme = await db.prepare('SELECT * FROM themes WHERE slug=?').get(slug);
+  if(!theme && requestedSlug !== slug) theme = await db.prepare('SELECT * FROM themes WHERE slug=?').get(requestedSlug);
+  if(!theme || !theme.zip_filename) return res.status(404).json({ error: 'file not available' });
   const file = await readThemeZip(theme.zip_filename);
   if(!file) return res.status(404).json({ error: 'file missing on server - contact support' });
   res.setHeader('Content-Type', 'application/zip');
@@ -3276,9 +3356,11 @@ app.post('/api/admin/orders/bulk', requireAuth, async (req, res) => {
       try{
         const ex = await db.prepare('SELECT * FROM orders WHERE id=?').get(id);
         if(!ex) continue;
-        const token = (st === 'paid' && ex.kind === 'theme' && !ex.download_token) ? crypto.randomBytes(24).toString('hex') : ex.download_token;
-        if(st === 'paid') await db.prepare("UPDATE orders SET status='paid', paid_at=COALESCE(paid_at,datetime('now')), download_token=? WHERE id=?").run(token, id);
-        else await db.prepare('UPDATE orders SET status=? WHERE id=?').run(st, id);
+        if(st === 'paid'){
+          await markOrderPaid(ex.order_ref, ex.cryptomus_order_id || 'MANUAL-ADMIN', { manual: true });
+        } else {
+          await db.prepare('UPDATE orders SET status=? WHERE id=?').run(st, id);
+        }
         done++;
       }catch{}
     }
@@ -3336,9 +3418,11 @@ app.patch('/api/admin/orders/:id', requireAuth, async (req, res) => {
   if(!ex) return res.status(404).json({ error: 'order not found' });
   const st = String(req.body.status || '').toLowerCase();
   if(!['pending', 'paid', 'failed', 'expired'].includes(st)) return res.status(400).json({ error: 'status must be pending|paid|failed|expired' });
-  const token = (st === 'paid' && ex.kind === 'theme' && !ex.download_token) ? crypto.randomBytes(24).toString('hex') : ex.download_token;
-  if(st === 'paid') await db.prepare("UPDATE orders SET status='paid', paid_at=COALESCE(paid_at,datetime('now')), download_token=? WHERE id=?").run(token, ex.id);
-  else await db.prepare('UPDATE orders SET status=? WHERE id=?').run(st, ex.id);
+  if(st === 'paid'){
+    await markOrderPaid(ex.order_ref, ex.cryptomus_order_id || 'MANUAL-ADMIN', { manual: true });
+  } else {
+    await db.prepare('UPDATE orders SET status=? WHERE id=?').run(st, ex.id);
+  }
   res.json(await db.prepare('SELECT * FROM orders WHERE id=?').get(ex.id));
 });
 
@@ -4314,15 +4398,54 @@ async function releaseTrustpilotInvitation({ email, orderRef='', source='' }={})
     await db.prepare(`DELETE FROM trustpilot_invitations WHERE ${clauses.join(' AND ')}`).run(...params);
   }catch{}
 }
-async function sendGmailRaw({ to, subject, html, text, fromName, fromEmail, replyTo, threadId='', inReplyTo='', references='', bcc='' }){
+function mimeFilename(value){
+  const name = path.basename(String(value || 'attachment'))
+    .replace(/[\r\n"\\]/g, '_')
+    .replace(/[^\x20-\x7E]/g, '_')
+    .trim()
+    .slice(0, 140);
+  return name || 'attachment';
+}
+function mimeContentType(value){
+  const type = String(value || '').replace(/[\r\n]/g, '').trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/.test(type) ? type : 'application/octet-stream';
+}
+function toCrlfText(value){
+  return String(value ?? '').replace(/\r\n|\r|\n/g, '\r\n');
+}
+function gmailAttachmentParts(attachments){
+  if(!Array.isArray(attachments)) return [];
+  const parts = [];
+  for(const item of attachments){
+    if(!item) continue;
+    let content = null;
+    if(item.content !== undefined && item.content !== null){
+      content = Buffer.isBuffer(item.content) ? item.content : Buffer.from(item.content);
+    }else if(item.path){
+      try{ content = fs.readFileSync(item.path); }catch{ continue; }
+    }
+    if(!content) continue;
+    parts.push({
+      filename: mimeFilename(item.filename),
+      contentType: mimeContentType(item.contentType || item.content_type),
+      base64: content.toString('base64').replace(/.{1,76}/g, '$&\r\n')
+    });
+  }
+  return parts;
+}
+async function sendGmailRaw({ to, subject, html, text, fromName, fromEmail, replyTo, threadId='', inReplyTo='', references='', bcc='', attachments=[] }){
   const { gmail, senderEmail } = await getAuthenticatedGmail();
   const from = fromEmail || senderEmail || (await getGoogleConfig()).gmailConnectedEmail;
   if(!from) throw new Error('No sender Gmail - connect Google and ensure Gmail API enabled');
   const fromHeader = fromName ? `${fromName} <${from}>` : from;
-  // Build MIME
-  const boundary = 'nexatech_'+Date.now();
-  const htmlPart = html || `<div>${(text||'').replace(/\n/g,'<br>')}</div>`;
-  const textPart = text || html?.replace(/<[^>]+>/g,'') || '';
+  // Build MIME. Attachments use multipart/mixed around the normal
+  // multipart/alternative so plain-text and HTML clients both keep working.
+  const token = crypto.randomBytes(8).toString('hex');
+  const altBoundary = 'nexatech_alt_' + token;
+  const mixedBoundary = 'nexatech_mixed_' + token;
+  const htmlPart = toCrlfText(html || `<div>${(text||'').replace(/\n/g,'<br>')}</div>`);
+  const textPart = toCrlfText(text || html?.replace(/<[^>]+>/g,'') || '');
+  const files = gmailAttachmentParts(attachments);
   let raw = '';
   raw += `From: ${mailHeaderValue(fromHeader)}\r\n`;
   raw += `To: ${mailHeaderValue(to)}\r\n`;
@@ -4332,17 +4455,29 @@ async function sendGmailRaw({ to, subject, html, text, fromName, fromEmail, repl
   if(inReplyTo) raw += `In-Reply-To: ${mailHeaderValue(inReplyTo)}\r\n`;
   if(references) raw += `References: ${mailHeaderValue(references)}\r\n`;
   raw += `MIME-Version: 1.0\r\n`;
-  raw += `Content-Type: multipart/alternative; boundary="${boundary}"\r\n\r\n`;
-  raw += `--${boundary}\r\nContent-Type: text/plain; charset="UTF-8"\r\n\r\n${textPart}\r\n\r\n`;
-  raw += `--${boundary}\r\nContent-Type: text/html; charset="UTF-8"\r\n\r\n${htmlPart}\r\n\r\n`;
-  raw += `--${boundary}--`;
+  if(files.length){
+    raw += `Content-Type: multipart/mixed; boundary="${mixedBoundary}"\r\n\r\n`;
+    raw += `--${mixedBoundary}\r\nContent-Type: multipart/alternative; boundary="${altBoundary}"\r\n\r\n`;
+  }else{
+    raw += `Content-Type: multipart/alternative; boundary="${altBoundary}"\r\n\r\n`;
+  }
+  raw += `--${altBoundary}\r\nContent-Type: text/plain; charset="UTF-8"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${textPart}\r\n\r\n`;
+  raw += `--${altBoundary}\r\nContent-Type: text/html; charset="UTF-8"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${htmlPart}\r\n\r\n`;
+  raw += `--${altBoundary}--`;
+  if(files.length){
+    raw += `\r\n`;
+    for(const file of files){
+      raw += `--${mixedBoundary}\r\nContent-Type: ${file.contentType}; name="${file.filename}"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename="${file.filename}"\r\n\r\n${file.base64}`;
+    }
+    raw += `--${mixedBoundary}--`;
+  }
   const encoded = Buffer.from(raw).toString('base64url');
   const requestBody = { raw: encoded };
   if(threadId) requestBody.threadId = threadId;
   const res = await gmail.users.messages.send({ userId:'me', requestBody });
   return { messageId: res.data.id, threadId: res.data.threadId, from };
 }
-async function sendGmailWithTrustpilotBcc({ bcc='', trustpilotSource='automated_email', skipTrustpilot=false, ...mail }){
+async function sendGmailWithTrustpilotBcc({ bcc='', trustpilotSource='automated_email', skipTrustpilot=false, via='gmail', ...mail }){
   let bccAddress = String(bcc || '').trim();
   let claimed = false;
   if(!bccAddress && !skipTrustpilot && TRUSTPILOT_AFS_BCC_EMAIL){
@@ -4350,6 +4485,7 @@ async function sendGmailWithTrustpilotBcc({ bcc='', trustpilotSource='automated_
     if(claimed) bccAddress = TRUSTPILOT_AFS_BCC_EMAIL;
   }
   try{
+    if(via === 'transactional') return await sendTransactionalMail({ ...mail, bcc: bccAddress });
     return await sendGmailRaw({ ...mail, bcc: bccAddress });
   }catch(e){
     if(claimed) await releaseTrustpilotInvitation({ email: mail.to, source: trustpilotSource });
@@ -5053,16 +5189,12 @@ app.post('/api/admin/login', loginLimiter, async (req, res) => {
   if (!ok) return res.status(401).json({ error: 'Invalid credentials' });
   const token = jwt.sign({ username: target.username, id: target.id }, JWT_SECRET, { algorithm: 'HS256', expiresIn: '8h' });
   await db.prepare("UPDATE admin_users SET last_login=datetime('now') WHERE id=?").run(target.id);
-  const cookieBase = { path: '/', sameSite: 'lax', secure: process.env.NODE_ENV === 'production' };
-  res.cookie('token', token, { ...cookieBase, httpOnly: true, maxAge: 8*3600*1000 });
-  res.cookie(WS_CSRF_COOKIE, crypto.randomBytes(24).toString('base64url'), { ...cookieBase, httpOnly: false, maxAge: 8*3600*1000 });
+  res.cookie('token', token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 8*3600*1000 });
   res.json({ ok: true, token, username: target.username });
 });
 
 app.post('/api/admin/logout', async (req, res) => {
-  const cookieBase = { path: '/', sameSite: 'lax', secure: process.env.NODE_ENV === 'production' };
-  res.clearCookie('token', { ...cookieBase, httpOnly: true });
-  res.clearCookie(WS_CSRF_COOKIE, { ...cookieBase, httpOnly: false });
+  res.clearCookie('token');
   res.json({ ok: true });
 });
 app.get('/api/admin/me', requireAuth, async (req, res) => {
@@ -6629,9 +6761,8 @@ app.patch('/api/dm/owner/orders/:id', requireDmOwner, dmSameOrigin, async (req, 
     if(!ex) return res.status(404).json({ error:'Order not found.' });
     const status = String(req.body?.status || '').toLowerCase();
     if(!DM_ORDER_STATUSES.includes(status)) return res.status(400).json({ error:'Status must be pending, paid, failed, expired or cancelled.' });
-    const token = (status === 'paid' && ex.kind === 'theme' && !ex.download_token) ? crypto.randomBytes(24).toString('hex') : ex.download_token;
     if(status === 'paid'){
-      await db.prepare("UPDATE orders SET status='paid', paid_at=COALESCE(paid_at,datetime('now')), download_token=? WHERE id=?").run(token, ex.id);
+      await markOrderPaid(ex.order_ref, ex.cryptomus_order_id || 'MANUAL-DM', { manual: true });
     }else{
       await db.prepare('UPDATE orders SET status=? WHERE id=?').run(status, ex.id);
     }
@@ -6670,9 +6801,11 @@ app.post('/api/dm/owner/orders/bulk', requireDmOwner, dmSameOrigin, async (req, 
         try{
           const ex = await db.prepare('SELECT * FROM orders WHERE id=?').get(id);
           if(!ex) continue;
-          const token = (status === 'paid' && ex.kind === 'theme' && !ex.download_token) ? crypto.randomBytes(24).toString('hex') : ex.download_token;
-          if(status === 'paid') await db.prepare("UPDATE orders SET status='paid', paid_at=COALESCE(paid_at,datetime('now')), download_token=? WHERE id=?").run(token, id);
-          else await db.prepare('UPDATE orders SET status=? WHERE id=?').run(status, id);
+          if(status === 'paid'){
+            await markOrderPaid(ex.order_ref, ex.cryptomus_order_id || 'MANUAL-DM', { manual: true });
+          } else {
+            await db.prepare('UPDATE orders SET status=? WHERE id=?').run(status, id);
+          }
           if(ex.kind === 'dm' && ex.item_ref){
             if(status === 'paid') await db.prepare("UPDATE dm_offers SET status='paid', paid_at=COALESCE(paid_at,datetime('now')), order_ref=? WHERE checkout_ref=? AND status IN ('accepted','pending')").run(ex.order_ref, ex.item_ref);
             else if(status === 'cancelled') await db.prepare("UPDATE dm_offers SET status='cancelled', responded_at=datetime('now') WHERE checkout_ref=? AND status IN ('accepted','pending')").run(ex.item_ref);

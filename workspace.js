@@ -8,6 +8,7 @@ import rateLimit from 'express-rate-limit';
 import { dmGoogleConfig, buildGoogleAuthUrl, validateGoogleProfile, exchangeGoogleCode } from './dm-auth.js';
 import { registerWorkspaceProjectRoutes } from './workspace-projects.js';
 import { snapshotFromOrder, formatUsd } from './workspace-payments.js';
+import { DEFAULT_MAILBOX, isSmtpConfigured, sendSmtpMail } from './mailer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -222,17 +223,27 @@ export function workspaceOtpEmailHtml({ title, intro, code, note, brandName = 'N
 
 export async function sendWorkspaceEmail({ to, subject, html, text, brandName = 'Nexatech Dropshipping', sendGmailRaw, env = process.env }){
   const resendKey = String(env.RESEND_API_KEY || '').trim();
+  const replyTo = String(env.SMTP_REPLY_TO || '').trim() || DEFAULT_MAILBOX;
   let sent = false;
   let provider = null;
-  if(resendKey){
-    const from = String(env.RESEND_FROM || '').trim() || `${brandName} <noreply@nexatechds.com>`;
+  if(isSmtpConfigured(env)){
+    try{
+      await sendSmtpMail({ to, subject, html, text, fromName: brandName, replyTo }, { env });
+      sent = true;
+      provider = 'smtp';
+    }catch(error){
+      console.error('workspace email smtp error:', error.message);
+    }
+  }
+  if(!sent && resendKey){
+    const from = String(env.RESEND_FROM || '').trim() || `${brandName} <${DEFAULT_MAILBOX}>`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
     try{
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from, to: [to], subject, html, text }),
+        body: JSON.stringify({ from, to: [to], subject, html, text, reply_to: replyTo }),
         signal: controller.signal
       });
       if(!response.ok){
@@ -249,7 +260,7 @@ export async function sendWorkspaceEmail({ to, subject, html, text, brandName = 
   }
   if(!sent && typeof sendGmailRaw === 'function'){
     try{
-      await sendGmailRaw({ to, subject, html, text, fromName: brandName });
+      await sendGmailRaw({ to, subject, html, text, fromName: brandName, replyTo });
       sent = true;
       provider = 'gmail';
     }catch(error){

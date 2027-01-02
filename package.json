@@ -8,7 +8,7 @@
     "start": "node --experimental-sqlite server.js",
     "dev": "node --experimental-sqlite --watch server.js",
     "init-db": "node --experimental-sqlite db.js",
-    "test": "node --test tests/country-guides.test.mjs tests/dm-auth.test.mjs tests/guest-workspace.test.mjs tests/service-pages.test.mjs tests/trustpilot-invitations.test.mjs",
+    "test": "node --test tests/country-guides.test.mjs tests/dm-auth.test.mjs tests/guest-workspace.test.mjs tests/service-pages.test.mjs tests/trustpilot-invitations.test.mjs tests/order-receipt.test.mjs",
     "electron:dev": "electron electron-main.cjs --dev",
     "electron:build": "electron-builder --win --x64",
     "electron:build:dir": "electron-builder --win --x64 --dir",
@@ -40,6 +40,7 @@
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.0.2",
     "node-cron": "^4.6.0",
+    "nodemailer": "^11.4.1",
     "pg": "^8.23.0",
     "three": "^0.170.0",
     "web-push": "^3.6.7"
